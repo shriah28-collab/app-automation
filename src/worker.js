@@ -1,7 +1,8 @@
 import page from './index.html';
-import { gh, ghJson, reviewPr, callClaude } from './github.js';
+import { gh, ghJson, reviewPr, callClaude, isOwn } from './github.js';
 import { login, loggedIn } from './auth.js';
 import { AREAS, listAudits, readAudit, createAudit, createFullAudit } from './audit.js';
+import { autoMerge, autoOn, setAuto, prHold } from './auto.js';
 
 const SECURITY = {
   'content-security-policy':
@@ -26,9 +27,6 @@ const icon =
 
 const json = (data, status = 200, headers = {}) =>
   Response.json(data, { status, headers: { ...SECURITY, ...headers } });
-
-const isOwn = (env, pr) =>
-  pr.head.repo?.full_name === env.TARGET_REPO && pr.user.login === env.TARGET_REPO.split('/')[0];
 
 async function api(env, request, url) {
   const post = request.method === 'POST';
@@ -56,6 +54,13 @@ async function api(env, request, url) {
     return json(await Promise.all(list.map((p) => reviewPr(env, p))));
   }
 
+  if (url.pathname === '/api/auto') {
+    if (!post) return json({ on: await autoOn(env) });
+    const { on } = await request.json().catch(() => ({}));
+    await setAuto(env, on === true);
+    return json({ on: on === true });
+  }
+
   if (url.pathname === '/api/audits') {
     if (!post) return json({ areas: AREAS, audits: await listAudits(env) });
     const { area } = await request.json().catch(() => ({}));
@@ -73,7 +78,10 @@ async function api(env, request, url) {
   const [, number, action] = match;
   const pr = await ghJson(env, `/pulls/${number}`);
 
-  if (!post && !action) return json(await reviewPr(env, pr));
+  if (!post && !action) {
+    const [review, on] = await Promise.all([reviewPr(env, pr), autoOn(env)]);
+    return json({ ...review, auto: on, hold: on && review.state === 'open' ? await prHold(env, pr) : '' });
+  }
   if (!post || !action) return json({ error: 'Not found' }, 404);
   if (pr.state !== 'open') return json({ error: 'এই PR আর খোলা নেই' }, 409);
 
@@ -96,6 +104,9 @@ async function api(env, request, url) {
 }
 
 export default {
+  async scheduled(event, env) {
+    await autoMerge(env);
+  },
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname.startsWith('/api/')) {
