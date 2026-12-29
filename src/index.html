@@ -132,7 +132,15 @@ function audits({ areas, audits: past }) {
     b.onclick = () => { current = a.number; load(); };
     return b;
   });
-  show(...start, el('p', { className: 'mute' }, old.length ? 'আগের অডিট' : 'আগের কোনো অডিট নেই।'), ...old);
+  const full = el('button', { className: 'card' }, 'পুরো অ্যাপ চেক করুন');
+  full.onclick = async () => {
+    if (!confirm(`পুরো অ্যাপ ${Object.keys(areas).length} ভাগে চেক হবে। অনেক সময় লাগবে, Codex ও Agy-র কোটা বেশি খরচ হবে। PC চালু রাখতে হবে। শুরু করবেন?`)) return;
+    full.disabled = true;
+    const mine = seq;
+    try { await call('/api/audits', { area: 'all' }); } catch (e) { alert(e.message); }
+    if (mine === seq) load();
+  };
+  show(full, ...start, el('p', { className: 'mute' }, old.length ? 'আগের অডিট' : 'আগের কোনো অডিট নেই।'), ...old);
 }
 
 function report(a) {

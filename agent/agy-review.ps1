@@ -16,6 +16,12 @@ $areas = @{
     stock    = 'stock and inventory: quantities, purchases, sales, returns, transfers'
     security = 'security and permissions: authentication, role checks, data exposure'
     mobile   = 'usability on small phone screens'
+    sales    = 'sales screens: point of sale, shop delivery, customers, advances, payments in, sales returns'
+    purchase = 'purchases: suppliers, purchase tax ledger, day closing, price compare'
+    staff    = 'employees: payroll, payslips, wallets, expenses, staff accounts'
+    store    = 'online store: website orders, products, categories, customers, ads and banners'
+    data     = 'data safety: backup, restore, deletion, recycle bin, offline use, Google Sheets sync, push notifications'
+    other    = 'everything else: reports, exports, printing and invoice sharing, settings, document vault, AI features'
 }
 $codex = [bool](Get-Command codex -ErrorAction SilentlyContinue)
 if (-not $codex) { Write-Host 'codex CLI not found: audits will use agy only.' }

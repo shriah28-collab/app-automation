@@ -1,7 +1,7 @@
 import page from './index.html';
 import { gh, ghJson, reviewPr } from './github.js';
 import { login, loggedIn } from './auth.js';
-import { AREAS, listAudits, readAudit, createAudit } from './audit.js';
+import { AREAS, listAudits, readAudit, createAudit, createFullAudit } from './audit.js';
 
 const SECURITY = {
   'content-security-policy':
@@ -59,7 +59,7 @@ async function api(env, request, url) {
   if (url.pathname === '/api/audits') {
     if (!post) return json({ areas: AREAS, audits: await listAudits(env) });
     const { area } = await request.json().catch(() => ({}));
-    const made = await createAudit(env, String(area));
+    const made = area === 'all' ? await createFullAudit(env) : await createAudit(env, String(area));
     return made ? json(made) : json({ error: 'অজানা অংশ' }, 400);
   }
   const audit = url.pathname.match(/^\/api\/audits\/(\d+)$/);

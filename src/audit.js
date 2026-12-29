@@ -6,6 +6,12 @@ export const AREAS = {
   stock: 'স্টক ও ইনভেন্টরি',
   security: 'নিরাপত্তা ও অনুমতি',
   mobile: 'মোবাইলে ব্যবহার',
+  sales: 'বিক্রি, ডেলিভারি ও রিটার্ন',
+  purchase: 'কেনাকাটা, সাপ্লায়ার ও ট্যাক্স',
+  staff: 'কর্মচারী, বেতন ও খরচ',
+  store: 'অনলাইন স্টোর ও অর্ডার',
+  data: 'ব্যাকআপ, অফলাইন, সিঙ্ক ও নোটিফিকেশন',
+  other: 'রিপোর্ট, প্রিন্ট, সেটিংস ও বাকি সব',
 };
 
 const owner = (env) => env.TARGET_REPO.split('/')[0];
@@ -50,4 +56,10 @@ export async function createAudit(env, area) {
     body: JSON.stringify({ title: `[audit:${area}] ${AREAS[area]}`, body: 'App Automation audit request.' }),
   });
   return { number: issue.number };
+}
+
+// One issue per area: a single pass over the whole app would be too shallow.
+export async function createFullAudit(env) {
+  for (const area of Object.keys(AREAS)) await createAudit(env, area);
+  return { count: Object.keys(AREAS).length };
 }
