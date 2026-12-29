@@ -18,12 +18,19 @@ const owner = (env) => env.TARGET_REPO.split('/')[0];
 const areaOf = (title) => title.match(/^\[audit:(\w+)\]/)?.[1];
 const isAudit = (env, i) => !i.pull_request && i.user.login === owner(env) && Object.hasOwn(AREAS, areaOf(i.title) ?? '');
 
-export function reports(comments, login) {
-  const find = (tag) => {
-    const c = comments.findLast((x) => x.user.login === login && x.body.startsWith(`<!-- ${tag} -->`));
-    return c ? clean(c.body) : '';
-  };
-  return { codex: find('codex-audit'), agy: find('agy-audit') };
+// Parts arrive while an agent works; a single-comment report is the older format.
+export function transcript(comments, login) {
+  const messages = [];
+  const done = { codex: false, agy: false };
+  for (const c of comments) {
+    const m = c.user.login === login && c.body.match(/^<!-- (codex|agy)-audit(-part|-done|-failed)? -->/);
+    if (!m) continue;
+    const [, who, kind] = m;
+    if (kind !== '-part') done[who] = true;
+    const text = kind === '-failed' ? 'অডিট শেষ করতে পারিনি।' : kind === '-done' ? 'আমার অডিট শেষ।' : clean(c.body);
+    if (text) messages.push({ who, text, at: c.created_at });
+  }
+  return { messages, done };
 }
 
 export async function listAudits(env) {
@@ -46,7 +53,9 @@ export async function readAudit(env, number) {
   const issue = await ghJson(env, `/issues/${number}`);
   if (!isAudit(env, issue)) return null;
   const comments = await ghAll(env, `/issues/${number}/comments`);
-  return { number: issue.number, area: AREAS[areaOf(issue.title)], ...reports(comments, owner(env)) };
+  const area = AREAS[areaOf(issue.title)];
+  const { messages, done } = transcript(comments, owner(env));
+  return { number: issue.number, area, done, messages: [{ who: 'me', text: `${area} অডিট করো।`, at: issue.created_at }, ...messages] };
 }
 
 export async function createAudit(env, area) {

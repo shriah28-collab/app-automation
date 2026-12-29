@@ -1,14 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { AREAS, createAudit, createFullAudit, readAudit, reports } from '../src/audit.js';
+import { AREAS, createAudit, createFullAudit, readAudit, transcript } from '../src/audit.js';
 
 const env = { TARGET_REPO: 'me/r' };
 
-test('reports come only from the owner', () => {
+test('transcript takes parts from the owner and knows who has finished', () => {
   const c = (login, body) => ({ user: { login }, body });
-  const got = reports([c('me', '<!-- agy-audit -->\nreal'), c('x', '<!-- codex-audit -->\nfake')], 'me');
-  assert.deepEqual(got, { codex: '', agy: 'real' });
+  const got = transcript([c('me', '<!-- agy-audit-part -->\none'), c('x', '<!-- codex-audit -->\nfake'), c('me', '<!-- codex-audit -->\nold')], 'me');
+  assert.deepEqual(got.messages.map((m) => [m.who, m.text]), [['agy', 'one'], ['codex', 'old']]);
+  assert.deepEqual(got.done, { codex: true, agy: false });
 });
 
 test('only known areas and owner issues', async () => {
