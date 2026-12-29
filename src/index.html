@@ -118,7 +118,12 @@ function audits({ areas, audits: past }) {
     b.onclick = async () => {
       if (!confirm(`"${name}" অডিট শুরু করবেন? কোড বদলাবে না। PC চালু থাকতে হবে।`)) return;
       b.disabled = true;
-      try { current = (await call('/api/audits', { area })).number; load(); } catch (e) { alert(e.message); load(); }
+      const mine = seq;
+      try {
+        const { number } = await call('/api/audits', { area });
+        if (mine !== seq) return;
+        current = number; load();
+      } catch (e) { alert(e.message); if (mine === seq) load(); }
     };
     return b;
   });

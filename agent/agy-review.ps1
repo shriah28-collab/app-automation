@@ -31,16 +31,17 @@ function Send-Report($n, $tag, $title, $text) {
 
 # Only issues opened by the owner count, and the prompt comes from $areas, never from issue text.
 function Invoke-Audits {
-    $issues = gh api "repos/$Repo/issues?state=open&creator=$me&per_page=50" | Out-String | ConvertFrom-Json
-    foreach ($issue in $issues) {
-        if ($issue.pull_request -or $issue.title -notmatch '^\[audit:(\w+)\]') { continue }
+    $rows = gh api "repos/$Repo/issues?state=open&creator=$me&per_page=100" --paginate --jq '.[] | select(.pull_request | not) | {number, title} | @json'
+    foreach ($row in $rows) {
+        $issue = $row | ConvertFrom-Json
+        if ( $issue.title -notmatch '^\[audit:(\w+)\]') { continue }
         $area = $areas[$Matches[1]]
         if (-not $area) { continue }
         $n = $issue.number
         $done = gh api "repos/$Repo/issues/$n/comments" --paginate --jq '.[].body' | Out-String
         if ($LASTEXITCODE -ne 0) { continue }
-        $needAgy = -not $done.Contains('<!-- agy-audit -->') -and -not $tried["agy$n"]
-        $needCodex = $codex -and -not $done.Contains('<!-- codex-audit -->') -and -not $tried["codex$n"]
+        $needAgy = -not $done.Contains('<!-- agy-audit -->') -and $tried["agy$n"] -lt 3
+        $needCodex = $codex -and -not $done.Contains('<!-- codex-audit -->') -and $tried["codex$n"] -lt 3
         if (-not ($needAgy -or $needCodex)) { continue }
 
         $dir = Join-Path $env:TEMP "audit-$n-$(Get-Date -Format yyyyMMddHHmmss)"
@@ -51,14 +52,14 @@ function Invoke-Audits {
         Push-Location $dir
         if ($needAgy) {
             Write-Host "Agy audit #$n ..."
-            $tried["agy$n"] = $true
+            $tried["agy$n"]++
             $out = (agy -p $ask --mode plan --output-format text | Out-String).Trim()
             if ($LASTEXITCODE -eq 0 -and $out) { Send-Report $n 'agy-audit' 'Agy audit' $out }
             else { Write-Host "agy gave no report for #$n." }
         }
         if ($needCodex) {
             Write-Host "Codex audit #$n ..."
-            $tried["codex$n"] = $true
+            $tried["codex$n"]++
             $last = Join-Path $env:TEMP "codex-$n.txt"
             if (Test-Path $last) { Clear-Content $last }
             codex exec --sandbox read-only --output-last-message $last $ask | Out-Null
