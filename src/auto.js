@@ -28,18 +28,22 @@ export const prHold = async (env, pr) => holdReason(await ghAll(env, `/pulls/${p
 
 const owner = (env) => env.TARGET_REPO.split('/')[0];
 
-async function findSwitch(env) {
+// There can be more than one switch issue, so all of them count.
+async function switches(env) {
   const issues = await ghAll(env, '/issues', `state=all&creator=${owner(env)}`);
-  return issues.find((i) => !i.pull_request && i.user.login === owner(env) && i.title === TITLE);
+  return issues.filter((i) => !i.pull_request && i.user.login === owner(env) && i.title === TITLE);
 }
 
-export const autoOn = async (env) => (await findSwitch(env))?.state === 'open';
+export const autoOn = async (env) => (await switches(env)).some((i) => i.state === 'open');
 
 export async function setAuto(env, on) {
-  const issue = await findSwitch(env);
-  if (issue) {
-    await ghJson(env, `/issues/${issue.number}`, { method: 'PATCH', body: JSON.stringify({ state: on ? 'open' : 'closed' }) });
-  } else if (on) {
+  const all = await switches(env);
+  const set = (i, state) => ghJson(env, `/issues/${i.number}`, { method: 'PATCH', body: JSON.stringify({ state }) });
+  if (!on) {
+    await Promise.all(all.filter((i) => i.state === 'open').map((i) => set(i, 'closed')));
+  } else if (all.length) {
+    await set(all[0], 'open');
+  } else {
     await ghJson(env, '/issues', {
       method: 'POST',
       body: JSON.stringify({ title: TITLE, body: 'App Automation: while this issue is open, auto merge is on.' }),
