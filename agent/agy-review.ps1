@@ -126,6 +126,8 @@ function Invoke-Audits {
         $needAgy = (& $open 'agy') -and $tried["agy$n"] -lt 3
         $needCodex = $codex -and (& $open 'codex') -and $tried["codex$n"] -lt 3
         if (-not ($needAgy -or $needCodex)) { continue }
+        # It may have been cancelled while an earlier audit was running.
+        if ((gh api "repos/$Repo/issues/$n" --jq .state) -ne 'open') { continue }
 
         $dir = Join-Path $env:TEMP "audit-$n-$(Get-Date -Format yyyyMMddHHmmss)"
         gh repo clone $Repo $dir -- --depth 1 --quiet
