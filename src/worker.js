@@ -46,7 +46,8 @@ async function api(env, request, url) {
 
   if (!post && url.pathname === '/api/prs') {
     const closed = url.searchParams.get('state') === 'closed';
-    const list = await ghJson(env, `/pulls?state=${closed ? 'closed' : 'open'}&sort=updated&direction=desc&per_page=10`);
+    const page = Math.max(1, Math.trunc(Number(url.searchParams.get('page'))) || 1);
+    const list = await ghJson(env, `/pulls?state=${closed ? 'closed' : 'open'}&sort=updated&direction=desc&per_page=10&page=${page}`);
     if (closed) {
       return json(list.map((p) => ({ number: p.number, title: p.title, state: p.merged_at ? 'merged' : 'closed' })));
     }

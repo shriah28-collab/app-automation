@@ -40,6 +40,7 @@ const $ = (id) => document.getElementById(id);
 const label = { pass: 'পাস', fail: 'ফেল', waiting: 'অপেক্ষা', error: 'ব্যর্থ' };
 let tab = 'open';
 let current = null;
+let page = 1;
 let seq = 0;
 
 // All text from GitHub goes through textContent, never innerHTML.
@@ -82,7 +83,7 @@ async function load() {
   for (const b of $('nav').children) b.toggleAttribute('aria-current', b.dataset.tab === tab);
   show(el('p', { className: 'mute' }, 'লোড হচ্ছে…'));
   try {
-    const data = current ? await call(`/api/prs/${current}`) : await call(`/api/prs?state=${tab}`);
+    const data = current ? await call(`/api/prs/${current}`) : await call(`/api/prs?state=${tab}&page=${page}`);
     if (mine !== seq) return;
     current ? detail(data) : list(data);
   } catch (e) {
@@ -91,14 +92,20 @@ async function load() {
 }
 
 function list(prs) {
-  if (!prs.length) return show(el('p', { className: 'mute' }, 'কিছু নেই।'));
+  const turn = (text, step) => {
+    const b = el('button', {}, text);
+    b.onclick = () => { page += step; load(); };
+    return b;
+  };
+  const pager = el('div', { className: 'row' }, page > 1 && turn('← নতুনগুলো', -1), prs.length === 10 && turn('আরো পুরনো →', 1));
+  if (!prs.length) return show(el('p', { className: 'mute' }, 'কিছু নেই।'), pager);
   show(...prs.map((p) => {
     const card = el('button', { className: 'card' },
       el('div', {}, `#${p.number} ${p.title}`),
       tab === 'open' ? chips(p) : el('div', { className: 'mute' }, p.state === 'merged' ? 'Merge হয়েছে' : 'বাতিল'));
     card.onclick = () => { current = p.number; load(); };
     return card;
-  }));
+  }), pager);
 }
 
 function review(name, status, ...body) {
@@ -137,7 +144,7 @@ $('nav').onclick = async (e) => {
   const next = e.target.dataset.tab;
   if (!next) return;
   if (next === 'out') { await call('/api/logout', {}).catch(() => {}); return showLogin(); }
-  tab = next; current = null; load();
+  tab = next; current = null; page = 1; load();
 };
 load();
 </script>

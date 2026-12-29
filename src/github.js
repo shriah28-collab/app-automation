@@ -69,8 +69,9 @@ export function codexReview(comments, inline, sha) {
   return { status: state.has_unresolved_findings === false ? 'pass' : 'fail', findings };
 }
 
-export function testStatus(runs) {
-  if (!runs.length) return 'waiting';
+// An unread run could be a failed one, so a partial list never passes.
+export function testStatus(runs, total = runs.length) {
+  if (!runs.length || total > runs.length) return 'waiting';
   if (runs.some((r) => r.status !== 'completed')) return 'waiting';
   if (runs.some((r) => !['success', 'neutral', 'skipped'].includes(r.conclusion))) return 'fail';
   return 'pass';
@@ -88,11 +89,11 @@ export async function reviewPr(env, pr) {
   const [comments, inline, runs] = await Promise.all([
     ghAll(env, `/issues/${pr.number}/comments`),
     ghAll(env, `/pulls/${pr.number}/comments`),
-    ghJson(env, `/actions/runs?head_sha=${sha}&per_page=50`),
+    ghJson(env, `/actions/runs?head_sha=${sha}&per_page=100`),
   ]);
   const codex = codexReview(comments, inline, sha);
   const agy = agyReview(comments, sha, env.TARGET_REPO.split('/')[0]);
-  const tests = testStatus(runs.workflow_runs);
+  const tests = testStatus(runs.workflow_runs, runs.total_count);
   return {
     number: pr.number,
     title: pr.title,

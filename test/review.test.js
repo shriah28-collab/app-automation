@@ -29,6 +29,7 @@ test('overall verdict needs every check to pass', () => {
   assert.equal(testStatus([{ status: 'completed', conclusion: 'failure' }]), 'fail');
   assert.equal(testStatus([{ status: 'queued' }]), 'waiting');
   assert.equal(testStatus([]), 'waiting');
+  assert.equal(testStatus([{ status: 'completed', conclusion: 'success' }], 2), 'waiting');
   assert.equal(verdict('pass', 'pass', 'pass'), 'pass');
   assert.equal(verdict('pass', 'waiting', 'pass'), 'waiting');
   assert.equal(verdict('pass', 'fail', 'waiting'), 'fail');
