@@ -62,7 +62,7 @@ async function call(path, body) {
 
 function show(...nodes) {
   document.querySelector('.actions')?.remove();
-  $('main').replaceChildren(...nodes);
+  $('main').replaceChildren(...nodes.filter(Boolean));
 }
 
 function showLogin(message = '') {
