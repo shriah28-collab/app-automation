@@ -175,7 +175,7 @@ function detail(p) {
   const close = el('button', {}, 'বাতিল');
   const act = async (question, path, body) => {
     if (!confirm(question)) return;
-    merge.disabled = close.disabled = true;
+    fix.disabled = merge.disabled = close.disabled = true;
     try { await call(path, body); current = null; load(); } catch (e) { alert(e.message); load(); }
   };
   merge.onclick = () => act(`${p.agy.status === 'skipped' ? 'Agy ছাড়া রিভিউ! ' : ''}#${p.number} "${p.base}"-এ merge করবেন? এতে লাইভ অ্যাপ বদলে যেতে পারে।`, `/api/prs/${p.number}/merge`, { sha: p.sha });
