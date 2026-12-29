@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { holdReason, autoMerge, autoOn, batch } from '../src/auto.js';
+import { holdReason, autoMerge, autoOn, setAuto, batch } from '../src/auto.js';
 
 const file = (filename, patch = '@@\n+<div className="gap-2" />') => ({ filename, patch });
 
@@ -64,4 +64,20 @@ test('every open pull request gets a turn', () => {
   const seen = [0, 1, 2].flatMap((run) => batch(list, run * 120000));
   assert.deepEqual(seen, list);
   assert.deepEqual(batch([], 0), []);
+});
+
+test('turning off closes every switch issue', async () => {
+  const real = globalThis.fetch;
+  const closed = [];
+  const issue = (number) => ({ number, title: '[setting] auto-merge', state: 'open', user: { login: 'me' } });
+  globalThis.fetch = async (url, init = {}) => {
+    if (init.method === 'PATCH') { closed.push(new URL(url).pathname.split('/').pop()); return Response.json({}); }
+    return Response.json([issue(2), issue(1)]);
+  };
+  try {
+    await setAuto({ TARGET_REPO: 'me/two' }, false);
+    assert.deepEqual(closed, ['2', '1']);
+  } finally {
+    globalThis.fetch = real;
+  }
 });
