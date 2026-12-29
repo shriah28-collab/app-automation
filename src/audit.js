@@ -21,8 +21,14 @@ export function reports(comments, login) {
 }
 
 export async function listAudits(env) {
-  const issues = await ghJson(env, `/issues?state=all&creator=${owner(env)}&per_page=100`);
-  return issues.filter((i) => isAudit(env, i)).slice(0, 20).map((i) => ({
+  const found = [];
+  // Ten pages stays well under the Workers subrequest limit.
+  for (let page = 1; page <= 10 && found.length < 20; page++) {
+    const issues = await ghJson(env, `/issues?state=all&creator=${owner(env)}&per_page=100&page=${page}`);
+    found.push(...issues.filter((i) => isAudit(env, i)));
+    if (issues.length < 100) break;
+  }
+  return found.slice(0, 20).map((i) => ({
     number: i.number,
     area: AREAS[areaOf(i.title)],
     date: i.created_at.slice(0, 10),

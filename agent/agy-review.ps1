@@ -29,6 +29,18 @@ function Send-Report($n, $tag, $title, $text) {
     if ($LASTEXITCODE -eq 0) { Write-Host "$title posted on #$n." }
 }
 
+# A marker counts only at the start of the owner's own comment. Returns $null if GitHub fails.
+function Get-OwnComments($n) {
+    $rows = gh api "repos/$Repo/issues/$n/comments" --paginate --jq '.[] | {login: .user.login, body} | @json'
+    if ($LASTEXITCODE -ne 0) { return $null }
+    $own = @($rows | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.login -eq $me } | ForEach-Object { $_.body })
+    return ,$own
+}
+
+function Test-Marker($bodies, $marker) {
+    return [bool]($bodies | Where-Object { $_.StartsWith($marker) })
+}
+
 # Only issues opened by the owner count, and the prompt comes from $areas, never from issue text.
 function Invoke-Audits {
     $rows = gh api "repos/$Repo/issues?state=open&creator=$me&per_page=100" --paginate --jq '.[] | select(.pull_request | not) | {number, title} | @json'
@@ -38,10 +50,10 @@ function Invoke-Audits {
         $area = $areas[$Matches[1]]
         if (-not $area) { continue }
         $n = $issue.number
-        $done = gh api "repos/$Repo/issues/$n/comments" --paginate --jq '.[].body' | Out-String
-        if ($LASTEXITCODE -ne 0) { continue }
-        $needAgy = -not $done.Contains('<!-- agy-audit -->') -and $tried["agy$n"] -lt 3
-        $needCodex = $codex -and -not $done.Contains('<!-- codex-audit -->') -and $tried["codex$n"] -lt 3
+        $own = Get-OwnComments $n
+        if ($null -eq $own) { continue }
+        $needAgy = -not (Test-Marker $own '<!-- agy-audit -->') -and $tried["agy$n"] -lt 3
+        $needCodex = $codex -and -not (Test-Marker $own '<!-- codex-audit -->') -and $tried["codex$n"] -lt 3
         if (-not ($needAgy -or $needCodex)) { continue }
 
         $dir = Join-Path $env:TEMP "audit-$n-$(Get-Date -Format yyyyMMddHHmmss)"
@@ -81,8 +93,8 @@ while ($true) {
         $n = $pr.number
         $sha = $pr.head.sha
         $marker = "<!-- agy-review:$sha -->"
-        $done = gh api "repos/$Repo/issues/$n/comments" --paginate --jq '.[].body' | Out-String
-        if ($LASTEXITCODE -ne 0 -or $done.Contains($marker)) { continue }
+        $own = Get-OwnComments $n
+        if ($null -eq $own -or (Test-Marker $own $marker)) { continue }
 
         Write-Host "Reviewing PR #$n ..."
         $dir = Join-Path $env:TEMP "agy-review-$n"
