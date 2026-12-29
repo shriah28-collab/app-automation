@@ -46,17 +46,24 @@ export async function setAuto(env, on) {
   }
 }
 
+// Eight per run stays under the Workers subrequest limit; later runs take the next eight.
+export function batch(list, now, size = 8) {
+  const pages = Math.ceil(list.length / size);
+  const start = pages ? (Math.floor(now / 120000) % pages) * size : 0;
+  return list.slice(start, start + size);
+}
+
 // One merge per run, so the next one is checked again against the new base.
-export async function autoMerge(env) {
+export async function autoMerge(env, now = Date.now()) {
   if (!(await autoOn(env))) return null;
   const repo = await ghJson(env, '');
-  const list = await ghJson(env, `/pulls?state=open&base=${encodeURIComponent(repo.default_branch)}&sort=updated&direction=desc&per_page=10`);
-  for (const item of list) {
-    if (!isOwn(env, item) || item.draft) continue;
+  const all = await ghAll(env, '/pulls', `state=open&base=${encodeURIComponent(repo.default_branch)}`);
+  for (const item of batch(all.filter((p) => isOwn(env, p) && !p.draft), now)) {
     if ((await reviewPr(env, item)).verdict !== 'pass') continue;
     // The list has no changed_files count.
     const pr = await ghJson(env, `/pulls/${item.number}`);
-    if (pr.head.sha !== item.head.sha || (await prHold(env, pr))) continue;
+    if (pr.head.sha !== item.head.sha || pr.base.ref !== repo.default_branch) continue;
+    if (await prHold(env, pr)) continue;
     const res = await gh(env, `/pulls/${pr.number}/merge`, { method: 'PUT', body: JSON.stringify({ sha: pr.head.sha }) });
     if (res.ok) return pr.number;
   }

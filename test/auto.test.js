@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { holdReason, autoMerge, autoOn } from '../src/auto.js';
+import { holdReason, autoMerge, autoOn, batch } from '../src/auto.js';
 
 const file = (filename, patch = '@@\n+<div className="gap-2" />') => ({ filename, patch });
 
@@ -21,14 +21,14 @@ test('merges only when switched on, passing and not held', async () => {
   const real = globalThis.fetch;
   const env = { TARGET_REPO: 'me/r' };
   const pr = { number: 7, title: 't', changed_files: 1, draft: false, base: { ref: 'main' }, user: { login: 'me' }, head: { sha: 'abc', repo: { full_name: 'me/r' } } };
-  let on, patch, codexOpen, merged;
+  let on, patch, codexOpen, merged, base;
   globalThis.fetch = async (url, init = {}) => {
     const path = new URL(url).pathname.replace('/repos/me/r', '');
     if (init.method === 'PUT') { merged++; return Response.json({}); }
     if (path === '/issues') return Response.json([{ number: 1, title: '[setting] auto-merge', state: on ? 'open' : 'closed', user: { login: 'me' } }]);
     if (path === '') return Response.json({ default_branch: 'main' });
     if (path === '/pulls') return Response.json([pr]);
-    if (path === '/pulls/7') return Response.json(pr);
+    if (path === '/pulls/7') return Response.json({ ...pr, base: { ref: base } });
     if (path === '/pulls/7/files') return Response.json([file('src/ui.tsx', patch)]);
     if (path === '/actions/runs') return Response.json({ total_count: 1, workflow_runs: [{ status: 'completed', conclusion: 'success' }] });
     if (path === '/issues/7/comments') {
@@ -41,7 +41,7 @@ test('merges only when switched on, passing and not held', async () => {
     return Response.json([]);
   };
   const run = async (o) => {
-    ({ on, patch, codexOpen } = { on: true, patch: '+gap', codexOpen: false, ...o });
+    ({ on, patch, codexOpen, base } = { on: true, patch: '+gap', codexOpen: false, base: 'main', ...o });
     merged = 0;
     await autoMerge(env);
     return merged;
@@ -51,9 +51,17 @@ test('merges only when switched on, passing and not held', async () => {
     assert.equal(await run({ on: false }), 0);
     assert.equal(await run({ codexOpen: true }), 0);
     assert.equal(await run({ patch: '+const price = 1' }), 0);
+    assert.equal(await run({ base: 'release' }), 0);
     on = true;
     assert.equal(await autoOn(env), true);
   } finally {
     globalThis.fetch = real;
   }
+});
+
+test('every open pull request gets a turn', () => {
+  const list = [...Array(19).keys()];
+  const seen = [0, 1, 2].flatMap((run) => batch(list, run * 120000));
+  assert.deepEqual(seen, list);
+  assert.deepEqual(batch([], 0), []);
 });
