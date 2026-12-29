@@ -2,71 +2,88 @@
 <html lang="bn">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0f1c18">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#1f2c34">
 <title>App Automation</title>
 <link rel="manifest" href="/manifest.json">
 <link rel="icon" href="/icon.svg">
 <style>
-:root{--bg:#0d1714;--bar:#111f1b;--card:#16261f;--line:#24382f;--text:#eef4f1;--mute:#8fa79d;--gold:#e0b44c;--pass:#43c07a;--fail:#ef6a5b;--wait:#e0b44c;--side:260px}
+:root{--bg:#111b21;--bar:#1f2c34;--card:#1f2c34;--in:#202c33;--out:#005c4b;--line:#2a3942;--text:#e9edef;--mute:#8696a0;--green:#00a884;--pass:#43c07a;--fail:#ef6a5b;--wait:#e0b44c;--side:270px}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,"Noto Sans Bengali",sans-serif}
-button,input,textarea{font:inherit;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:11px 14px}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,"Noto Sans Bengali",sans-serif}
+button,input,textarea{font:inherit;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px}
 button{cursor:pointer}button:disabled{opacity:.4;cursor:default}
 input,textarea{width:100%}
-.primary{background:var(--gold);color:#1b1403;border-color:var(--gold);font-weight:700}
+.primary{background:var(--green);color:#06221c;border-color:var(--green);font-weight:700}
 .icon{background:none;border:0;padding:8px;display:grid;place-items:center}
 svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-header{position:sticky;top:0;z-index:2;background:var(--bar);padding:calc(8px + env(safe-area-inset-top)) 10px 8px;display:flex;gap:6px;align-items:center;border-bottom:1px solid var(--line)}
-h1{font-size:17px;margin:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-main{padding:14px 14px 100px;max-width:720px;margin:auto}
-aside{position:fixed;z-index:4;top:0;bottom:0;left:0;width:var(--side);background:var(--bar);border-right:1px solid var(--line);padding:calc(18px + env(safe-area-inset-top)) 12px 16px;display:flex;flex-direction:column;gap:4px;transform:translateX(-100%);transition:transform .2s;visibility:hidden}
+header{position:sticky;top:0;z-index:2;background:var(--bar);padding:calc(8px + env(safe-area-inset-top)) 8px 8px;display:flex;gap:8px;align-items:center}
+.head{flex:1;min-width:0}
+h1{font-size:17px;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#sub{font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dot{display:inline-block;width:9px;height:9px;border-radius:99px;margin-right:5px;background:var(--fail)}
+.dot.on{background:var(--pass)}
+main{padding:0 0 130px;max-width:760px;margin:auto}
+.pad{padding:12px}
+aside{position:fixed;z-index:4;top:0;bottom:0;left:0;width:var(--side);background:var(--bar);padding:calc(18px + env(safe-area-inset-top)) 10px 16px;display:flex;flex-direction:column;gap:4px;transform:translateX(-100%);transition:transform .2s;visibility:hidden}
 aside.open{transform:none;visibility:visible}
-.brand{color:var(--gold);font-weight:800;font-size:18px;padding:0 10px 14px}
+.brand{color:var(--green);font-weight:800;font-size:18px;padding:0 10px 14px}
 aside button{display:flex;gap:12px;align-items:center;text-align:left;background:none;border:0}
-aside button[aria-current]{background:var(--card);color:var(--gold)}
+aside button[aria-current]{background:var(--line)}
 aside .end{margin-top:auto}
 #shade{position:fixed;inset:0;z-index:3;background:#0009}
-nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--bar);border-top:1px solid var(--line);padding:4px 8px calc(4px + env(safe-area-inset-bottom))}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--bar);padding:4px 8px calc(4px + env(safe-area-inset-bottom))}
 nav button{flex:1;background:none;border:0;color:var(--mute);font-size:12px;display:grid;justify-items:center;gap:2px;padding:6px}
-nav button[aria-current]{color:var(--gold)}
-.card{display:block;width:100%;text-align:left;background:var(--card);border-radius:16px;padding:14px;margin:0 0 10px;border:1px solid var(--line);overflow-wrap:anywhere}
-.title{font-weight:600}
+nav button[aria-current]{color:var(--green)}
+.chatrow{display:flex;gap:12px;width:100%;text-align:left;background:none;border:0;border-radius:0;padding:11px 14px;align-items:center}
+.avatar{flex:0 0 48px;height:48px;border-radius:99px;display:grid;place-items:center;font-weight:800;font-size:18px;background:var(--line);color:var(--green)}
+.chatrow .body{flex:1;min-width:0;border-bottom:1px solid var(--line);padding-bottom:10px}
+.line1{display:flex;gap:8px;align-items:baseline}
+.line1 b{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.line1 time,.mute{color:var(--mute);font-size:12px}
+.line2{font-size:13px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fab{position:fixed;right:18px;bottom:calc(78px + env(safe-area-inset-bottom));width:56px;height:56px;border-radius:18px;display:grid;place-items:center;box-shadow:0 4px 14px #0008}
+.card{display:block;width:100%;text-align:left;background:var(--card);border-radius:12px;padding:13px;margin:0 0 10px;border:0;overflow-wrap:anywhere}
 .row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .chip{font-size:12px;padding:2px 9px;border-radius:99px;background:color-mix(in srgb,currentColor 14%,transparent)}
 .pass{color:var(--pass)}.fail,.error{color:var(--fail)}.waiting{color:var(--wait)}
-.mute{color:var(--mute);font-size:13px}
-.tabs{display:flex;gap:4px;background:var(--bar);padding:4px;border-radius:14px;margin-bottom:12px}
-.tabs button{flex:1;background:none;border:0;padding:8px}
-.tabs button[aria-current]{background:var(--card);color:var(--gold)}
-.big{font-size:26px;font-weight:800;text-align:center;margin:4px 0 12px}
-pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.6 inherit;font-family:inherit;margin:6px 0 0}
-.msg{max-width:86%;width:fit-content;margin:0 0 10px;padding:9px 12px;border-radius:4px 16px 16px 16px;background:var(--card);overflow-wrap:anywhere}
-.msg.me{margin-left:auto;border-radius:16px 4px 16px 16px;background:#245c46}
-.who{font-size:12px;font-weight:700}.claude .who{color:var(--gold)}.codex .who{color:#7db7ff}.agy .who{color:#c79bff}
-.msg pre{margin:2px 0}
+.tabs{display:flex;gap:4px;background:var(--bar);padding:4px;border-radius:12px;margin-bottom:12px}
+.tabs button{flex:1;background:none;border:0;padding:7px}
+.tabs button[aria-current]{background:var(--line);color:var(--green)}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14.5px/1.55 inherit;font-family:inherit;margin:1px 0}
+.wall{min-height:100vh;padding:10px 12px;background-image:radial-gradient(#ffffff0a 1px,transparent 1.5px);background-size:22px 22px}
+.day{width:fit-content;margin:6px auto 12px;background:var(--in);color:var(--mute);font-size:12px;padding:3px 12px;border-radius:8px}
+.msg{position:relative;max-width:86%;width:fit-content;margin:0 0 9px 6px;padding:7px 10px 5px;border-radius:0 10px 10px 10px;background:var(--in);overflow-wrap:anywhere;box-shadow:0 1px 1px #0006}
+.msg::before{content:"";position:absolute;top:0;left:-7px;border-top:8px solid var(--in);border-left:8px solid transparent}
+.msg.me{margin:0 6px 9px auto;border-radius:10px 0 10px 10px;background:var(--out)}
+.msg.me::before{left:auto;right:-7px;border-top-color:var(--out);border-left:0;border-right:8px solid transparent}
+.who{font-size:12.5px;font-weight:700}.claude .who{color:#f0a35e}.codex .who{color:#53bdeb}.agy .who{color:#c79bff}
+.msg.me .who{display:none}
 .msg time{display:block;text-align:right;font-size:11px;color:var(--mute)}
-.actions{position:fixed;bottom:0;left:0;right:0;background:var(--bar);border-top:1px solid var(--line);padding:8px 12px calc(8px + env(safe-area-inset-bottom));display:grid;gap:8px}
-.actions>*{width:100%;max-width:696px;margin:auto}
-.actions .line{display:flex;gap:8px;align-items:flex-end}
-.actions .line>button{flex:1}
-.actions textarea{flex:1;resize:none;max-height:120px}
-.actions .line>.send{flex:0 0 auto}
-body.detail main{padding-bottom:170px}
-body.detail nav{display:none}
-form{max-width:340px;margin:18vh auto 0}
+.msg .fix{margin:6px 0 2px;padding:5px 12px;font-size:13px;background:none;color:var(--green);border-color:var(--green)}
+.sev{font-size:12px;font-weight:700}
 .typing{color:var(--mute);font-size:13px;font-style:italic}
+.bottom{position:fixed;bottom:0;left:0;right:0;padding:6px 8px calc(8px + env(safe-area-inset-bottom));background:var(--bg);display:grid;gap:6px}
+.bottom>*{width:100%;max-width:744px;margin:auto}
+.acts{display:flex;gap:6px;overflow-x:auto}
+.acts button,.acts a{flex:1 0 auto;padding:8px 14px;border-radius:99px;text-align:center;text-decoration:none}
+.acts a{background:var(--card);color:#53bdeb;border:1px solid var(--line)}
+.compose{display:flex;gap:8px;align-items:flex-end}
+.compose textarea{border-radius:22px;resize:none;max-height:130px;background:var(--in)}
+.compose button{flex:0 0 46px;height:46px;border-radius:99px;padding:0;display:grid;place-items:center}
+body.chat nav{display:none}
+form.login{max-width:340px;margin:18vh auto 0;padding:14px}
 @media (min-width:900px){
 aside{transform:none;visibility:visible}
 body.in{padding-left:var(--side)}
-body.in .actions{left:var(--side)}
+body.in .bottom{left:var(--side)}
 #menu,#shade,body.in nav{display:none}
 }
 [hidden]{display:none!important}
 </style>
 </head>
 <body>
-<header><button id="menu" class="icon" aria-label="মেনু" hidden></button><button id="back" class="icon" aria-label="পেছনে" hidden></button><h1 id="heading">App Automation</h1><button id="refresh" class="icon" aria-label="রিফ্রেশ" hidden></button></header>
+<header><button id="menu" class="icon" aria-label="মেনু" hidden></button><button id="back" class="icon" aria-label="পেছনে" hidden></button><div class="head"><h1 id="heading">App Automation</h1><div id="sub"></div></div><button id="refresh" class="icon" aria-label="রিফ্রেশ" hidden></button></header>
 <aside id="side" hidden></aside>
 <div id="shade" hidden></div>
 <main id="main"></main>
@@ -74,21 +91,24 @@ body.in .actions{left:var(--side)}
 <script>
 const $ = (id) => document.getElementById(id);
 const label = { pass: 'পাস', fail: 'ফেল', waiting: 'অপেক্ষা', error: 'ব্যর্থ', skipped: 'বাদ' };
+const TABS = { open: 'চ্যাট', audit: 'অডিট', closed: 'শেষ হওয়া' };
+const WHO = { claude: 'Claude', codex: 'Codex', agy: 'Agy', me: 'আপনি' };
+const SEVERITY = { HIGH: ['fail', 'গুরুতর'], MEDIUM: ['waiting', 'মাঝারি'], LOW: ['pass', 'ছোট'] };
 let tab = 'open';
 let current = null;
-let view = 'chat';
+let kind = null;
 let shelf = 'saved';
+let auditView = 'chat';
 let page = 1;
 let seq = 0;
+let pc = null;
 
 const PATHS = {
   menu: 'M4 6h16M4 12h16M4 18h16', back: 'M15 5l-7 7 7 7', refresh: 'M20 11a8 8 0 10-2 6M20 5v6h-6',
   open: 'M4 5h16v11H9l-5 4z', closed: 'M5 12l4 4 10-10', audit: 'M11 4a7 7 0 100 14 7 7 0 000-14zM16 16l4 4',
-  out: 'M10 5H5v14h5M14 8l4 4-4 4M9 12h9', send: 'M4 12l16-8-6 16-3-6z',
+  out: 'M10 5H5v14h5M14 8l4 4-4 4M9 12h9', send: 'M4 12l16-8-6 16-3-6z', plus: 'M12 5v14M5 12h14',
+  bell: 'M6 16V11a6 6 0 0112 0v5l2 2H4zM10 21h4',
 };
-const TABS = { open: 'চলমান কাজ', closed: 'শেষ হওয়া কাজ', audit: 'অডিট' };
-const WHO = { claude: 'Claude', codex: 'Codex', agy: 'Agy', me: 'আপনি' };
-const SHORT = { open: 'কাজ', closed: 'মার্জ/শেষ', audit: 'অডিট' };
 
 // Only the fixed paths above are ever drawn.
 function svg(name) {
@@ -100,7 +120,6 @@ function svg(name) {
   node.append(path);
   return node;
 }
-const when = (iso) => iso ? new Date(iso).toLocaleString('bn-BD', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '';
 
 // All text from GitHub goes through textContent, never innerHTML.
 function el(tag, props = {}, ...kids) {
@@ -108,8 +127,17 @@ function el(tag, props = {}, ...kids) {
   node.append(...kids.filter(Boolean));
   return node;
 }
+function btn(text, onclick, props = {}) {
+  return el('button', { type: 'button', onclick, ...props }, text);
+}
+const when = (iso) => iso ? new Date(iso).toLocaleString('bn-BD', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '';
 const chip = (name, status) => el('span', { className: `chip ${status}` }, `${name}: ${label[status]}`);
 const chips = (p) => el('div', { className: 'row' }, chip('Codex', p.codex.status), chip('Agy', p.agy.status), chip('টেস্ট', p.tests));
+const tabsBar = (entries, active, pick) => el('div', { className: 'tabs' }, ...entries.map(([key, name]) => {
+  const b = btn(name, () => pick(key));
+  b.toggleAttribute('aria-current', key === active);
+  return b;
+}));
 
 async function call(path, body) {
   const res = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -120,7 +148,8 @@ async function call(path, body) {
 }
 
 function show(...nodes) {
-  document.querySelector('.actions')?.remove();
+  document.querySelector('.bottom')?.remove();
+  document.querySelector('.fab')?.remove();
   $('main').replaceChildren(...nodes.filter(Boolean));
 }
 
@@ -130,21 +159,44 @@ function drawer(open) {
 }
 
 function go(next) {
-  tab = next; current = null; page = 1; drawer(false); load();
+  tab = next; current = null; kind = null; page = 1; drawer(false); load();
+}
+function openChat(type, id) {
+  kind = type; current = id; load();
 }
 
-function openItem(number) {
-  current = number; view = 'chat'; load();
+// The last screen is kept on this phone, so reopening the app returns to it.
+function remember() {
+  try { localStorage.setItem('screen', JSON.stringify({ tab, current, kind, shelf })); } catch {}
+}
+function restore() {
+  try {
+    const last = JSON.parse(localStorage.getItem('screen'));
+    if (TABS[last.tab]) ({ tab, current, kind, shelf } = last);
+  } catch {}
+}
+
+function status() {
+  if (!pc) return [];
+  return [el('span', { className: `dot ${pc.online ? 'on' : ''}` }), pc.online ? (pc.claude ? 'PC চালু' : 'PC চালু · Claude Code নেই') : 'PC বন্ধ'];
+}
+function heading(title, sub) {
+  $('heading').textContent = title;
+  $('sub').replaceChildren(...(sub ? [sub] : status()));
+}
+async function checkPc() {
+  try { pc = await call('/api/status'); } catch { return; }
+  if (current === null) $('sub').replaceChildren(...status());
 }
 
 function chrome(signedIn) {
-  const detail = signedIn && current !== null;
+  const inside = signedIn && current !== null;
   document.body.classList.toggle('in', signedIn);
-  document.body.classList.toggle('detail', detail);
+  document.body.classList.toggle('chat', inside);
   $('nav').hidden = $('side').hidden = $('refresh').hidden = !signedIn;
-  $('menu').hidden = !signedIn || detail;
-  $('back').hidden = !detail;
-  $('heading').textContent = !signedIn ? 'App Automation' : detail ? `#${current}` : TABS[tab];
+  $('menu').hidden = !signedIn || inside;
+  $('back').hidden = !inside;
+  heading(!signedIn ? 'App Automation' : inside ? (kind === 'new' ? 'নতুন কাজ' : `#${current}`) : tab === 'open' ? 'App Automation' : TABS[tab]);
   for (const b of document.querySelectorAll('[data-tab]')) b.toggleAttribute('aria-current', b.dataset.tab === tab);
 }
 
@@ -153,45 +205,302 @@ function showLogin(message = '') {
   current = null;
   drawer(false);
   chrome(false);
+  $('sub').replaceChildren();
   const input = el('input', { type: 'password', autocomplete: 'current-password', placeholder: 'পাসওয়ার্ড', required: true });
-  const form = el('form', {}, input, el('div', { className: 'row' }, el('button', { className: 'primary' }, 'ঢুকুন')), el('p', { className: 'fail' }, message));
+  const form = el('form', { className: 'login' }, input, el('div', { className: 'row' }, el('button', { className: 'primary' }, 'ঢুকুন')), el('p', { className: 'fail' }, message));
   form.onsubmit = async (e) => {
     e.preventDefault();
-    try { await call('/api/login', { password: input.value }); load(); autoSwitch(); } catch (err) { showLogin(err.message); }
+    try { await call('/api/login', { password: input.value }); load(); autoSwitch(); checkPc(); } catch (err) { showLogin(err.message); }
   };
   show(form);
 }
 
-// The last screen is kept on this phone, so reopening the app returns to it.
-function remember() {
-  try { localStorage.setItem('screen', JSON.stringify({ tab, current, shelf })); } catch {}
-}
-function restore() {
-  try {
-    const last = JSON.parse(localStorage.getItem('screen'));
-    if (TABS[last.tab]) ({ tab, current, shelf } = last);
-  } catch {}
-}
+const note = (text, className = 'mute') => el('div', { className: 'pad' }, el('p', { className }, text));
 
 async function load() {
   const mine = ++seq;
   remember();
   chrome(true);
-  show(el('p', { className: 'mute' }, 'লোড হচ্ছে…'));
+  show(note('লোড হচ্ছে…'));
   try {
+    if (kind === 'new') return newTask();
     if (tab === 'audit') {
       const data = await call(`/api/audits${current ? `/${current}` : ''}`);
       if (mine === seq) current ? report(data) : audits(data);
     } else if (current) {
-      const [p, chat] = await Promise.all([call(`/api/prs/${current}`), call(`/api/prs/${current}/chat`)]);
-      if (mine === seq) detail(p, chat.messages);
+      const path = kind === 'task' ? `/api/tasks/${current}` : `/api/prs/${current}`;
+      const data = await call(path);
+      const messages = kind === 'task' ? data.messages : (await call(`${path}/chat`)).messages;
+      if (mine === seq) kind === 'task' ? taskRoom(data) : prRoom(data, messages);
     } else {
-      const data = await call(`/api/prs?state=${tab}&page=${page}`);
-      if (mine === seq) list(data);
+      const data = await call(tab === 'open' ? '/api/chats' : `/api/prs?state=closed&page=${page}`);
+      if (mine === seq) tab === 'open' ? chatList(data.chats) : closedList(data);
     }
   } catch (e) {
-    if (mine === seq && e.message) show(el('p', { className: 'fail' }, e.message));
+    if (mine === seq && e.message) show(note(e.message, 'fail'));
   }
+}
+
+// Ask again while the screen is open, and only redraw what changed.
+function live(fetcher, seen, draw, every = 8000) {
+  const mine = seq;
+  const tick = async () => {
+    if (mine !== seq) return;
+    let more = true;
+    if (!document.hidden) {
+      try {
+        const data = await fetcher();
+        if (mine !== seq) return;
+        const next = JSON.stringify(data);
+        if (next !== seen) { seen = next; more = draw(data) !== false; }
+      } catch { /* the next tick tries again */ }
+    }
+    if (more) setTimeout(tick, every);
+  };
+  setTimeout(tick, every);
+}
+
+const chatRow = (letter, title, line, at, onclick, tone = '') => el('button', { type: 'button', className: 'chatrow', onclick },
+  el('span', { className: `avatar ${tone}` }, letter),
+  el('span', { className: 'body' },
+    el('span', { className: 'line1' }, el('b', {}, title), el('time', {}, when(at))),
+    el('div', { className: 'line2' }, line)));
+
+function chatList(chats) {
+  const line = (c) => c.pr
+    ? `${label[c.pr.verdict]} · Codex ${label[c.pr.codex.status]} · Agy ${label[c.pr.agy.status]} · টেস্ট ${label[c.pr.tests]}`
+    : 'Claude-এর কাছে পাঠানো হয়েছে';
+  const rows = () => chats.length
+    ? chats.map((c) => chatRow(c.type === 'task' ? 'C' : 'PR', c.title, line(c), c.at, () => openChat(c.type, c.id), c.pr?.verdict || ''))
+    : [note('কোনো চ্যাট নেই। নিচের + চেপে কাজ দিন।')];
+  show(...rows());
+  const add = btn(svg('plus'), () => openChat('new', 0), { className: 'primary fab', ariaLabel: 'নতুন কাজ' });
+  document.body.append(add);
+  live(() => call('/api/chats'), JSON.stringify({ chats }), (data) => { seq++; chatList(data.chats); }, 30000);
+}
+
+function closedList(prs) {
+  const turn = (text, step) => btn(text, () => { page += step; load(); });
+  show(
+    ...(prs.length ? prs.map((p) => chatRow(p.state === 'merged' ? '✓' : '✕', p.title,
+      p.state === 'merged' ? 'মার্জ হয়েছে' : 'বাতিল', p.at, () => openChat('pr', p.number), p.state === 'merged' ? 'pass' : 'fail')) : [note('কিছু নেই।')]),
+    el('div', { className: 'row pad' }, page > 1 && turn('← নতুনগুলো', -1), prs.length === 10 && turn('আরো পুরনো →', 1)),
+  );
+}
+
+function severity(text) {
+  return SEVERITY[text.match(/^\W*(HIGH|MEDIUM|LOW)\b/)?.[1]];
+}
+function bubble(m, fixable) {
+  const level = m.who !== 'me' && severity(m.text);
+  const text = level ? m.text.replace(/^\W*(HIGH|MEDIUM|LOW)\b\W*/, '') : m.text;
+  const bug = fixable && m.who !== 'me' && (level || /[\w-]+\.\w+:\d+/.test(m.text));
+  return el('div', { className: `msg ${m.who}` },
+    el('div', { className: 'who' }, WHO[m.who]),
+    level && el('div', { className: `sev ${level[0]}` }, level[1]),
+    el('pre', {}, text),
+    el('time', {}, when(m.at)),
+    bug && btn('ঠিক করো', (e) => fixBug(e.target, m.text), { className: 'fix' }));
+}
+const typing = (who, text) => el('div', { className: `msg ${who}` }, el('div', { className: 'who' }, WHO[who]), el('div', { className: 'typing' }, text));
+
+async function fixBug(button, text) {
+  if (!confirm('এই সমস্যা ঠিক করতে Claude-কে কাজ দেবেন?')) return;
+  button.disabled = true;
+  const mine = seq;
+  try {
+    const { number } = await call('/api/tasks', { text: `অডিটে পাওয়া সমস্যা ঠিক করো। আগে যাচাই করো সমস্যাটা সত্যি কিনা।\n\n${text}`.slice(0, 4000) });
+    if (mine !== seq) return;
+    tab = 'open';
+    openChat('task', number);
+  } catch (e) { alert(e.message); button.disabled = false; }
+}
+
+const atBottom = () => innerHeight + scrollY >= document.body.scrollHeight - 140;
+const toBottom = () => scrollTo(0, document.body.scrollHeight);
+
+function composer(placeholder, submit) {
+  const input = el('textarea', { rows: 1, maxLength: 4000, placeholder });
+  input.oninput = () => { input.style.height = 'auto'; input.style.height = `${input.scrollHeight}px`; };
+  const send = btn(svg('send'), async () => {
+    const text = input.value.trim();
+    if (!text) return;
+    send.disabled = true;
+    try { await submit(text); input.value = ''; input.style.height = 'auto'; } catch (e) { alert(e.message); }
+    send.disabled = false;
+  }, { className: 'primary', ariaLabel: 'পাঠান' });
+  return el('div', { className: 'compose' }, input, send);
+}
+
+function newTask() {
+  heading('নতুন কাজ', 'Claude, Codex, Agy');
+  show(el('div', { className: 'wall' },
+    el('div', { className: 'day' }, 'কী করতে হবে সহজ ভাষায় লিখুন'),
+    pc && !(pc.online && pc.claude) && el('div', { className: 'day' }, 'PC চালু হলে কাজ শুরু হবে (Claude Code লাগবে)')));
+  document.body.append(el('div', { className: 'bottom' }, composer('যেমন: বিক্রি পেজে সার্চ বোতাম দাও', async (text) => {
+    const mine = seq;
+    const { number } = await call('/api/tasks', { text });
+    if (mine === seq) openChat('task', number);
+  })));
+}
+
+function actions(p, extra) {
+  const act = (question, path, body, stay) => async (e) => {
+    if (!confirm(question)) return;
+    e.target.disabled = true;
+    try { await call(path, body); if (!stay) { current = null; kind = null; } load(); } catch (err) { alert(err.message); load(); }
+  };
+  const list = [];
+  if (p?.preview) {
+    list.push(btn('প্রিভিউ', () => {
+      if (confirm('প্রিভিউ আসল ডেটাবেসেই চলে। সেখানে কিছু সেভ বা মুছলে সত্যি সত্যি হবে। খুলবেন?')) window.open(p.preview, '_blank', 'noopener');
+    }));
+  }
+  if (p?.state === 'open') {
+    if (p.verdict === 'fail' && !p.draft && !extra) list.push(btn('Claude-কে ডাকো', act(`#${p.number} ঠিক করতে ডাকবেন? যে চ্যাট এই PR দেখছে শুধু সেটাই সাড়া দেবে।`, `/api/prs/${p.number}/fix`, { sha: p.sha }, true)));
+    list.push(btn('Merge', act(`${p.agy.status === 'skipped' ? 'Agy ছাড়া রিভিউ! ' : ''}#${p.number} "${p.base}"-এ merge করবেন? এতে লাইভ অ্যাপ বদলে যাবে।`, `/api/prs/${p.number}/merge`, { sha: p.sha }), { className: 'primary', disabled: p.verdict !== 'pass' || p.draft }));
+    if (!extra) list.push(btn('বাতিল', act(`#${p.number} বাতিল করবেন?`, `/api/prs/${p.number}/close`, {})));
+  }
+  if (p?.state === 'merged') list.push(btn('আগের অবস্থায় ফেরাও', act(`#${p.number}-এর আগের অবস্থায় লাইভ অ্যাপ ফেরাবেন? ডেটাবেসের কোনো বদল ফিরবে না।`, `/api/prs/${p.number}/revert`, {})));
+  return el('div', { className: 'acts' }, ...list, extra);
+}
+
+// A group chat: the messages refresh by themselves, and the buttons stay at the bottom.
+function room({ data, fetcher, messages, extraRows, placeholder, send, bar, pr }) {
+  const box = el('div', { className: 'wall' });
+  const footer = el('div', { className: 'bottom' });
+  const barBox = el('div');
+  const draw = (next) => {
+    const stick = atBottom();
+    const p = pr(next);
+    box.replaceChildren(
+      ...[
+        p && el('div', { className: 'day' }, `রিভিউ: ${label[p.verdict]} · Codex ${label[p.codex.status]} · Agy ${label[p.agy.status]} · টেস্ট ${label[p.tests]}`),
+        p?.auto && p.hold && el('div', { className: 'day waiting' }, `অটো মার্জ হবে না, আপনার Merge লাগবে। ${p.hold}`),
+        ...messages(next).map((m) => bubble(m, false)),
+        ...extraRows(next),
+      ].filter(Boolean));
+    barBox.replaceChildren(bar(next));
+    if (stick) toBottom();
+  };
+  show(box);
+  footer.append(barBox, ...(placeholder(data) ? [composer(placeholder(data), async (text) => { await send(text); draw(await fetcher()); toBottom(); })] : []));
+  document.body.append(footer);
+  draw(data);
+  toBottom();
+  live(fetcher, JSON.stringify(data), draw);
+}
+
+function taskRoom(data) {
+  const path = `/api/tasks/${data.number}`;
+  heading(data.title, 'আপনি, Claude, Codex, Agy');
+  const stop = () => btn('কাজ বন্ধ করো', async () => {
+    if (!confirm('এই কাজ বন্ধ করবেন?')) return;
+    try {
+      if (data.pr?.state === 'open') await call(`/api/prs/${data.pr.number}/close`, {});
+      await call(`${path}/close`, {});
+      current = null; kind = null; load();
+    } catch (e) { alert(e.message); }
+  });
+  room({
+    data,
+    fetcher: () => call(path),
+    messages: (d) => d.messages,
+    pr: (d) => d.pr,
+    extraRows: (d) => d.open && d.working ? [typing('claude', pc?.online ? 'কাজ করছে…' : 'PC চালু হলে শুরু করবে…')] : [],
+    placeholder: (d) => d.open ? 'মেসেজ লিখুন…' : '',
+    send: (text) => call(`${path}/chat`, { text }),
+    bar: (d) => { data = d; return actions(d.pr, d.open && stop()); },
+  });
+}
+
+function prRoom(p, messages) {
+  const path = `/api/prs/${p.number}`;
+  heading(p.title, `#${p.number} · Claude, Codex, Agy`);
+  room({
+    data: { p, messages },
+    fetcher: async () => ({ p: await call(path), messages: (await call(`${path}/chat`)).messages }),
+    messages: (d) => d.messages,
+    pr: (d) => d.p,
+    extraRows: () => [],
+    placeholder: (d) => d.p.state === 'open' ? 'মেসেজ লিখুন…' : '',
+    send: (text) => call(`${path}/chat`, { text }),
+    bar: (d) => actions(d.p),
+  });
+}
+
+function audits({ areas, audits: past, running }) {
+  const busy = running.length > 0;
+  const start = Object.entries(areas).map(([area, name]) => {
+    const b = btn(`${name} অডিট করুন`, async () => {
+      if (!confirm(`"${name}" অডিট শুরু করবেন? কোড বদলাবে না। PC চালু থাকতে হবে।`)) return;
+      b.disabled = true;
+      const mine = seq;
+      try {
+        const { number } = await call('/api/audits', { area });
+        if (mine !== seq) return;
+        current = number; load();
+      } catch (e) { alert(e.message); if (mine === seq) load(); }
+    }, { className: 'card', disabled: busy });
+    return b;
+  });
+  const full = btn('পুরো অ্যাপ চেক করুন', async () => {
+    if (!confirm(`পুরো অ্যাপ ${Object.keys(areas).length} ভাগে চেক হবে। অনেক সময় ও কোটা লাগবে। শুরু করবেন?`)) return;
+    full.disabled = true;
+    const mine = seq;
+    try { await call('/api/audits', { area: 'all' }); } catch (e) { alert(e.message); }
+    if (mine === seq) load();
+  }, { className: 'card', disabled: busy });
+  const old = past.map((a) => chatRow(a.area[0], a.area, `#${a.number}${a.open ? ' · চলছে' : ''}`, a.date, () => { current = a.number; load(); }));
+  let banner = null;
+  if (busy) {
+    const stop = btn('অডিট বন্ধ করো', async () => {
+      if (!confirm('চলমান অডিট বন্ধ করবেন?')) return;
+      stop.disabled = true;
+      try { await call('/api/audits/cancel', {}); } catch (e) { alert(e.message); }
+      load();
+    });
+    banner = el('section', { className: 'card' },
+      el('div', { className: 'waiting' }, running.length > 1 ? `${running.length}টা অডিট বাকি আছে` : `"${running[0].area}" অডিট চলছে`),
+      el('div', { className: 'mute' }, 'এটা শেষ না হওয়া পর্যন্ত নতুন অডিট দেওয়া যাবে না।'),
+      el('div', { className: 'row' }, btn('দেখুন', () => { current = running.at(-1).number; load(); }, { className: 'primary' }), stop));
+    // The finished state unlocks the buttons without a refresh.
+    live(() => call('/api/audits'), JSON.stringify({ areas, audits: past, running }), (data) => { seq++; audits(data); return false; });
+  }
+  const bar = tabsBar([['saved', `সেভ করা (${old.length})`], ['new', 'নতুন অডিট']], shelf,
+    (key) => { shelf = key; remember(); seq++; audits({ areas, audits: past, running }); });
+  const body = shelf === 'new' ? el('div', {}, full, ...start) : el('div', {}, ...(old.length ? old : [note('এখনো কোনো অডিট নেই।')]));
+  show(el('div', { className: 'pad' }, bar, banner, body));
+}
+
+function report(a) {
+  heading(a.area, 'আপনি, Codex, Agy');
+  const box = el('div', { className: 'wall' });
+  let latest = a;
+  const draw = (data) => {
+    latest = data;
+    const stick = atBottom();
+    const waiting = data.open ? ['codex', 'agy'].filter((who) => !data.done[who]) : [];
+    const stopped = !data.open && !(data.done.codex && data.done.agy);
+    const spoke = (who) => data.messages.some((m) => m.who === who);
+    const bar = tabsBar([['chat', 'চ্যাট'], ['summary', 'সারাংশ']], auditView, (key) => { auditView = key; draw(latest); });
+    let rows;
+    if (auditView === 'chat') {
+      rows = [...data.messages.map((m) => bubble(m, true)),
+        ...waiting.map((who) => typing(who, spoke(who) ? 'আরও দেখছে…' : 'অপেক্ষায়… PC চালু থাকতে হবে।'))];
+    } else {
+      rows = Object.entries(SEVERITY).flatMap(([level, [tone, name]]) => {
+        const found = data.messages.filter((m) => m.who !== 'me' && severity(m.text) === SEVERITY[level]);
+        return found.length ? [el('div', { className: `day ${tone}` }, `${name}: ${found.length}`), ...found.map((m) => bubble(m, true))] : [];
+      });
+      if (!rows.length) rows = [el('div', { className: 'day' }, 'ভাগ করে দেখানোর মতো কোনো সমস্যা এখনো চিহ্নিত হয়নি।')];
+    }
+    box.replaceChildren(bar, ...rows, ...(stopped ? [el('div', { className: 'day' }, 'এই অডিট বন্ধ করা হয়েছে।')] : []));
+    if (stick && auditView === 'chat') toBottom();
+    return waiting.length > 0;
+  };
+  show(box);
+  if (draw(a)) live(() => call(`/api/audits/${a.number}`), JSON.stringify(a), draw);
 }
 
 async function autoSwitch() {
@@ -214,187 +523,18 @@ async function autoSwitch() {
   } catch (e) { b.textContent = e.message || 'অটো মার্জ'; }
 }
 
-function list(prs) {
-  const turn = (text, step) => {
-    const b = el('button', {}, text);
-    b.onclick = () => { page += step; load(); };
-    return b;
-  };
-  const pager = el('div', { className: 'row' }, page > 1 && turn('← নতুনগুলো', -1), prs.length === 10 && turn('আরো পুরনো →', 1));
-  if (!prs.length) return show(el('p', { className: 'mute' }, 'কিছু নেই।'), pager);
-  show(...prs.map((p) => {
-    const card = el('button', { className: 'card' },
-      el('div', { className: 'title' }, p.title),
-      tab === 'open' ? chips(p) : el('div', { className: 'row' }, el('span', { className: `chip ${p.state === 'merged' ? 'pass' : 'fail'}` }, p.state === 'merged' ? 'মার্জ হয়েছে' : 'বাতিল')),
-      el('div', { className: 'mute' }, `#${p.number}${p.at ? ` · ${when(p.at)}` : ''}`));
-    card.onclick = () => openItem(p.number);
-    return card;
-  }), pager);
-}
-
-function audits({ areas, audits: past, running }) {
-  const busy = running.length > 0;
-  const start = Object.entries(areas).map(([area, name]) => {
-    const b = el('button', { className: 'card', disabled: busy }, `${name} অডিট করুন`);
-    b.onclick = async () => {
-      if (!confirm(`"${name}" অডিট শুরু করবেন? কোড বদলাবে না। PC চালু থাকতে হবে।`)) return;
-      b.disabled = true;
-      const mine = seq;
-      try {
-        const { number } = await call('/api/audits', { area });
-        if (mine !== seq) return;
-        current = number; load();
-      } catch (e) { alert(e.message); if (mine === seq) load(); }
-    };
-    return b;
-  });
-  const old = past.map((a) => {
-    const b = el('button', { className: 'card' }, el('div', {}, a.area), el('div', { className: 'mute' }, `${a.date} · #${a.number}${a.open ? ' · চলছে' : ''}`));
-    b.onclick = () => { current = a.number; load(); };
-    return b;
-  });
-  const full = el('button', { className: 'card', disabled: busy }, 'পুরো অ্যাপ চেক করুন');
-  full.onclick = async () => {
-    if (!confirm(`পুরো অ্যাপ ${Object.keys(areas).length} ভাগে চেক হবে। অনেক সময় লাগবে, Codex ও Agy-র কোটা বেশি খরচ হবে। PC চালু রাখতে হবে। শুরু করবেন?`)) return;
-    full.disabled = true;
-    const mine = seq;
-    try { await call('/api/audits', { area: 'all' }); } catch (e) { alert(e.message); }
-    if (mine === seq) load();
-  };
-  let banner = null;
-  if (busy) {
-    const stop = el('button', {}, 'অডিট বন্ধ করো');
-    stop.onclick = async () => {
-      if (!confirm('চলমান অডিট বন্ধ করবেন?')) return;
-      stop.disabled = true;
-      try { await call('/api/audits/cancel', {}); } catch (e) { alert(e.message); }
-      load();
-    };
-    const view = el('button', { className: 'primary' }, 'দেখুন');
-    view.onclick = () => { current = running.at(-1).number; load(); };
-    banner = el('section', { className: 'card' },
-      el('div', { className: 'title waiting' }, running.length > 1 ? `${running.length}টা অডিট বাকি আছে` : `"${running[0].area}" অডিট চলছে`),
-      el('div', { className: 'mute' }, 'এটা শেষ না হওয়া পর্যন্ত নতুন অডিট দেওয়া যাবে না।'),
-      el('div', { className: 'row' }, view, stop));
-    // The finished state unlocks the buttons without a refresh.
-    live('/api/audits', JSON.stringify({ areas, audits: past, running }), (data) => { seq++; audits(data); return false; });
-  }
-  const shelves = el('div', { className: 'tabs' }, ...[['saved', `সেভ করা (${old.length})`], ['new', 'নতুন অডিট']].map(([key, name]) => {
-    const b = el('button', {}, name);
-    b.toggleAttribute('aria-current', shelf === key);
-    b.onclick = () => { shelf = key; remember(); seq++; audits({ areas, audits: past, running }); };
-    return b;
-  }));
-  const body = shelf === 'new' ? [full, ...start] : old.length ? old : [el('p', { className: 'mute' }, 'এখনো কোনো অডিট নেই।')];
-  show(shelves, banner, ...body);
-}
-
-const bubble = (m) => el('div', { className: `msg ${m.who}` }, el('div', { className: 'who' }, WHO[m.who]), el('pre', {}, m.text), el('time', {}, when(m.at)));
-const atBottom = () => innerHeight + scrollY >= document.body.scrollHeight - 120;
-
-// Ask again while the screen is open, and only redraw what changed.
-function live(path, seen, draw) {
-  const mine = seq;
-  const tick = async () => {
-    if (mine !== seq) return;
-    let more = true;
-    if (!document.hidden) {
-      try {
-        const data = await call(path);
-        if (mine !== seq) return;
-        const next = JSON.stringify(data);
-        if (next !== seen) { seen = next; more = draw(data) !== false; }
-      } catch { /* the next tick tries again */ }
-    }
-    if (more) setTimeout(tick, 5000);
-  };
-  setTimeout(tick, 5000);
-}
-
-function report(a) {
-  const box = el('div');
-  const draw = (data) => {
-    const stick = atBottom();
-    const waiting = data.open ? ['codex', 'agy'].filter((who) => !data.done[who]) : [];
-    const stopped = !data.open && !(data.done.codex && data.done.agy);
-    const spoke = (who) => data.messages.some((m) => m.who === who);
-    box.replaceChildren(...data.messages.map(bubble), ...waiting.map((who) => el('div', { className: `msg ${who}` },
-      el('div', { className: 'who' }, WHO[who]),
-      el('div', { className: 'typing' }, spoke(who) ? 'আরও দেখছে…' : 'অপেক্ষায় (সারিতে থাকতে পারে)। PC-র রিভিউ উইন্ডো চালু থাকতে হবে।'))),
-      ...(stopped ? [el('p', { className: 'mute' }, 'এই অডিট বন্ধ করা হয়েছে।')] : []));
-    if (stick) scrollTo(0, document.body.scrollHeight);
-    return waiting.length > 0;
-  };
-  show(el('h2', {}, a.area), box);
-  if (draw(a)) live(`/api/audits/${a.number}`, JSON.stringify(a), draw);
-}
-
-function review(name, status, ...body) {
-  return el('section', { className: 'card' }, chip(name, status), ...body);
-}
-
-function detail(p, messages) {
-  const tabs = el('div', { className: 'tabs' }, ...[['chat', 'চ্যাট'], ['review', 'রিভিউ']].map(([key, name]) => {
-    const b = el('button', {}, name);
-    b.toggleAttribute('aria-current', view === key);
-    b.onclick = () => { view = key; seq++; detail(p, messages); };
-    return b;
-  }));
-  const none = status => ({ pass: 'কোনো সমস্যা পায়নি।', fail: 'GitHub-এ মন্তব্য দেখুন।', waiting: 'রিভিউ এখনো আসেনি।', error: 'রিভিউ চালানো যায়নি।' })[status];
-  const found = p.codex.findings.map((f) => el('pre', {}, `${f.path}\n${f.text}`));
-  const body = view === 'chat'
-    ? [el('div', { id: 'msgs' }, ...messages.map(bubble))]
-    : [
-      el('div', { className: `big ${p.verdict}` }, label[p.verdict]),
-      p.agy.status === 'skipped' && el('p', { className: 'fail' }, 'Agy ছাড়া রিভিউ: ১৫ মিনিটেও Agy আসেনি, শুধু Codex দেখেছে।'),
-      review('Codex', p.codex.status, ...(found.length ? found : [el('pre', {}, none(p.codex.status))])),
-      review('Agy', p.agy.status, el('pre', {}, p.agy.text || none(p.agy.status) || 'রিভিউ আসেনি, তাই বাদ।')),
-      review('টেস্ট', p.tests),
-    ];
-  show(
-    tabs,
-    el('div', { className: 'title' }, p.title),
-    chips(p),
-    p.auto && p.hold && el('p', { className: 'waiting' }, `অটো মার্জ হবে না, আপনার Merge লাগবে। ${p.hold}`),
-    el('p'),
-    ...body,
-  );
-  if (p.state !== 'open') return;
-
-  const merge = el('button', { className: 'primary', disabled: p.verdict !== 'pass' || p.draft }, 'Merge');
-  const close = el('button', {}, 'বাতিল');
-  const fix = el('button', { className: 'primary' }, 'Claude-কে ডাকো');
-  const input = el('textarea', { rows: 1, maxLength: 4000, placeholder: 'এই কাজ নিয়ে লিখুন…' });
-  const send = el('button', { className: 'primary send', ariaLabel: 'পাঠান' }, svg('send'));
-  const act = async (question, path, body) => {
-    if (!confirm(question)) return;
-    fix.disabled = merge.disabled = close.disabled = true;
-    try { await call(path, body); current = null; load(); } catch (e) { alert(e.message); load(); }
-  };
-  merge.onclick = () => act(`${p.agy.status === 'skipped' ? 'Agy ছাড়া রিভিউ! ' : ''}#${p.number} "${p.base}"-এ merge করবেন? এতে লাইভ অ্যাপ বদলে যেতে পারে।`, `/api/prs/${p.number}/merge`, { sha: p.sha });
-  close.onclick = () => act(`#${p.number} বাতিল করবেন?`, `/api/prs/${p.number}/close`, {});
-  fix.onclick = () => act(`#${p.number} ঠিক করতে Claude-কে ডাকবেন? যে চ্যাট এই PR দেখছে (watch), শুধু সেটাই সাড়া দেবে।`, `/api/prs/${p.number}/fix`, { sha: p.sha });
-  send.onclick = async () => {
-    const text = input.value.trim();
-    if (!text) return;
-    send.disabled = true;
-    const mine = seq;
-    try {
-      await call(`/api/prs/${p.number}/chat`, { text });
-      if (mine === seq) load();
-    } catch (e) { alert(e.message); send.disabled = false; }
-  };
-  document.body.append(el('div', { className: 'actions' },
-    view === 'chat' && el('div', { className: 'line' }, input, send),
-    el('div', { className: 'line' }, close, p.verdict === 'fail' && !p.draft ? fix : merge)));
-  if (view !== 'chat') return;
-  scrollTo(0, document.body.scrollHeight);
-  live(`/api/prs/${p.number}/chat`, JSON.stringify({ messages }), (data) => {
-    const stick = atBottom();
-    messages = data.messages;
-    $('msgs').replaceChildren(...messages.map(bubble));
-    if (stick) scrollTo(0, document.body.scrollHeight);
-  });
+async function notifications() {
+  try {
+    if (!('serviceWorker' in navigator) || !window.PushManager) throw new Error('এই ব্রাউজারে নোটিফিকেশন হয় না। হোম স্ক্রিনে অ্যাপটা যোগ করে চেষ্টা করুন।');
+    if (await Notification.requestPermission() !== 'granted') throw new Error('নোটিফিকেশনের অনুমতি দেওয়া হয়নি।');
+    const { key } = await call('/api/push');
+    await navigator.serviceWorker.register('/sw.js');
+    const reg = await navigator.serviceWorker.ready;
+    const raw = Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+    const sub = await reg.pushManager.getSubscription() || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw });
+    await call('/api/push', { endpoint: sub.endpoint });
+    alert('নোটিফিকেশন চালু হয়েছে।');
+  } catch (e) { if (e.message) alert(e.message); }
 }
 
 $('menu').append(svg('menu'));
@@ -402,23 +542,30 @@ $('back').append(svg('back'));
 $('refresh').append(svg('refresh'));
 $('menu').onclick = () => drawer(true);
 $('shade').onclick = () => drawer(false);
-$('back').onclick = () => { current = null; load(); };
-$('refresh').onclick = load;
+$('back').onclick = () => { current = null; kind = null; load(); };
+$('refresh').onclick = () => { checkPc(); load(); };
 
 const link = (key, text) => {
-  const b = el('button', {}, svg(key), el('span', {}, text));
+  const b = btn(svg(key), () => go(key));
+  b.append(el('span', {}, text));
   b.dataset.tab = key;
-  b.onclick = () => go(key);
   return b;
 };
-const out = el('button', { className: 'end' }, svg('out'), el('span', {}, 'লগআউট'));
-out.onclick = async () => { await call('/api/logout', {}).catch(() => {}); showLogin(); };
+const menuItem = (icon, text, onclick, className = '') => {
+  const b = btn(svg(icon), onclick, { className });
+  b.append(el('span', {}, text));
+  return b;
+};
 $('side').append(el('div', { className: 'brand' }, 'App Automation'), ...Object.entries(TABS).map(([k, v]) => link(k, v)),
-  el('button', { id: 'auto', disabled: true }, 'অটো মার্জ: …'), out);
-$('nav').append(...Object.entries(SHORT).map(([k, v]) => link(k, v)));
+  menuItem('bell', 'নোটিফিকেশন চালু করো', () => { drawer(false); notifications(); }),
+  btn('অটো মার্জ: …', null, { id: 'auto', disabled: true }),
+  menuItem('out', 'লগআউট', async () => { await call('/api/logout', {}).catch(() => {}); showLogin(); }, 'end'));
+$('nav').append(...Object.entries(TABS).map(([k, v]) => link(k, v)));
 restore();
 load();
 autoSwitch();
+checkPc();
+setInterval(() => { if (!document.hidden && document.body.classList.contains('in')) checkPc(); }, 60000);
 </script>
 </body>
 </html>

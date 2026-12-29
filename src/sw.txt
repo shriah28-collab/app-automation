@@ -1,0 +1,10 @@
+self.addEventListener('push', (event) => {
+  event.waitUntil(fetch('/api/news', { credentials: 'same-origin' })
+    .then((res) => res.json())
+    .catch(() => ({}))
+    .then((news) => self.registration.showNotification('App Automation', { body: news.text || 'নতুন খবর আছে', icon: '/icon.svg' })));
+});
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(clients.openWindow('/'));
+});

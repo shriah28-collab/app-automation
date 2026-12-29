@@ -4,6 +4,12 @@ import { login, loggedIn } from './auth.js';
 import { AREAS, listAudits, readAudit, createAudit, createFullAudit, running, cancelAudits } from './audit.js';
 import { autoMerge, autoOn, setAuto, prHold } from './auto.js';
 import { readChat, sendChat } from './chat.js';
+import { createTask, findTask, readTask, sendTask, closeIssue, listChats, taskOfBranch } from './tasks.js';
+import { preview, revert } from './release.js';
+import { publicKey, subscribe } from './push.js';
+import { checkNews } from './news.js';
+import { pcStatus } from './status.js';
+import sw from './sw.txt';
 
 const SECURITY = {
   'content-security-policy':
@@ -55,6 +61,45 @@ async function api(env, request, url) {
     return json(await Promise.all(list.map((p) => reviewPr(env, p))));
   }
 
+  if (!post && url.pathname === '/api/chats') return json({ chats: await listChats(env) });
+  if (!post && url.pathname === '/api/status') return json(await pcStatus(env));
+  if (!post && url.pathname === '/api/news') return json((await env.NEWS?.get('news', 'json')) || {});
+  if (url.pathname === '/api/push') {
+    if (!env.NEWS) return json({ error: 'নোটিফিকেশন চালু করা যায়নি' }, 503);
+    if (!post) return json({ key: await publicKey(env) });
+    const { endpoint } = await request.json().catch(() => ({}));
+    return (await subscribe(env, String(endpoint))) ? json({ ok: true }) : json({ error: 'এই ব্রাউজারে হবে না' }, 400);
+  }
+
+  if (post && url.pathname === '/api/tasks') {
+    const { text } = await request.json().catch(() => ({}));
+    const message = String(text || '').trim();
+    if (!message || message.length > 4000) return json({ error: 'মেসেজ খালি বা বেশি লম্বা' }, 400);
+    return json(await createTask(env, message));
+  }
+  const task = url.pathname.match(/^\/api\/tasks\/(\d+)(\/chat|\/close)?$/);
+  if (task) {
+    const issue = await findTask(env, task[1]);
+    if (!issue) return json({ error: 'Not found' }, 404);
+    if (!post && !task[2]) {
+      const { pr, ...data } = await readTask(env, issue);
+      if (!pr) return json({ ...data, pr: null });
+      const [review, link, auto] = await Promise.all([reviewPr(env, pr), preview(env, pr), autoOn(env)]);
+      const hold = auto && review.state === 'open' ? await prHold(env, pr) : '';
+      return json({ ...data, pr: { ...review, preview: link, auto, hold } });
+    }
+    if (!post || issue.state !== 'open') return json({ error: 'এই কাজ আর খোলা নেই' }, 409);
+    if (task[2] === '/close') {
+      await closeIssue(env, issue.number);
+      return json({ ok: true });
+    }
+    const { text } = await request.json().catch(() => ({}));
+    const message = String(text || '').trim();
+    if (!message || message.length > 4000) return json({ error: 'মেসেজ খালি বা বেশি লম্বা' }, 400);
+    await sendTask(env, issue.number, message);
+    return json({ ok: true });
+  }
+
   if (url.pathname === '/api/auto') {
     if (!post) return json({ on: await autoOn(env) });
     const { on } = await request.json().catch(() => ({}));
@@ -78,14 +123,14 @@ async function api(env, request, url) {
     return found ? json(found) : json({ error: 'Not found' }, 404);
   }
 
-  const match = url.pathname.match(/^\/api\/prs\/(\d+)(\/merge|\/close|\/fix|\/chat)?$/);
+  const match = url.pathname.match(/^\/api\/prs\/(\d+)(\/merge|\/close|\/fix|\/chat|\/revert)?$/);
   if (!match) return json({ error: 'Not found' }, 404);
   const [, number, action] = match;
   const pr = await ghJson(env, `/pulls/${number}`);
 
   if (!post && !action) {
-    const [review, on] = await Promise.all([reviewPr(env, pr), autoOn(env)]);
-    return json({ ...review, auto: on, hold: on && review.state === 'open' ? await prHold(env, pr) : '' });
+    const [review, on, link] = await Promise.all([reviewPr(env, pr), autoOn(env), preview(env, pr)]);
+    return json({ ...review, preview: link, auto: on, hold: on && review.state === 'open' ? await prHold(env, pr) : '' });
   }
   if (action === '/chat') {
     if (!post) return json({ messages: await readChat(env, pr) });
@@ -97,6 +142,11 @@ async function api(env, request, url) {
     return json({ ok: true });
   }
   if (!post || !action) return json({ error: 'Not found' }, 404);
+  if (action === '/revert') {
+    if (!pr.merged_at || !isOwn(env, pr)) return json({ error: 'এটা ফেরানো যাবে না' }, 403);
+    const problem = await revert(env, pr);
+    return problem ? json({ error: problem }, 409) : json({ ok: true });
+  }
   if (pr.state !== 'open') return json({ error: 'এই PR আর খোলা নেই' }, 409);
 
   if (action === '/close') {
@@ -114,12 +164,16 @@ async function api(env, request, url) {
   if ((await reviewPr(env, pr)).verdict !== 'pass') return json({ error: 'সব রিভিউ ও টেস্ট পাস করেনি' }, 409);
   const res = await gh(env, `/pulls/${number}/merge`, { method: 'PUT', body: JSON.stringify({ sha }) });
   if (!res.ok) return json({ error: (await res.json()).message }, 409);
+  const done = taskOfBranch(pr.head.ref);
+  if (done) await closeIssue(env, done);
   return json({ ok: true });
 }
 
 export default {
   async scheduled(event, env) {
-    await autoMerge(env);
+    // Two schedules keep each run under the subrequest limit.
+    if (event.cron === '*/2 * * * *') await autoMerge(env);
+    else await checkNews(env);
   },
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -130,6 +184,7 @@ export default {
         return json({ error: e.message }, 502);
       }
     }
+    if (url.pathname === '/sw.js') return new Response(sw, { headers: { 'content-type': 'text/javascript', 'cache-control': 'no-cache' } });
     if (url.pathname === '/manifest.json') return Response.json(manifest);
     if (url.pathname === '/icon.svg') return new Response(icon, { headers: { 'content-type': 'image/svg+xml' } });
     return new Response(page, { headers: { ...SECURITY, 'content-type': 'text/html; charset=utf-8' } });

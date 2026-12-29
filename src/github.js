@@ -1,16 +1,30 @@
 const CODEX = 'chatgpt-codex-connector[bot]';
 const AGY_WAIT_MS = 15 * 60 * 1000;
 
-export function gh(env, path, init = {}) {
-  return fetch(`https://api.github.com/repos/${env.TARGET_REPO}${path}`, {
+// GitHub does not count a "not changed" answer against the hourly limit, so reads send the last ETag.
+const cache = new Map();
+
+export async function gh(env, path, init = {}) {
+  const url = `https://api.github.com/repos/${env.TARGET_REPO}${path}`;
+  const read = !init.method || init.method === 'GET';
+  const saved = read && cache.get(url);
+  const res = await fetch(url, {
     ...init,
     headers: {
       authorization: `Bearer ${env.GITHUB_TOKEN}`,
       accept: 'application/vnd.github+json',
       'user-agent': 'app-automation',
+      ...(saved && { 'if-none-match': saved.etag }),
       ...init.headers,
     },
   });
+  if (saved && res.status === 304) return new Response(saved.body, { status: 200 });
+  const etag = read && res.ok && res.headers.get('etag');
+  if (!etag) return res;
+  const body = await res.text();
+  if (cache.size >= 200) cache.delete(cache.keys().next().value);
+  cache.set(url, { etag, body });
+  return new Response(body, { status: res.status });
 }
 
 export async function ghJson(env, path, init) {
@@ -110,6 +124,8 @@ export async function reviewPr(env, pr) {
     body: clean(pr.body || ''),
     sha,
     base: pr.base.ref,
+    ref: pr.head.ref,
+    at: pr.updated_at,
     state: pr.merged_at ? 'merged' : pr.state,
     draft: pr.draft,
     codex,
