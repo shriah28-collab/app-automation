@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { agyReview, codexReview, testStatus, verdict } from '../src/github.js';
+import { agyReview, codexReview, ghAll, testStatus, verdict } from '../src/github.js';
 import { login, loggedIn } from '../src/auth.js';
 
 const SHA = 'abc';
@@ -42,4 +42,12 @@ test('login and session', async () => {
   const req = (c) => new Request('https://x/', { headers: { cookie: c } });
   assert.equal(await loggedIn(env, req(cookie)), true);
   assert.equal(await loggedIn(env, req(cookie.slice(0, -1) + (cookie.endsWith('0') ? '1' : '0'))), false);
+});
+
+test('reads every page of comments', async () => {
+  const real = globalThis.fetch;
+  const pages = [Array(100).fill(1), [2]];
+  globalThis.fetch = async () => Response.json(pages.shift());
+  const all = await ghAll({ TARGET_REPO: 'o/r' }, '/x').finally(() => (globalThis.fetch = real));
+  assert.equal(all.length, 101);
 });

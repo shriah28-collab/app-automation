@@ -19,6 +19,16 @@ export async function ghJson(env, path, init) {
   return data;
 }
 
+// Verdicts must come from the newest comment, so read every page.
+export async function ghAll(env, path) {
+  const all = [];
+  for (let page = 1; ; page++) {
+    const batch = await ghJson(env, `${path}?per_page=100&page=${page}`);
+    all.push(...batch);
+    if (batch.length < 100) return all;
+  }
+}
+
 export function clean(text = '') {
   return text
     .replace(/<!--[\s\S]*?-->/g, '')
@@ -76,8 +86,8 @@ export function verdict(codex, agy, tests) {
 export async function reviewPr(env, pr) {
   const sha = pr.head.sha;
   const [comments, inline, runs] = await Promise.all([
-    ghJson(env, `/issues/${pr.number}/comments?per_page=100`),
-    ghJson(env, `/pulls/${pr.number}/comments?per_page=100`),
+    ghAll(env, `/issues/${pr.number}/comments`),
+    ghAll(env, `/pulls/${pr.number}/comments`),
     ghJson(env, `/actions/runs?head_sha=${sha}&per_page=50`),
   ]);
   const codex = codexReview(comments, inline, sha);
