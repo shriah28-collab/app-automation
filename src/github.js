@@ -21,10 +21,10 @@ export async function ghJson(env, path, init) {
 }
 
 // Verdicts must come from the newest comment, so read every page.
-export async function ghAll(env, path) {
+export async function ghAll(env, path, query = '') {
   const all = [];
   for (let page = 1; ; page++) {
-    const batch = await ghJson(env, `${path}?per_page=100&page=${page}`);
+    const batch = await ghJson(env, `${path}?${query && `${query}&`}per_page=100&page=${page}`);
     all.push(...batch);
     if (batch.length < 100) return all;
   }
@@ -40,6 +40,9 @@ export function clean(text = '') {
     .replace(/\*\*/g, '')
     .trim();
 }
+
+export const isOwn = (env, pr) =>
+  pr.head.repo?.full_name === env.TARGET_REPO && pr.user.login === env.TARGET_REPO.split('/')[0];
 
 // Only the repository owner may publish an Agy verdict.
 export function agyReview(comments, sha, owner) {

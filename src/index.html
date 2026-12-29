@@ -95,6 +95,24 @@ async function load() {
   }
 }
 
+function autoSwitch() {
+  const b = el('button', { className: 'card', disabled: true }, 'অটো মার্জ: …');
+  call('/api/auto').then(({ on }) => {
+    b.textContent = `অটো মার্জ: ${on ? 'চালু' : 'বন্ধ'}`;
+    b.disabled = false;
+    b.onclick = async () => {
+      const question = on
+        ? 'অটো মার্জ বন্ধ করবেন?'
+        : 'অটো মার্জ চালু করবেন? রিভিউ ও টেস্ট পাস করলে (PC বন্ধ থাকলে Agy ছাড়াই) PR নিজে থেকে লাইভে যাবে, এখনকার খোলা PR-ও। টাকা, ডেটাবেস ও পারমিশনের বদলে আপনার Merge লাগবে।';
+      if (!confirm(question)) return;
+      b.disabled = true;
+      try { await call('/api/auto', { on: !on }); } catch (e) { alert(e.message); }
+      load();
+    };
+  }).catch((e) => { b.textContent = e.message || 'অটো মার্জ'; });
+  return b;
+}
+
 function list(prs) {
   const turn = (text, step) => {
     const b = el('button', {}, text);
@@ -102,8 +120,9 @@ function list(prs) {
     return b;
   };
   const pager = el('div', { className: 'row' }, page > 1 && turn('← নতুনগুলো', -1), prs.length === 10 && turn('আরো পুরনো →', 1));
-  if (!prs.length) return show(el('p', { className: 'mute' }, 'কিছু নেই।'), pager);
-  show(...prs.map((p) => {
+  const auto = tab === 'open' && autoSwitch();
+  if (!prs.length) return show(auto, el('p', { className: 'mute' }, 'কিছু নেই।'), pager);
+  show(auto, ...prs.map((p) => {
     const card = el('button', { className: 'card' },
       el('div', {}, `#${p.number} ${p.title}`),
       tab === 'open' ? chips(p) : el('div', { className: 'mute' }, p.state === 'merged' ? 'Merge হয়েছে' : 'বাতিল'));
@@ -165,6 +184,7 @@ function detail(p) {
     el('h2', {}, `#${p.number} ${p.title}`),
     el('div', { className: `big ${p.verdict}` }, label[p.verdict]),
     p.agy.status === 'skipped' && el('p', { className: 'fail' }, 'Agy ছাড়া রিভিউ: ১৫ মিনিটেও Agy আসেনি, শুধু Codex দেখেছে।'),
+    p.auto && p.hold && el('p', { className: 'waiting' }, `অটো মার্জ হবে না, আপনার Merge লাগবে। ${p.hold}`),
     review('Codex', p.codex.status, ...(found.length ? found : [el('pre', {}, none(p.codex.status))])),
     review('Agy', p.agy.status, el('pre', {}, p.agy.text || none(p.agy.status) || 'রিভিউ আসেনি, তাই বাদ।')),
     review('টেস্ট', p.tests),
