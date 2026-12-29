@@ -8,40 +8,97 @@
 <link rel="manifest" href="/manifest.json">
 <link rel="icon" href="/icon.svg">
 <style>
-:root{--bg:#0f1c18;--card:#182a24;--text:#eef4f1;--mute:#9db3aa;--gold:#e0b44c;--pass:#43c07a;--fail:#ef6a5b;--wait:#e0b44c}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font:16px/1.55 system-ui,"Noto Sans Bengali",sans-serif}
-header{position:sticky;top:0;background:var(--bg);padding:14px 16px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #2a4038}
-h1{font-size:19px;margin:0;color:var(--gold)}
-main{padding:14px 14px 110px;max-width:640px;margin:auto}
-button,input{font:inherit;border-radius:12px;border:1px solid #35524a;padding:12px 14px;background:var(--card);color:var(--text)}
+:root{--bg:#0d1714;--bar:#111f1b;--card:#16261f;--line:#24382f;--text:#eef4f1;--mute:#8fa79d;--gold:#e0b44c;--pass:#43c07a;--fail:#ef6a5b;--wait:#e0b44c;--side:260px}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,"Noto Sans Bengali",sans-serif}
+button,input,textarea{font:inherit;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:11px 14px}
 button{cursor:pointer}button:disabled{opacity:.4;cursor:default}
-input{width:100%}
-.primary{background:var(--gold);color:#1b1403;border:0;font-weight:700}
-.card{display:block;width:100%;text-align:left;background:var(--card);border-radius:16px;padding:14px;margin:0 0 12px;border:1px solid #2a4038;overflow-wrap:anywhere}
-.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
-.chip{font-size:13px;padding:3px 10px;border-radius:99px;border:1px solid currentColor}
+input,textarea{width:100%}
+.primary{background:var(--gold);color:#1b1403;border-color:var(--gold);font-weight:700}
+.icon{background:none;border:0;padding:8px;display:grid;place-items:center}
+svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+header{position:sticky;top:0;z-index:2;background:var(--bar);padding:calc(8px + env(safe-area-inset-top)) 10px 8px;display:flex;gap:6px;align-items:center;border-bottom:1px solid var(--line)}
+h1{font-size:17px;margin:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+main{padding:14px 14px 100px;max-width:720px;margin:auto}
+aside{position:fixed;z-index:4;top:0;bottom:0;left:0;width:var(--side);background:var(--bar);border-right:1px solid var(--line);padding:calc(18px + env(safe-area-inset-top)) 12px 16px;display:flex;flex-direction:column;gap:4px;transform:translateX(-100%);transition:transform .2s;visibility:hidden}
+aside.open{transform:none;visibility:visible}
+.brand{color:var(--gold);font-weight:800;font-size:18px;padding:0 10px 14px}
+aside button{display:flex;gap:12px;align-items:center;text-align:left;background:none;border:0}
+aside button[aria-current]{background:var(--card);color:var(--gold)}
+aside .end{margin-top:auto}
+#shade{position:fixed;inset:0;z-index:3;background:#0009}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--bar);border-top:1px solid var(--line);padding:4px 8px calc(4px + env(safe-area-inset-bottom))}
+nav button{flex:1;background:none;border:0;color:var(--mute);font-size:12px;display:grid;justify-items:center;gap:2px;padding:6px}
+nav button[aria-current]{color:var(--gold)}
+.card{display:block;width:100%;text-align:left;background:var(--card);border-radius:16px;padding:14px;margin:0 0 10px;border:1px solid var(--line);overflow-wrap:anywhere}
+.title{font-weight:600}
+.row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.chip{font-size:12px;padding:2px 9px;border-radius:99px;background:color-mix(in srgb,currentColor 14%,transparent)}
 .pass{color:var(--pass)}.fail,.error{color:var(--fail)}.waiting{color:var(--wait)}
-.big{font-size:30px;font-weight:800;text-align:center;margin:6px 0 16px}
-.mute{color:var(--mute);font-size:14px}
-pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.6 inherit;margin:8px 0 0}
-nav,.actions{position:fixed;bottom:0;left:0;right:0;display:flex;gap:10px;padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid #2a4038}
-nav button,.actions button{flex:1}
-nav button[aria-current]{border-color:var(--gold);color:var(--gold)}
+.mute{color:var(--mute);font-size:13px}
+.tabs{display:flex;gap:4px;background:var(--bar);padding:4px;border-radius:14px;margin-bottom:12px}
+.tabs button{flex:1;background:none;border:0;padding:8px}
+.tabs button[aria-current]{background:var(--card);color:var(--gold)}
+.big{font-size:26px;font-weight:800;text-align:center;margin:4px 0 12px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.6 inherit;font-family:inherit;margin:6px 0 0}
+.msg{max-width:86%;width:fit-content;margin:0 0 10px;padding:9px 12px;border-radius:4px 16px 16px 16px;background:var(--card);overflow-wrap:anywhere}
+.msg.me{margin-left:auto;border-radius:16px 4px 16px 16px;background:#245c46}
+.who{font-size:12px;font-weight:700}.claude .who{color:var(--gold)}.codex .who{color:#7db7ff}.agy .who{color:#c79bff}
+.msg pre{margin:2px 0}
+.msg time{display:block;text-align:right;font-size:11px;color:var(--mute)}
+.actions{position:fixed;bottom:0;left:0;right:0;background:var(--bar);border-top:1px solid var(--line);padding:8px 12px calc(8px + env(safe-area-inset-bottom));display:grid;gap:8px}
+.actions>*{width:100%;max-width:696px;margin:auto}
+.actions .line{display:flex;gap:8px;align-items:flex-end}
+.actions .line>button{flex:1}
+.actions textarea{flex:1;resize:none;max-height:120px}
+.actions .line>.send{flex:0 0 auto}
+body.detail main{padding-bottom:170px}
+body.detail nav{display:none}
+form{max-width:340px;margin:18vh auto 0}
+@media (min-width:900px){
+aside{transform:none;visibility:visible}
+body.in{padding-left:var(--side)}
+body.in .actions{left:var(--side)}
+#menu,#shade,body.in nav{display:none}
+}
 [hidden]{display:none!important}
 </style>
 </head>
 <body>
-<header><h1>App Automation</h1><button id="refresh" hidden>রিফ্রেশ</button></header>
+<header><button id="menu" class="icon" aria-label="মেনু" hidden></button><button id="back" class="icon" aria-label="পেছনে" hidden></button><h1 id="heading">App Automation</h1><button id="refresh" class="icon" aria-label="রিফ্রেশ" hidden></button></header>
+<aside id="side" hidden></aside>
+<div id="shade" hidden></div>
 <main id="main"></main>
-<nav id="nav" hidden><button data-tab="open">কাজ</button><button data-tab="closed">শেষ</button><button data-tab="audit">অডিট</button><button data-tab="out">লগআউট</button></nav>
+<nav id="nav" hidden></nav>
 <script>
 const $ = (id) => document.getElementById(id);
 const label = { pass: 'পাস', fail: 'ফেল', waiting: 'অপেক্ষা', error: 'ব্যর্থ', skipped: 'বাদ' };
 let tab = 'open';
 let current = null;
+let view = 'chat';
 let page = 1;
 let seq = 0;
+
+const PATHS = {
+  menu: 'M4 6h16M4 12h16M4 18h16', back: 'M15 5l-7 7 7 7', refresh: 'M20 11a8 8 0 10-2 6M20 5v6h-6',
+  open: 'M4 5h16v11H9l-5 4z', closed: 'M5 12l4 4 10-10', audit: 'M11 4a7 7 0 100 14 7 7 0 000-14zM16 16l4 4',
+  out: 'M10 5H5v14h5M14 8l4 4-4 4M9 12h9', send: 'M4 12l16-8-6 16-3-6z',
+};
+const TABS = { open: 'চলমান কাজ', closed: 'শেষ হওয়া কাজ', audit: 'অডিট' };
+const WHO = { claude: 'Claude', codex: 'Codex', agy: 'Agy', me: 'আপনি' };
+const SHORT = { open: 'কাজ', closed: 'মার্জ/শেষ', audit: 'অডিট' };
+
+// Only the fixed paths above are ever drawn.
+function svg(name) {
+  const make = (tag) => document.createElementNS('http://www.w3.org/2000/svg', tag);
+  const node = make('svg');
+  const path = make('path');
+  node.setAttribute('viewBox', '0 0 24 24');
+  path.setAttribute('d', PATHS[name]);
+  node.append(path);
+  return node;
+}
+const when = (iso) => iso ? new Date(iso).toLocaleString('bn-BD', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '';
 
 // All text from GitHub goes through textContent, never innerHTML.
 function el(tag, props = {}, ...kids) {
@@ -65,40 +122,71 @@ function show(...nodes) {
   $('main').replaceChildren(...nodes.filter(Boolean));
 }
 
+function drawer(open) {
+  $('side').classList.toggle('open', open);
+  $('shade').hidden = !open;
+}
+
+function go(next) {
+  tab = next; current = null; page = 1; drawer(false); load();
+}
+
+function openItem(number) {
+  current = number; view = 'chat'; load();
+}
+
+function chrome(signedIn) {
+  const detail = signedIn && current !== null;
+  document.body.classList.toggle('in', signedIn);
+  document.body.classList.toggle('detail', detail);
+  $('nav').hidden = $('side').hidden = $('refresh').hidden = !signedIn;
+  $('menu').hidden = !signedIn || detail;
+  $('back').hidden = !detail;
+  $('heading').textContent = !signedIn ? 'App Automation' : detail ? `#${current}` : TABS[tab];
+  for (const b of document.querySelectorAll('[data-tab]')) b.toggleAttribute('aria-current', b.dataset.tab === tab);
+}
+
 function showLogin(message = '') {
   seq++;
-  $('nav').hidden = $('refresh').hidden = true;
+  current = null;
+  drawer(false);
+  chrome(false);
   const input = el('input', { type: 'password', autocomplete: 'current-password', placeholder: 'পাসওয়ার্ড', required: true });
   const form = el('form', {}, input, el('div', { className: 'row' }, el('button', { className: 'primary' }, 'ঢুকুন')), el('p', { className: 'fail' }, message));
   form.onsubmit = async (e) => {
     e.preventDefault();
-    try { await call('/api/login', { password: input.value }); load(); } catch (err) { showLogin(err.message); }
+    try { await call('/api/login', { password: input.value }); load(); autoSwitch(); } catch (err) { showLogin(err.message); }
   };
   show(form);
 }
 
 async function load() {
   const mine = ++seq;
-  $('nav').hidden = $('refresh').hidden = false;
-  for (const b of $('nav').children) b.toggleAttribute('aria-current', b.dataset.tab === tab);
+  chrome(true);
   show(el('p', { className: 'mute' }, 'লোড হচ্ছে…'));
   try {
-    const path = tab === 'audit'
-      ? `/api/audits${current ? `/${current}` : ''}`
-      : current ? `/api/prs/${current}` : `/api/prs?state=${tab}&page=${page}`;
-    const data = await call(path);
-    if (mine !== seq) return;
-    if (tab === 'audit') current ? report(data) : audits(data);
-    else current ? detail(data) : list(data);
+    if (tab === 'audit') {
+      const data = await call(`/api/audits${current ? `/${current}` : ''}`);
+      if (mine === seq) current ? report(data) : audits(data);
+    } else if (current) {
+      const [p, chat] = await Promise.all([call(`/api/prs/${current}`), call(`/api/prs/${current}/chat`)]);
+      if (mine === seq) detail(p, chat.messages);
+    } else {
+      const data = await call(`/api/prs?state=${tab}&page=${page}`);
+      if (mine === seq) list(data);
+    }
   } catch (e) {
     if (mine === seq && e.message) show(el('p', { className: 'fail' }, e.message));
   }
 }
 
-function autoSwitch() {
-  const b = el('button', { className: 'card', disabled: true }, 'অটো মার্জ: …');
-  call('/api/auto').then(({ on }) => {
+async function autoSwitch() {
+  const b = $('auto');
+  b.disabled = true;
+  try {
+    const { on } = await call('/api/auto');
     b.textContent = `অটো মার্জ: ${on ? 'চালু' : 'বন্ধ'}`;
+    b.className = on ? 'pass' : '';
     b.disabled = false;
     b.onclick = async () => {
       const question = on
@@ -107,10 +195,9 @@ function autoSwitch() {
       if (!confirm(question)) return;
       b.disabled = true;
       try { await call('/api/auto', { on: !on }); } catch (e) { alert(e.message); }
-      load();
+      autoSwitch();
     };
-  }).catch((e) => { b.textContent = e.message || 'অটো মার্জ'; });
-  return b;
+  } catch (e) { b.textContent = e.message || 'অটো মার্জ'; }
 }
 
 function list(prs) {
@@ -120,13 +207,13 @@ function list(prs) {
     return b;
   };
   const pager = el('div', { className: 'row' }, page > 1 && turn('← নতুনগুলো', -1), prs.length === 10 && turn('আরো পুরনো →', 1));
-  const auto = tab === 'open' && autoSwitch();
-  if (!prs.length) return show(auto, el('p', { className: 'mute' }, 'কিছু নেই।'), pager);
-  show(auto, ...prs.map((p) => {
+  if (!prs.length) return show(el('p', { className: 'mute' }, 'কিছু নেই।'), pager);
+  show(...prs.map((p) => {
     const card = el('button', { className: 'card' },
-      el('div', {}, `#${p.number} ${p.title}`),
-      tab === 'open' ? chips(p) : el('div', { className: 'mute' }, p.state === 'merged' ? 'Merge হয়েছে' : 'বাতিল'));
-    card.onclick = () => { current = p.number; load(); };
+      el('div', { className: 'title' }, p.title),
+      tab === 'open' ? chips(p) : el('div', { className: 'row' }, el('span', { className: `chip ${p.state === 'merged' ? 'pass' : 'fail'}` }, p.state === 'merged' ? 'মার্জ হয়েছে' : 'বাতিল')),
+      el('div', { className: 'mute' }, `#${p.number}${p.at ? ` · ${when(p.at)}` : ''}`));
+    card.onclick = () => openItem(p.number);
     return card;
   }), pager);
 }
@@ -163,36 +250,48 @@ function audits({ areas, audits: past }) {
 }
 
 function report(a) {
-  const back = el('button', {}, '← পেছনে');
-  back.onclick = () => { current = null; load(); };
   const part = (name, text) => el('section', { className: 'card' }, el('div', { className: 'mute' }, name),
     el('pre', {}, text || 'রিপোর্ট এখনো আসেনি। কিছুক্ষণ পর রিফ্রেশ চাপুন।'));
-  show(back, el('h2', {}, a.area), part('Codex', a.codex), part('Agy', a.agy));
+  show(el('h2', {}, a.area), part('Codex', a.codex), part('Agy', a.agy));
 }
 
 function review(name, status, ...body) {
   return el('section', { className: 'card' }, chip(name, status), ...body);
 }
 
-function detail(p) {
-  const back = el('button', {}, '← পেছনে');
-  back.onclick = () => { current = null; load(); };
+function detail(p, messages) {
+  const tabs = el('div', { className: 'tabs' }, ...[['chat', 'চ্যাট'], ['review', 'রিভিউ']].map(([key, name]) => {
+    const b = el('button', {}, name);
+    b.toggleAttribute('aria-current', view === key);
+    b.onclick = () => { view = key; detail(p, messages); };
+    return b;
+  }));
   const none = status => ({ pass: 'কোনো সমস্যা পায়নি।', fail: 'GitHub-এ মন্তব্য দেখুন।', waiting: 'রিভিউ এখনো আসেনি।', error: 'রিভিউ চালানো যায়নি।' })[status];
   const found = p.codex.findings.map((f) => el('pre', {}, `${f.path}\n${f.text}`));
+  const body = view === 'chat'
+    ? messages.map((m) => el('div', { className: `msg ${m.who}` }, el('div', { className: 'who' }, WHO[m.who]), el('pre', {}, m.text), el('time', {}, when(m.at))))
+    : [
+      el('div', { className: `big ${p.verdict}` }, label[p.verdict]),
+      p.agy.status === 'skipped' && el('p', { className: 'fail' }, 'Agy ছাড়া রিভিউ: ১৫ মিনিটেও Agy আসেনি, শুধু Codex দেখেছে।'),
+      review('Codex', p.codex.status, ...(found.length ? found : [el('pre', {}, none(p.codex.status))])),
+      review('Agy', p.agy.status, el('pre', {}, p.agy.text || none(p.agy.status) || 'রিভিউ আসেনি, তাই বাদ।')),
+      review('টেস্ট', p.tests),
+    ];
   show(
-    back,
-    el('h2', {}, `#${p.number} ${p.title}`),
-    el('div', { className: `big ${p.verdict}` }, label[p.verdict]),
-    p.agy.status === 'skipped' && el('p', { className: 'fail' }, 'Agy ছাড়া রিভিউ: ১৫ মিনিটেও Agy আসেনি, শুধু Codex দেখেছে।'),
+    tabs,
+    el('div', { className: 'title' }, p.title),
+    chips(p),
     p.auto && p.hold && el('p', { className: 'waiting' }, `অটো মার্জ হবে না, আপনার Merge লাগবে। ${p.hold}`),
-    review('Codex', p.codex.status, ...(found.length ? found : [el('pre', {}, none(p.codex.status))])),
-    review('Agy', p.agy.status, el('pre', {}, p.agy.text || none(p.agy.status) || 'রিভিউ আসেনি, তাই বাদ।')),
-    review('টেস্ট', p.tests),
-    el('section', { className: 'card' }, el('div', { className: 'mute' }, 'বিবরণ'), el('pre', {}, p.body || '—')),
+    el('p'),
+    ...body,
   );
   if (p.state !== 'open') return;
+
   const merge = el('button', { className: 'primary', disabled: p.verdict !== 'pass' || p.draft }, 'Merge');
   const close = el('button', {}, 'বাতিল');
+  const fix = el('button', { className: 'primary' }, 'Claude-কে ডাকো');
+  const input = el('textarea', { rows: 1, maxLength: 4000, placeholder: 'এই কাজ নিয়ে লিখুন…' });
+  const send = el('button', { className: 'primary send', ariaLabel: 'পাঠান' }, svg('send'));
   const act = async (question, path, body) => {
     if (!confirm(question)) return;
     fix.disabled = merge.disabled = close.disabled = true;
@@ -200,19 +299,44 @@ function detail(p) {
   };
   merge.onclick = () => act(`${p.agy.status === 'skipped' ? 'Agy ছাড়া রিভিউ! ' : ''}#${p.number} "${p.base}"-এ merge করবেন? এতে লাইভ অ্যাপ বদলে যেতে পারে।`, `/api/prs/${p.number}/merge`, { sha: p.sha });
   close.onclick = () => act(`#${p.number} বাতিল করবেন?`, `/api/prs/${p.number}/close`, {});
-  const fix = el('button', { className: 'primary' }, 'Claude-কে ডাকো');
   fix.onclick = () => act(`#${p.number} ঠিক করতে Claude-কে ডাকবেন? যে চ্যাট এই PR দেখছে (watch), শুধু সেটাই সাড়া দেবে।`, `/api/prs/${p.number}/fix`, { sha: p.sha });
-  document.body.append(el('div', { className: 'actions' }, close, p.verdict === 'fail' && !p.draft ? fix : merge));
+  send.onclick = async () => {
+    const text = input.value.trim();
+    if (!text) return;
+    send.disabled = true;
+    const mine = seq;
+    try {
+      await call(`/api/prs/${p.number}/chat`, { text });
+      if (mine === seq) load();
+    } catch (e) { alert(e.message); send.disabled = false; }
+  };
+  document.body.append(el('div', { className: 'actions' },
+    view === 'chat' && el('div', { className: 'line' }, input, send),
+    el('div', { className: 'line' }, close, p.verdict === 'fail' && !p.draft ? fix : merge)));
+  if (view === 'chat') scrollTo(0, document.body.scrollHeight);
 }
 
+$('menu').append(svg('menu'));
+$('back').append(svg('back'));
+$('refresh').append(svg('refresh'));
+$('menu').onclick = () => drawer(true);
+$('shade').onclick = () => drawer(false);
+$('back').onclick = () => { current = null; load(); };
 $('refresh').onclick = load;
-$('nav').onclick = async (e) => {
-  const next = e.target.dataset.tab;
-  if (!next) return;
-  if (next === 'out') { await call('/api/logout', {}).catch(() => {}); return showLogin(); }
-  tab = next; current = null; page = 1; load();
+
+const link = (key, text) => {
+  const b = el('button', {}, svg(key), el('span', {}, text));
+  b.dataset.tab = key;
+  b.onclick = () => go(key);
+  return b;
 };
+const out = el('button', { className: 'end' }, svg('out'), el('span', {}, 'লগআউট'));
+out.onclick = async () => { await call('/api/logout', {}).catch(() => {}); showLogin(); };
+$('side').append(el('div', { className: 'brand' }, 'App Automation'), ...Object.entries(TABS).map(([k, v]) => link(k, v)),
+  el('button', { id: 'auto', disabled: true }, 'অটো মার্জ: …'), out);
+$('nav').append(...Object.entries(SHORT).map(([k, v]) => link(k, v)));
 load();
+autoSwitch();
 </script>
 </body>
 </html>

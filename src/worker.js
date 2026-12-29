@@ -3,6 +3,7 @@ import { gh, ghJson, reviewPr, callClaude, isOwn } from './github.js';
 import { login, loggedIn } from './auth.js';
 import { AREAS, listAudits, readAudit, createAudit, createFullAudit } from './audit.js';
 import { autoMerge, autoOn, setAuto, prHold } from './auto.js';
+import { readChat, sendChat } from './chat.js';
 
 const SECURITY = {
   'content-security-policy':
@@ -48,7 +49,7 @@ async function api(env, request, url) {
     const page = Math.max(1, Math.trunc(Number(url.searchParams.get('page'))) || 1);
     const list = await ghJson(env, `/pulls?state=${closed ? 'closed' : 'open'}&sort=updated&direction=desc&per_page=10&page=${page}`);
     if (closed) {
-      return json(list.map((p) => ({ number: p.number, title: p.title, state: p.merged_at ? 'merged' : 'closed' })));
+      return json(list.map((p) => ({ number: p.number, title: p.title, state: p.merged_at ? 'merged' : 'closed', at: p.merged_at || p.closed_at })));
     }
     // Ten PRs x three calls stays under the Workers subrequest limit.
     return json(await Promise.all(list.map((p) => reviewPr(env, p))));
@@ -73,7 +74,7 @@ async function api(env, request, url) {
     return found ? json(found) : json({ error: 'Not found' }, 404);
   }
 
-  const match = url.pathname.match(/^\/api\/prs\/(\d+)(\/merge|\/close|\/fix)?$/);
+  const match = url.pathname.match(/^\/api\/prs\/(\d+)(\/merge|\/close|\/fix|\/chat)?$/);
   if (!match) return json({ error: 'Not found' }, 404);
   const [, number, action] = match;
   const pr = await ghJson(env, `/pulls/${number}`);
@@ -81,6 +82,15 @@ async function api(env, request, url) {
   if (!post && !action) {
     const [review, on] = await Promise.all([reviewPr(env, pr), autoOn(env)]);
     return json({ ...review, auto: on, hold: on && review.state === 'open' ? await prHold(env, pr) : '' });
+  }
+  if (action === '/chat') {
+    if (!post) return json({ messages: await readChat(env, pr) });
+    const { text } = await request.json().catch(() => ({}));
+    const message = String(text || '').trim();
+    if (!message || message.length > 4000) return json({ error: 'মেসেজ খালি বা বেশি লম্বা' }, 400);
+    if (!isOwn(env, pr) || pr.state !== 'open') return json({ error: 'এই কাজে মেসেজ পাঠানো যাবে না' }, 403);
+    await sendChat(env, number, message);
+    return json({ ok: true });
   }
   if (!post || !action) return json({ error: 'Not found' }, 404);
   if (pr.state !== 'open') return json({ error: 'এই PR আর খোলা নেই' }, 409);
