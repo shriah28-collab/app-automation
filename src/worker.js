@@ -1,6 +1,7 @@
 import page from './index.html';
 import { gh, ghJson, reviewPr } from './github.js';
 import { login, loggedIn } from './auth.js';
+import { AREAS, listAudits, readAudit, createAudit } from './audit.js';
 
 const SECURITY = {
   'content-security-policy':
@@ -53,6 +54,18 @@ async function api(env, request, url) {
     }
     // Ten PRs x three calls stays under the Workers subrequest limit.
     return json(await Promise.all(list.map((p) => reviewPr(env, p))));
+  }
+
+  if (url.pathname === '/api/audits') {
+    if (!post) return json({ areas: AREAS, audits: await listAudits(env) });
+    const { area } = await request.json().catch(() => ({}));
+    const made = await createAudit(env, String(area));
+    return made ? json(made) : json({ error: 'অজানা অংশ' }, 400);
+  }
+  const audit = url.pathname.match(/^\/api\/audits\/(\d+)$/);
+  if (audit && !post) {
+    const found = await readAudit(env, audit[1]);
+    return found ? json(found) : json({ error: 'Not found' }, 404);
   }
 
   const match = url.pathname.match(/^\/api\/prs\/(\d+)(\/merge|\/close)?$/);
