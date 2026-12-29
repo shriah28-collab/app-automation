@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1c18">
+<title>App Automation</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/icon.svg">
+<style>
+:root{--bg:#0f1c18;--card:#182a24;--text:#eef4f1;--mute:#9db3aa;--gold:#e0b44c;--pass:#43c07a;--fail:#ef6a5b;--wait:#e0b44c}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.55 system-ui,"Noto Sans Bengali",sans-serif}
+header{position:sticky;top:0;background:var(--bg);padding:14px 16px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #2a4038}
+h1{font-size:19px;margin:0;color:var(--gold)}
+main{padding:14px 14px 110px;max-width:640px;margin:auto}
+button,input{font:inherit;border-radius:12px;border:1px solid #35524a;padding:12px 14px;background:var(--card);color:var(--text)}
+button{cursor:pointer}button:disabled{opacity:.4;cursor:default}
+input{width:100%}
+.primary{background:var(--gold);color:#1b1403;border:0;font-weight:700}
+.card{display:block;width:100%;text-align:left;background:var(--card);border-radius:16px;padding:14px;margin:0 0 12px;border:1px solid #2a4038;overflow-wrap:anywhere}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.chip{font-size:13px;padding:3px 10px;border-radius:99px;border:1px solid currentColor}
+.pass{color:var(--pass)}.fail,.error{color:var(--fail)}.waiting{color:var(--wait)}
+.big{font-size:30px;font-weight:800;text-align:center;margin:6px 0 16px}
+.mute{color:var(--mute);font-size:14px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.6 inherit;margin:8px 0 0}
+nav,.actions{position:fixed;bottom:0;left:0;right:0;display:flex;gap:10px;padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid #2a4038}
+nav button,.actions button{flex:1}
+nav button[aria-current]{border-color:var(--gold);color:var(--gold)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><h1>App Automation</h1><button id="refresh" hidden>রিফ্রেশ</button></header>
+<main id="main"></main>
+<nav id="nav" hidden><button data-tab="open">কাজ</button><button data-tab="closed">শেষ</button><button data-tab="out">লগআউট</button></nav>
+<script>
+const $ = (id) => document.getElementById(id);
+const label = { pass: 'পাস', fail: 'ফেল', waiting: 'অপেক্ষা', error: 'ব্যর্থ' };
+let tab = 'open';
+let current = null;
+let seq = 0;
+
+// All text from GitHub goes through textContent, never innerHTML.
+function el(tag, props = {}, ...kids) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...kids.filter(Boolean));
+  return node;
+}
+const chip = (name, status) => el('span', { className: `chip ${status}` }, `${name}: ${label[status]}`);
+const chips = (p) => el('div', { className: 'row' }, chip('Codex', p.codex.status), chip('Agy', p.agy.status), chip('টেস্ট', p.tests));
+
+async function call(path, body) {
+  const res = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const data = await res.json().catch(() => ({ error: 'সার্ভারে সমস্যা' }));
+  if (res.status === 401 && path !== '/api/login') { showLogin(); throw new Error(''); }
+  if (!res.ok) throw new Error(data.error);
+  return data;
+}
+
+function show(...nodes) {
+  document.querySelector('.actions')?.remove();
+  $('main').replaceChildren(...nodes);
+}
+
+function showLogin(message = '') {
+  seq++;
+  $('nav').hidden = $('refresh').hidden = true;
+  const input = el('input', { type: 'password', autocomplete: 'current-password', placeholder: 'পাসওয়ার্ড', required: true });
+  const form = el('form', {}, input, el('div', { className: 'row' }, el('button', { className: 'primary' }, 'ঢুকুন')), el('p', { className: 'fail' }, message));
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    try { await call('/api/login', { password: input.value }); load(); } catch (err) { showLogin(err.message); }
+  };
+  show(form);
+}
+
+async function load() {
+  const mine = ++seq;
+  $('nav').hidden = $('refresh').hidden = false;
+  for (const b of $('nav').children) b.toggleAttribute('aria-current', b.dataset.tab === tab);
+  show(el('p', { className: 'mute' }, 'লোড হচ্ছে…'));
+  try {
+    const data = current ? await call(`/api/prs/${current}`) : await call(`/api/prs?state=${tab}`);
+    if (mine !== seq) return;
+    current ? detail(data) : list(data);
+  } catch (e) {
+    if (mine === seq && e.message) show(el('p', { className: 'fail' }, e.message));
+  }
+}
+
+function list(prs) {
+  if (!prs.length) return show(el('p', { className: 'mute' }, 'কিছু নেই।'));
+  show(...prs.map((p) => {
+    const card = el('button', { className: 'card' },
+      el('div', {}, `#${p.number} ${p.title}`),
+      tab === 'open' ? chips(p) : el('div', { className: 'mute' }, p.state === 'merged' ? 'Merge হয়েছে' : 'বাতিল'));
+    card.onclick = () => { current = p.number; load(); };
+    return card;
+  }));
+}
+
+function review(name, status, ...body) {
+  return el('section', { className: 'card' }, chip(name, status), ...body);
+}
+
+function detail(p) {
+  const back = el('button', {}, '← পেছনে');
+  back.onclick = () => { current = null; load(); };
+  const none = status => ({ pass: 'কোনো সমস্যা পায়নি।', fail: 'GitHub-এ মন্তব্য দেখুন।', waiting: 'রিভিউ এখনো আসেনি।', error: 'রিভিউ চালানো যায়নি।' })[status];
+  const found = p.codex.findings.map((f) => el('pre', {}, `${f.path}\n${f.text}`));
+  show(
+    back,
+    el('h2', {}, `#${p.number} ${p.title}`),
+    el('div', { className: `big ${p.verdict}` }, label[p.verdict]),
+    review('Codex', p.codex.status, ...(found.length ? found : [el('pre', {}, none(p.codex.status))])),
+    review('Agy', p.agy.status, el('pre', {}, p.agy.text || none(p.agy.status))),
+    review('টেস্ট', p.tests),
+    el('section', { className: 'card' }, el('div', { className: 'mute' }, 'বিবরণ'), el('pre', {}, p.body || '—')),
+  );
+  if (p.state !== 'open') return;
+  const merge = el('button', { className: 'primary', disabled: p.verdict !== 'pass' || p.draft }, 'Merge');
+  const close = el('button', {}, 'বাতিল');
+  const act = async (question, path, body) => {
+    if (!confirm(question)) return;
+    merge.disabled = close.disabled = true;
+    try { await call(path, body); current = null; load(); } catch (e) { alert(e.message); load(); }
+  };
+  merge.onclick = () => act(`#${p.number} "${p.base}"-এ merge করবেন? এতে লাইভ অ্যাপ বদলে যেতে পারে।`, `/api/prs/${p.number}/merge`, { sha: p.sha });
+  close.onclick = () => act(`#${p.number} বাতিল করবেন?`, `/api/prs/${p.number}/close`, {});
+  document.body.append(el('div', { className: 'actions' }, close, merge));
+}
+
+$('refresh').onclick = load;
+$('nav').onclick = async (e) => {
+  const next = e.target.dataset.tab;
+  if (!next) return;
+  if (next === 'out') { await call('/api/logout', {}).catch(() => {}); return showLogin(); }
+  tab = next; current = null; load();
+};
+load();
+</script>
+</body>
+</html>

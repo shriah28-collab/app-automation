@@ -1,0 +1,99 @@
+const CODEX = 'chatgpt-codex-connector[bot]';
+
+export function gh(env, path, init = {}) {
+  return fetch(`https://api.github.com/repos/${env.TARGET_REPO}${path}`, {
+    ...init,
+    headers: {
+      authorization: `Bearer ${env.GITHUB_TOKEN}`,
+      accept: 'application/vnd.github+json',
+      'user-agent': 'app-automation',
+      ...init.headers,
+    },
+  });
+}
+
+export async function ghJson(env, path, init) {
+  const res = await gh(env, path, init);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(`GitHub ${res.status}: ${data.message || path}`);
+  return data;
+}
+
+export function clean(text = '') {
+  return text
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<details>[\s\S]*?<\/details>/g, '')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/<\/?(sub|summary|strong|relative-time)[^>]*>/g, '')
+    .replace(/\*\*/g, '')
+    .trim();
+}
+
+// Only the repository owner may publish an Agy verdict.
+export function agyReview(comments, sha, owner) {
+  const c = comments.findLast(
+    (x) => x.user.login === owner && x.body.startsWith(`<!-- agy-review:${sha} -->`),
+  );
+  if (!c) return { status: 'waiting', text: '' };
+  const last = c.body.trim().split('\n').pop().replace(/[*`]/g, '').trim();
+  return { status: last === 'VERDICT: PASS' ? 'pass' : 'fail', text: clean(c.body) };
+}
+
+export function codexReview(comments, inline, sha) {
+  const findings = inline
+    .filter((x) => x.user.login === CODEX && x.original_commit_id === sha)
+    .map((x) => ({ path: x.path, text: clean(x.body).replace(/Useful\? React with.*$/s, '').trim() }));
+  const summary = comments.findLast(
+    (x) => x.user.login === CODEX && x.body.includes('codex-review-state'),
+  );
+  let state;
+  try {
+    state = JSON.parse(summary.body.match(/codex-review-state:v1 (\{.*?\}) -->/)[1]).code_review;
+  } catch {
+    return { status: 'waiting', findings };
+  }
+  if (state.commit_sha !== sha) return { status: 'waiting', findings };
+  if (state.status === 'failed') return { status: 'error', findings };
+  if (state.status !== 'completed') return { status: 'waiting', findings };
+  return { status: state.has_unresolved_findings === false ? 'pass' : 'fail', findings };
+}
+
+export function testStatus(runs) {
+  if (!runs.length) return 'waiting';
+  if (runs.some((r) => r.status !== 'completed')) return 'waiting';
+  if (runs.some((r) => !['success', 'neutral', 'skipped'].includes(r.conclusion))) return 'fail';
+  return 'pass';
+}
+
+export function verdict(codex, agy, tests) {
+  const all = [codex, agy, tests];
+  if (all.includes('fail')) return 'fail';
+  if (all.includes('error')) return 'error';
+  return all.every((s) => s === 'pass') ? 'pass' : 'waiting';
+}
+
+export async function reviewPr(env, pr) {
+  const sha = pr.head.sha;
+  const [comments, inline, runs] = await Promise.all([
+    ghJson(env, `/issues/${pr.number}/comments?per_page=100`),
+    ghJson(env, `/pulls/${pr.number}/comments?per_page=100`),
+    ghJson(env, `/actions/runs?head_sha=${sha}&per_page=50`),
+  ]);
+  const codex = codexReview(comments, inline, sha);
+  const agy = agyReview(comments, sha, env.TARGET_REPO.split('/')[0]);
+  const tests = testStatus(runs.workflow_runs);
+  return {
+    number: pr.number,
+    title: pr.title,
+    body: clean(pr.body || ''),
+    sha,
+    base: pr.base.ref,
+    state: pr.merged_at ? 'merged' : pr.state,
+    draft: pr.draft,
+    codex,
+    agy,
+    tests,
+    verdict: verdict(codex.status, agy.status, tests),
+  };
+}

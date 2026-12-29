@@ -1,0 +1,94 @@
+import page from './index.html';
+import { gh, ghJson, reviewPr } from './github.js';
+import { login, loggedIn } from './auth.js';
+
+const SECURITY = {
+  'content-security-policy':
+    "default-src 'self'; connect-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'no-referrer',
+  'cache-control': 'no-store',
+};
+
+const manifest = {
+  name: 'App Automation',
+  short_name: 'Automation',
+  start_url: '/',
+  display: 'standalone',
+  background_color: '#0f1c18',
+  theme_color: '#0f1c18',
+  icons: [{ src: '/icon.svg', sizes: 'any', type: 'image/svg+xml' }],
+};
+
+const icon =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#0f1c18"/><path d="M18 33l10 10 19-22" fill="none" stroke="#e0b44c" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+const json = (data, status = 200, headers = {}) =>
+  Response.json(data, { status, headers: { ...SECURITY, ...headers } });
+
+const isOwn = (env, pr) =>
+  pr.head.repo?.full_name === env.TARGET_REPO && pr.user.login === env.TARGET_REPO.split('/')[0];
+
+async function api(env, request, url) {
+  const post = request.method === 'POST';
+  if (post && request.headers.get('origin') !== url.origin) return json({ error: 'Bad origin' }, 403);
+
+  if (post && url.pathname === '/api/login') {
+    const { password } = await request.json().catch(() => ({}));
+    const cookie = await login(env, String(password || ''));
+    return cookie ? json({ ok: true }, 200, { 'set-cookie': cookie }) : json({ error: 'পাসওয়ার্ড ঠিক নয়' }, 401);
+  }
+  if (!(await loggedIn(env, request))) return json({ error: 'লগইন করুন' }, 401);
+
+  if (post && url.pathname === '/api/logout') {
+    return json({ ok: true }, 200, { 'set-cookie': 'session=; Path=/; HttpOnly; Secure; Max-Age=0' });
+  }
+
+  if (!post && url.pathname === '/api/prs') {
+    const closed = url.searchParams.get('state') === 'closed';
+    const list = await ghJson(env, `/pulls?state=${closed ? 'closed' : 'open'}&sort=updated&direction=desc&per_page=10`);
+    if (closed) {
+      return json(list.map((p) => ({ number: p.number, title: p.title, state: p.merged_at ? 'merged' : 'closed' })));
+    }
+    // Ten PRs x three calls stays under the Workers subrequest limit.
+    return json(await Promise.all(list.map((p) => reviewPr(env, p))));
+  }
+
+  const match = url.pathname.match(/^\/api\/prs\/(\d+)(\/merge|\/close)?$/);
+  if (!match) return json({ error: 'Not found' }, 404);
+  const [, number, action] = match;
+  const pr = await ghJson(env, `/pulls/${number}`);
+
+  if (!post && !action) return json(await reviewPr(env, pr));
+  if (!post || !action) return json({ error: 'Not found' }, 404);
+  if (pr.state !== 'open') return json({ error: 'এই PR আর খোলা নেই' }, 409);
+
+  if (action === '/close') {
+    await ghJson(env, `/pulls/${number}`, { method: 'PATCH', body: JSON.stringify({ state: 'closed' }) });
+    return json({ ok: true });
+  }
+
+  const { sha } = await request.json().catch(() => ({}));
+  if (!isOwn(env, pr) || pr.draft) return json({ error: 'এই PR এখান থেকে merge করা যাবে না' }, 403);
+  if (sha !== pr.head.sha) return json({ error: 'কোড বদলেছে, আবার দেখে নিন' }, 409);
+  if ((await reviewPr(env, pr)).verdict !== 'pass') return json({ error: 'সব রিভিউ ও টেস্ট পাস করেনি' }, 409);
+  const res = await gh(env, `/pulls/${number}/merge`, { method: 'PUT', body: JSON.stringify({ sha }) });
+  if (!res.ok) return json({ error: (await res.json()).message }, 409);
+  return json({ ok: true });
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (url.pathname.startsWith('/api/')) {
+      try {
+        return await api(env, request, url);
+      } catch (e) {
+        return json({ error: e.message }, 502);
+      }
+    }
+    if (url.pathname === '/manifest.json') return Response.json(manifest);
+    if (url.pathname === '/icon.svg') return new Response(icon, { headers: { 'content-type': 'image/svg+xml' } });
+    return new Response(page, { headers: { ...SECURITY, 'content-type': 'text/html; charset=utf-8' } });
+  },
+};

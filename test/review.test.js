@@ -1,0 +1,45 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { agyReview, codexReview, testStatus, verdict } from '../src/github.js';
+import { login, loggedIn } from '../src/auth.js';
+
+const SHA = 'abc';
+const agy = (user, last, sha = SHA) => ({ user: { login: user }, body: `<!-- agy-review:${sha} -->\ntext\n${last}` });
+const codex = (state) => ({
+  user: { login: 'chatgpt-codex-connector[bot]' },
+  body: `<!-- codex-review-state:v1 ${JSON.stringify({ code_review: state })} -->`,
+});
+
+test('agy verdict comes only from the owner and the current commit', () => {
+  assert.equal(agyReview([agy('me', 'VERDICT: PASS')], SHA, 'me').status, 'pass');
+  assert.equal(agyReview([agy('me', 'VERDICT: FAIL')], SHA, 'me').status, 'fail');
+  assert.equal(agyReview([agy('other', 'VERDICT: PASS')], SHA, 'me').status, 'waiting');
+  assert.equal(agyReview([agy('me', 'VERDICT: PASS', 'old')], SHA, 'me').status, 'waiting');
+});
+
+test('codex state', () => {
+  const s = (o) => codexReview([codex({ commit_sha: SHA, status: 'completed', ...o })], [], SHA).status;
+  assert.equal(s({ has_unresolved_findings: false }), 'pass');
+  assert.equal(s({ has_unresolved_findings: true }), 'fail');
+  assert.equal(s({ status: 'failed' }), 'error');
+  assert.equal(s({ commit_sha: 'old' }), 'waiting');
+});
+
+test('overall verdict needs every check to pass', () => {
+  assert.equal(testStatus([{ status: 'completed', conclusion: 'failure' }]), 'fail');
+  assert.equal(testStatus([{ status: 'queued' }]), 'waiting');
+  assert.equal(testStatus([]), 'waiting');
+  assert.equal(verdict('pass', 'pass', 'pass'), 'pass');
+  assert.equal(verdict('pass', 'waiting', 'pass'), 'waiting');
+  assert.equal(verdict('pass', 'fail', 'waiting'), 'fail');
+});
+
+test('login and session', async () => {
+  const env = { APP_PASSWORD: 'a-long-password-1', GITHUB_TOKEN: 't' };
+  assert.equal(await login(env, 'wrong'), null);
+  assert.equal(await login({ ...env, APP_PASSWORD: 'short' }, 'short'), null);
+  const cookie = (await login(env, env.APP_PASSWORD)).split(';')[0];
+  const req = (c) => new Request('https://x/', { headers: { cookie: c } });
+  assert.equal(await loggedIn(env, req(cookie)), true);
+  assert.equal(await loggedIn(env, req(cookie.slice(0, -1) + (cookie.endsWith('0') ? '1' : '0'))), false);
+});

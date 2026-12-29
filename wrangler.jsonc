@@ -1,0 +1,7 @@
+{
+  "name": "app-automation",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "rules": [{ "type": "Text", "globs": ["**/*.html"], "fallthrough": true }],
+  "vars": { "TARGET_REPO": "shriah28-collab/finalshriah" }
+}
