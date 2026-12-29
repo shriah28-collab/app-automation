@@ -1,5 +1,5 @@
 import page from './index.html';
-import { gh, ghJson, reviewPr } from './github.js';
+import { gh, ghJson, reviewPr, callClaude } from './github.js';
 import { login, loggedIn } from './auth.js';
 import { AREAS, listAudits, readAudit, createAudit, createFullAudit } from './audit.js';
 
@@ -68,7 +68,7 @@ async function api(env, request, url) {
     return found ? json(found) : json({ error: 'Not found' }, 404);
   }
 
-  const match = url.pathname.match(/^\/api\/prs\/(\d+)(\/merge|\/close)?$/);
+  const match = url.pathname.match(/^\/api\/prs\/(\d+)(\/merge|\/close|\/fix)?$/);
   if (!match) return json({ error: 'Not found' }, 404);
   const [, number, action] = match;
   const pr = await ghJson(env, `/pulls/${number}`);
@@ -83,8 +83,12 @@ async function api(env, request, url) {
   }
 
   const { sha } = await request.json().catch(() => ({}));
-  if (!isOwn(env, pr) || pr.draft) return json({ error: 'এই PR এখান থেকে merge করা যাবে না' }, 403);
+  if (!isOwn(env, pr) || pr.draft) return json({ error: 'এই PR-এ এখান থেকে এটা করা যাবে না' }, 403);
   if (sha !== pr.head.sha) return json({ error: 'কোড বদলেছে, আবার দেখে নিন' }, 409);
+  if (action === '/fix') {
+    if ((await reviewPr(env, pr)).verdict !== 'fail') return json({ error: 'এই PR ফেল করেনি' }, 409);
+    return (await callClaude(env, number, sha)) ? json({ ok: true }) : json({ error: 'এই কোডের জন্য আগেই ডাকা হয়েছে' }, 409);
+  }
   if ((await reviewPr(env, pr)).verdict !== 'pass') return json({ error: 'সব রিভিউ ও টেস্ট পাস করেনি' }, 409);
   const res = await gh(env, `/pulls/${number}/merge`, { method: 'PUT', body: JSON.stringify({ sha }) });
   if (!res.ok) return json({ error: (await res.json()).message }, 409);

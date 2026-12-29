@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { agyOrSkip, agyReview, codexReview, ghAll, testStatus, verdict } from '../src/github.js';
+import { agyOrSkip, agyReview, callClaude, codexReview, ghAll, testStatus, verdict } from '../src/github.js';
 import { login, loggedIn } from '../src/auth.js';
 
 const SHA = 'abc';
@@ -63,4 +63,24 @@ test('only a missing agy review is skipped, 15 minutes after codex passed', () =
   assert.equal(got('waiting', 'fail', 60), 'waiting');
   assert.equal(verdict('pass', 'skipped', 'pass'), 'pass');
   assert.equal(verdict('pass', 'skipped', 'fail'), 'fail');
+});
+
+test('claude is called once per commit and never merges', async () => {
+  const real = globalThis.fetch;
+  const comments = [];
+  globalThis.fetch = async (url, init = {}) => {
+    if (init.method !== 'POST') return Response.json(comments);
+    comments.push({ user: { login: 'me' }, body: JSON.parse(init.body).body });
+    return Response.json({});
+  };
+  const env = { TARGET_REPO: 'me/r' };
+  try {
+    assert.equal(await callClaude(env, 1, SHA), true);
+    assert.equal(await callClaude(env, 1, SHA), false);
+  } finally {
+    globalThis.fetch = real;
+  }
+  assert.equal(comments.length, 1);
+  assert.match(comments[0].body, /Do not merge/);
+  assert.doesNotMatch(comments[0].body, /@codex/);
 });
