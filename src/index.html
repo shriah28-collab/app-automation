@@ -77,6 +77,7 @@ const label = { pass: 'পাস', fail: 'ফেল', waiting: 'অপেক্�
 let tab = 'open';
 let current = null;
 let view = 'chat';
+let shelf = 'saved';
 let page = 1;
 let seq = 0;
 
@@ -161,8 +162,20 @@ function showLogin(message = '') {
   show(form);
 }
 
+// The last screen is kept on this phone, so reopening the app returns to it.
+function remember() {
+  try { localStorage.setItem('screen', JSON.stringify({ tab, current, shelf })); } catch {}
+}
+function restore() {
+  try {
+    const last = JSON.parse(localStorage.getItem('screen'));
+    if (TABS[last.tab]) ({ tab, current, shelf } = last);
+  } catch {}
+}
+
 async function load() {
   const mine = ++seq;
+  remember();
   chrome(true);
   show(el('p', { className: 'mute' }, 'লোড হচ্ছে…'));
   try {
@@ -266,7 +279,14 @@ function audits({ areas, audits: past, running }) {
     // The finished state unlocks the buttons without a refresh.
     live('/api/audits', JSON.stringify({ areas, audits: past, running }), (data) => { seq++; audits(data); return false; });
   }
-  show(banner, full, ...start, el('p', { className: 'mute' }, old.length ? 'আগের অডিট' : 'আগের কোনো অডিট নেই।'), ...old);
+  const shelves = el('div', { className: 'tabs' }, ...[['saved', `সেভ করা (${old.length})`], ['new', 'নতুন অডিট']].map(([key, name]) => {
+    const b = el('button', {}, name);
+    b.toggleAttribute('aria-current', shelf === key);
+    b.onclick = () => { shelf = key; remember(); seq++; audits({ areas, audits: past, running }); };
+    return b;
+  }));
+  const body = shelf === 'new' ? [full, ...start] : old.length ? old : [el('p', { className: 'mute' }, 'এখনো কোনো অডিট নেই।')];
+  show(shelves, banner, ...body);
 }
 
 const bubble = (m) => el('div', { className: `msg ${m.who}` }, el('div', { className: 'who' }, WHO[m.who]), el('pre', {}, m.text), el('time', {}, when(m.at)));
@@ -396,6 +416,7 @@ out.onclick = async () => { await call('/api/logout', {}).catch(() => {}); showL
 $('side').append(el('div', { className: 'brand' }, 'App Automation'), ...Object.entries(TABS).map(([k, v]) => link(k, v)),
   el('button', { id: 'auto', disabled: true }, 'অটো মার্জ: …'), out);
 $('nav').append(...Object.entries(SHORT).map(([k, v]) => link(k, v)));
+restore();
 load();
 autoSwitch();
 </script>

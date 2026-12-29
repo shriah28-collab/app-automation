@@ -59,7 +59,8 @@ export async function listAudits(env) {
   // Ten pages stays well under the Workers subrequest limit.
   for (let page = 1; page <= 10 && found.length < 20; page++) {
     const issues = await ghJson(env, `/issues?state=all&creator=${owner(env)}&per_page=100&page=${page}`);
-    found.push(...issues.filter((i) => isAudit(env, i)));
+    // One closed before anyone wrote in it was cancelled and has nothing to keep.
+    found.push(...issues.filter((i) => isAudit(env, i) && (i.state === 'open' || i.comments > 0)));
     if (issues.length < 100) break;
   }
   return found.slice(0, 20).map((i) => ({
