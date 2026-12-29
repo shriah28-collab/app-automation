@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { agyReview, codexReview, ghAll, testStatus, verdict } from '../src/github.js';
+import { agyOrSkip, agyReview, codexReview, ghAll, testStatus, verdict } from '../src/github.js';
 import { login, loggedIn } from '../src/auth.js';
 
 const SHA = 'abc';
@@ -51,4 +51,16 @@ test('reads every page of comments', async () => {
   globalThis.fetch = async () => Response.json(pages.shift());
   const all = await ghAll({ TARGET_REPO: 'o/r' }, '/x').finally(() => (globalThis.fetch = real));
   assert.equal(all.length, 101);
+});
+
+test('only a missing agy review is skipped, 15 minutes after codex passed', () => {
+  const at = '2026-01-01T00:00:00Z';
+  const after = (min) => Date.parse(at) + min * 60000;
+  const got = (agy, codex, min) => agyOrSkip({ status: agy }, { status: codex, at }, after(min)).status;
+  assert.equal(got('waiting', 'pass', 14), 'waiting');
+  assert.equal(got('waiting', 'pass', 15), 'skipped');
+  assert.equal(got('fail', 'pass', 60), 'fail');
+  assert.equal(got('waiting', 'fail', 60), 'waiting');
+  assert.equal(verdict('pass', 'skipped', 'pass'), 'pass');
+  assert.equal(verdict('pass', 'skipped', 'fail'), 'fail');
 });

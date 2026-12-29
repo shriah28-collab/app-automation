@@ -37,7 +37,7 @@ nav button[aria-current]{border-color:var(--gold);color:var(--gold)}
 <nav id="nav" hidden><button data-tab="open">কাজ</button><button data-tab="closed">শেষ</button><button data-tab="audit">অডিট</button><button data-tab="out">লগআউট</button></nav>
 <script>
 const $ = (id) => document.getElementById(id);
-const label = { pass: 'পাস', fail: 'ফেল', waiting: 'অপেক্ষা', error: 'ব্যর্থ' };
+const label = { pass: 'পাস', fail: 'ফেল', waiting: 'অপেক্ষা', error: 'ব্যর্থ', skipped: 'বাদ' };
 let tab = 'open';
 let current = null;
 let page = 1;
@@ -164,8 +164,9 @@ function detail(p) {
     back,
     el('h2', {}, `#${p.number} ${p.title}`),
     el('div', { className: `big ${p.verdict}` }, label[p.verdict]),
+    p.agy.status === 'skipped' && el('p', { className: 'fail' }, 'Agy ছাড়া রিভিউ: ১৫ মিনিটেও Agy আসেনি, শুধু Codex দেখেছে।'),
     review('Codex', p.codex.status, ...(found.length ? found : [el('pre', {}, none(p.codex.status))])),
-    review('Agy', p.agy.status, el('pre', {}, p.agy.text || none(p.agy.status))),
+    review('Agy', p.agy.status, el('pre', {}, p.agy.text || none(p.agy.status) || 'রিভিউ আসেনি, তাই বাদ।')),
     review('টেস্ট', p.tests),
     el('section', { className: 'card' }, el('div', { className: 'mute' }, 'বিবরণ'), el('pre', {}, p.body || '—')),
   );
@@ -177,7 +178,7 @@ function detail(p) {
     merge.disabled = close.disabled = true;
     try { await call(path, body); current = null; load(); } catch (e) { alert(e.message); load(); }
   };
-  merge.onclick = () => act(`#${p.number} "${p.base}"-এ merge করবেন? এতে লাইভ অ্যাপ বদলে যেতে পারে।`, `/api/prs/${p.number}/merge`, { sha: p.sha });
+  merge.onclick = () => act(`${p.agy.status === 'skipped' ? 'Agy ছাড়া রিভিউ! ' : ''}#${p.number} "${p.base}"-এ merge করবেন? এতে লাইভ অ্যাপ বদলে যেতে পারে।`, `/api/prs/${p.number}/merge`, { sha: p.sha });
   close.onclick = () => act(`#${p.number} বাতিল করবেন?`, `/api/prs/${p.number}/close`, {});
   document.body.append(el('div', { className: 'actions' }, close, merge));
 }

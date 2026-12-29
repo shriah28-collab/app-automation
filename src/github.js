@@ -1,4 +1,5 @@
 const CODEX = 'chatgpt-codex-connector[bot]';
+const AGY_WAIT_MS = 15 * 60 * 1000;
 
 export function gh(env, path, init = {}) {
   return fetch(`https://api.github.com/repos/${env.TARGET_REPO}${path}`, {
@@ -66,7 +67,7 @@ export function codexReview(comments, inline, sha) {
   if (state.commit_sha !== sha) return { status: 'waiting', findings };
   if (state.status === 'failed') return { status: 'error', findings };
   if (state.status !== 'completed') return { status: 'waiting', findings };
-  return { status: state.has_unresolved_findings === false ? 'pass' : 'fail', findings };
+  return { status: state.has_unresolved_findings === false ? 'pass' : 'fail', findings, at: summary.updated_at };
 }
 
 // An unread run could be a failed one, so a partial list never passes.
@@ -77,8 +78,14 @@ export function testStatus(runs, total = runs.length) {
   return 'pass';
 }
 
+// The PC may be off. Only a missing Agy review is skipped, and only after Codex has passed.
+export function agyOrSkip(agy, codex, now = Date.now()) {
+  if (agy.status !== 'waiting' || codex.status !== 'pass') return agy;
+  return now - Date.parse(codex.at) >= AGY_WAIT_MS ? { status: 'skipped', text: '' } : agy;
+}
+
 export function verdict(codex, agy, tests) {
-  const all = [codex, agy, tests];
+  const all = [codex, agy === 'skipped' ? 'pass' : agy, tests];
   if (all.includes('fail')) return 'fail';
   if (all.includes('error')) return 'error';
   return all.every((s) => s === 'pass') ? 'pass' : 'waiting';
@@ -92,7 +99,7 @@ export async function reviewPr(env, pr) {
     ghJson(env, `/actions/runs?head_sha=${sha}&per_page=100`),
   ]);
   const codex = codexReview(comments, inline, sha);
-  const agy = agyReview(comments, sha, env.TARGET_REPO.split('/')[0]);
+  const agy = agyOrSkip(agyReview(comments, sha, env.TARGET_REPO.split('/')[0]), codex);
   const tests = testStatus(runs.workflow_runs, runs.total_count);
   return {
     number: pr.number,
