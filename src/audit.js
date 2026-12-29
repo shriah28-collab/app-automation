@@ -33,6 +33,27 @@ export function transcript(comments, login) {
   return { messages, done };
 }
 
+const close = (env, number) => ghJson(env, `/issues/${number}`, { method: 'PATCH', body: JSON.stringify({ state: 'closed' }) });
+
+// Open and unfinished means running. A finished one is closed here, so it is read only once.
+export async function running(env, audits) {
+  const left = [];
+  for (const a of audits.filter((x) => x.open)) {
+    const { done } = transcript(await ghAll(env, `/issues/${a.number}/comments`), owner(env));
+    if (done.codex && done.agy) {
+      await close(env, a.number);
+      a.open = false;
+    } else left.push(a);
+  }
+  return left;
+}
+
+export async function cancelAudits(env) {
+  const left = await running(env, await listAudits(env));
+  for (const a of left) await close(env, a.number);
+  return { count: left.length };
+}
+
 export async function listAudits(env) {
   const found = [];
   // Ten pages stays well under the Workers subrequest limit.
@@ -55,7 +76,7 @@ export async function readAudit(env, number) {
   const comments = await ghAll(env, `/issues/${number}/comments`);
   const area = AREAS[areaOf(issue.title)];
   const { messages, done } = transcript(comments, owner(env));
-  return { number: issue.number, area, done, messages: [{ who: 'me', text: `${area} অডিট করো।`, at: issue.created_at }, ...messages] };
+  return { number: issue.number, area, done, open: issue.state === 'open', messages: [{ who: 'me', text: `${area} অডিট করো।`, at: issue.created_at }, ...messages] };
 }
 
 export async function createAudit(env, area) {

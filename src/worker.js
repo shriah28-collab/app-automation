@@ -1,7 +1,7 @@
 import page from './index.html';
 import { gh, ghJson, reviewPr, callClaude, isOwn } from './github.js';
 import { login, loggedIn } from './auth.js';
-import { AREAS, listAudits, readAudit, createAudit, createFullAudit } from './audit.js';
+import { AREAS, listAudits, readAudit, createAudit, createFullAudit, running, cancelAudits } from './audit.js';
 import { autoMerge, autoOn, setAuto, prHold } from './auto.js';
 import { readChat, sendChat } from './chat.js';
 
@@ -63,11 +63,15 @@ async function api(env, request, url) {
   }
 
   if (url.pathname === '/api/audits') {
-    if (!post) return json({ areas: AREAS, audits: await listAudits(env) });
+    const audits = await listAudits(env);
+    const busy = await running(env, audits);
+    if (!post) return json({ areas: AREAS, audits, running: busy });
     const { area } = await request.json().catch(() => ({}));
+    if (busy.length) return json({ error: `"${busy[0].area}" অডিট চলছে। শেষ হলে বা বন্ধ করলে আরেকটা দিতে পারবেন।` }, 409);
     const made = area === 'all' ? await createFullAudit(env) : await createAudit(env, String(area));
     return made ? json(made) : json({ error: 'অজানা অংশ' }, 400);
   }
+  if (post && url.pathname === '/api/audits/cancel') return json(await cancelAudits(env));
   const audit = url.pathname.match(/^\/api\/audits\/(\d+)$/);
   if (audit && !post) {
     const found = await readAudit(env, audit[1]);

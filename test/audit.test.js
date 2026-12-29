@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { AREAS, createAudit, createFullAudit, readAudit, transcript } from '../src/audit.js';
+import { AREAS, createAudit, createFullAudit, readAudit, transcript, running } from '../src/audit.js';
 
 const env = { TARGET_REPO: 'me/r' };
 
@@ -33,4 +33,17 @@ test('full audit opens one issue per area, and the PC agent has a prompt for eac
   const got = await createFullAudit(env).finally(() => (globalThis.fetch = real));
   assert.equal(got.count, Object.keys(AREAS).length);
   assert.equal(titles.length, got.count);
+});
+
+test('only unfinished open audits count as running, finished ones get closed', async () => {
+  const real = globalThis.fetch;
+  const closed = [];
+  globalThis.fetch = async (url, init = {}) => {
+    if (init.method === 'PATCH') { closed.push(url.split('/').pop()); return Response.json({}); }
+    const bodies = url.includes('/issues/1/') ? ['<!-- agy-audit -->\na', '<!-- codex-audit-done -->'] : ['<!-- codex-audit-part -->\nb'];
+    return Response.json(bodies.map((body) => ({ body, user: { login: 'me' } })));
+  };
+  const got = await running(env, [{ number: 1, open: true }, { number: 2, open: true }, { number: 3, open: false }]).finally(() => (globalThis.fetch = real));
+  assert.deepEqual(got.map((a) => a.number), [2]);
+  assert.deepEqual(closed, ['1']);
 });

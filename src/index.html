@@ -219,9 +219,10 @@ function list(prs) {
   }), pager);
 }
 
-function audits({ areas, audits: past }) {
+function audits({ areas, audits: past, running }) {
+  const busy = running.length > 0;
   const start = Object.entries(areas).map(([area, name]) => {
-    const b = el('button', { className: 'card' }, `${name} অডিট করুন`);
+    const b = el('button', { className: 'card', disabled: busy }, `${name} অডিট করুন`);
     b.onclick = async () => {
       if (!confirm(`"${name}" অডিট শুরু করবেন? কোড বদলাবে না। PC চালু থাকতে হবে।`)) return;
       b.disabled = true;
@@ -235,11 +236,11 @@ function audits({ areas, audits: past }) {
     return b;
   });
   const old = past.map((a) => {
-    const b = el('button', { className: 'card' }, el('div', {}, a.area), el('div', { className: 'mute' }, `${a.date} · #${a.number}`));
+    const b = el('button', { className: 'card' }, el('div', {}, a.area), el('div', { className: 'mute' }, `${a.date} · #${a.number}${a.open ? ' · চলছে' : ''}`));
     b.onclick = () => { current = a.number; load(); };
     return b;
   });
-  const full = el('button', { className: 'card' }, 'পুরো অ্যাপ চেক করুন');
+  const full = el('button', { className: 'card', disabled: busy }, 'পুরো অ্যাপ চেক করুন');
   full.onclick = async () => {
     if (!confirm(`পুরো অ্যাপ ${Object.keys(areas).length} ভাগে চেক হবে। অনেক সময় লাগবে, Codex ও Agy-র কোটা বেশি খরচ হবে। PC চালু রাখতে হবে। শুরু করবেন?`)) return;
     full.disabled = true;
@@ -247,7 +248,25 @@ function audits({ areas, audits: past }) {
     try { await call('/api/audits', { area: 'all' }); } catch (e) { alert(e.message); }
     if (mine === seq) load();
   };
-  show(full, ...start, el('p', { className: 'mute' }, old.length ? 'আগের অডিট' : 'আগের কোনো অডিট নেই।'), ...old);
+  let banner = null;
+  if (busy) {
+    const stop = el('button', {}, 'অডিট বন্ধ করো');
+    stop.onclick = async () => {
+      if (!confirm('চলমান অডিট বন্ধ করবেন?')) return;
+      stop.disabled = true;
+      try { await call('/api/audits/cancel', {}); } catch (e) { alert(e.message); }
+      load();
+    };
+    const view = el('button', { className: 'primary' }, 'দেখুন');
+    view.onclick = () => { current = running.at(-1).number; load(); };
+    banner = el('section', { className: 'card' },
+      el('div', { className: 'title waiting' }, running.length > 1 ? `${running.length}টা অডিট বাকি আছে` : `"${running[0].area}" অডিট চলছে`),
+      el('div', { className: 'mute' }, 'এটা শেষ না হওয়া পর্যন্ত নতুন অডিট দেওয়া যাবে না।'),
+      el('div', { className: 'row' }, view, stop));
+    // The finished state unlocks the buttons without a refresh.
+    live('/api/audits', JSON.stringify({ areas, audits: past, running }), (data) => { seq++; audits(data); return false; });
+  }
+  show(banner, full, ...start, el('p', { className: 'mute' }, old.length ? 'আগের অডিট' : 'আগের কোনো অডিট নেই।'), ...old);
 }
 
 const bubble = (m) => el('div', { className: `msg ${m.who}` }, el('div', { className: 'who' }, WHO[m.who]), el('pre', {}, m.text), el('time', {}, when(m.at)));
@@ -276,11 +295,13 @@ function report(a) {
   const box = el('div');
   const draw = (data) => {
     const stick = atBottom();
-    const waiting = ['codex', 'agy'].filter((who) => !data.done[who]);
+    const waiting = data.open ? ['codex', 'agy'].filter((who) => !data.done[who]) : [];
+    const stopped = !data.open && !(data.done.codex && data.done.agy);
     const spoke = (who) => data.messages.some((m) => m.who === who);
     box.replaceChildren(...data.messages.map(bubble), ...waiting.map((who) => el('div', { className: `msg ${who}` },
       el('div', { className: 'who' }, WHO[who]),
-      el('div', { className: 'typing' }, spoke(who) ? 'আরও দেখছে…' : 'অপেক্ষায়… PC-র রিভিউ উইন্ডো চালু থাকতে হবে।'))));
+      el('div', { className: 'typing' }, spoke(who) ? 'আরও দেখছে…' : 'অপেক্ষায় (সারিতে থাকতে পারে)। PC-র রিভিউ উইন্ডো চালু থাকতে হবে।'))),
+      ...(stopped ? [el('p', { className: 'mute' }, 'এই অডিট বন্ধ করা হয়েছে।')] : []));
     if (stick) scrollTo(0, document.body.scrollHeight);
     return waiting.length > 0;
   };
