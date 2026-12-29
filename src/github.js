@@ -115,3 +115,14 @@ export async function reviewPr(env, pr) {
     verdict: verdict(codex.status, agy.status, tests),
   };
 }
+
+// A Claude chat that watches the PR wakes on this comment. One call per commit.
+export async function callClaude(env, number, sha) {
+  const mark = `<!-- studio-fix:${sha} -->`;
+  const owner = env.TARGET_REPO.split('/')[0];
+  const comments = await ghAll(env, `/issues/${number}/comments`);
+  if (comments.some((c) => c.user.login === owner && c.body.startsWith(mark))) return false;
+  const text = `Claude, the review of commit ${sha.slice(0, 7)} failed. Read the review comments, fix the problems, push to this pull request and ask Codex to review again. Do not merge.`;
+  await ghJson(env, `/issues/${number}/comments`, { method: 'POST', body: JSON.stringify({ body: `${mark}\n${text}` }) });
+  return true;
+}
