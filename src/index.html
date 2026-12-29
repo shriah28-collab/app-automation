@@ -34,7 +34,7 @@ nav button[aria-current]{border-color:var(--gold);color:var(--gold)}
 <body>
 <header><h1>App Automation</h1><button id="refresh" hidden>রিফ্রেশ</button></header>
 <main id="main"></main>
-<nav id="nav" hidden><button data-tab="open">কাজ</button><button data-tab="closed">শেষ</button><button data-tab="out">লগআউট</button></nav>
+<nav id="nav" hidden><button data-tab="open">কাজ</button><button data-tab="closed">শেষ</button><button data-tab="audit">অডিট</button><button data-tab="out">লগআউট</button></nav>
 <script>
 const $ = (id) => document.getElementById(id);
 const label = { pass: 'পাস', fail: 'ফেল', waiting: 'অপেক্ষা', error: 'ব্যর্থ' };
@@ -83,9 +83,13 @@ async function load() {
   for (const b of $('nav').children) b.toggleAttribute('aria-current', b.dataset.tab === tab);
   show(el('p', { className: 'mute' }, 'লোড হচ্ছে…'));
   try {
-    const data = current ? await call(`/api/prs/${current}`) : await call(`/api/prs?state=${tab}&page=${page}`);
+    const path = tab === 'audit'
+      ? `/api/audits${current ? `/${current}` : ''}`
+      : current ? `/api/prs/${current}` : `/api/prs?state=${tab}&page=${page}`;
+    const data = await call(path);
     if (mine !== seq) return;
-    current ? detail(data) : list(data);
+    if (tab === 'audit') current ? report(data) : audits(data);
+    else current ? detail(data) : list(data);
   } catch (e) {
     if (mine === seq && e.message) show(el('p', { className: 'fail' }, e.message));
   }
@@ -106,6 +110,37 @@ function list(prs) {
     card.onclick = () => { current = p.number; load(); };
     return card;
   }), pager);
+}
+
+function audits({ areas, audits: past }) {
+  const start = Object.entries(areas).map(([area, name]) => {
+    const b = el('button', { className: 'card' }, `${name} অডিট করুন`);
+    b.onclick = async () => {
+      if (!confirm(`"${name}" অডিট শুরু করবেন? কোড বদলাবে না। PC চালু থাকতে হবে।`)) return;
+      b.disabled = true;
+      const mine = seq;
+      try {
+        const { number } = await call('/api/audits', { area });
+        if (mine !== seq) return;
+        current = number; load();
+      } catch (e) { alert(e.message); if (mine === seq) load(); }
+    };
+    return b;
+  });
+  const old = past.map((a) => {
+    const b = el('button', { className: 'card' }, el('div', {}, a.area), el('div', { className: 'mute' }, `${a.date} · #${a.number}`));
+    b.onclick = () => { current = a.number; load(); };
+    return b;
+  });
+  show(...start, el('p', { className: 'mute' }, old.length ? 'আগের অডিট' : 'আগের কোনো অডিট নেই।'), ...old);
+}
+
+function report(a) {
+  const back = el('button', {}, '← পেছনে');
+  back.onclick = () => { current = null; load(); };
+  const part = (name, text) => el('section', { className: 'card' }, el('div', { className: 'mute' }, name),
+    el('pre', {}, text || 'রিপোর্ট এখনো আসেনি। কিছুক্ষণ পর রিফ্রেশ চাপুন।'));
+  show(back, el('h2', {}, a.area), part('Codex', a.codex), part('Agy', a.agy));
 }
 
 function review(name, status, ...body) {
