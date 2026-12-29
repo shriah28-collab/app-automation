@@ -55,6 +55,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.6 inherit;font-famil
 body.detail main{padding-bottom:170px}
 body.detail nav{display:none}
 form{max-width:340px;margin:18vh auto 0}
+.typing{color:var(--mute);font-size:13px;font-style:italic}
 @media (min-width:900px){
 aside{transform:none;visibility:visible}
 body.in{padding-left:var(--side)}
@@ -249,10 +250,42 @@ function audits({ areas, audits: past }) {
   show(full, ...start, el('p', { className: 'mute' }, old.length ? 'আগের অডিট' : 'আগের কোনো অডিট নেই।'), ...old);
 }
 
+const bubble = (m) => el('div', { className: `msg ${m.who}` }, el('div', { className: 'who' }, WHO[m.who]), el('pre', {}, m.text), el('time', {}, when(m.at)));
+const atBottom = () => innerHeight + scrollY >= document.body.scrollHeight - 120;
+
+// Ask again while the screen is open, and only redraw what changed.
+function live(path, seen, draw) {
+  const mine = seq;
+  const tick = async () => {
+    if (mine !== seq) return;
+    let more = true;
+    if (!document.hidden) {
+      try {
+        const data = await call(path);
+        if (mine !== seq) return;
+        const next = JSON.stringify(data);
+        if (next !== seen) { seen = next; more = draw(data) !== false; }
+      } catch { /* the next tick tries again */ }
+    }
+    if (more) setTimeout(tick, 5000);
+  };
+  setTimeout(tick, 5000);
+}
+
 function report(a) {
-  const part = (name, text) => el('section', { className: 'card' }, el('div', { className: 'mute' }, name),
-    el('pre', {}, text || 'রিপোর্ট এখনো আসেনি। কিছুক্ষণ পর রিফ্রেশ চাপুন।'));
-  show(el('h2', {}, a.area), part('Codex', a.codex), part('Agy', a.agy));
+  const box = el('div');
+  const draw = (data) => {
+    const stick = atBottom();
+    const waiting = ['codex', 'agy'].filter((who) => !data.done[who]);
+    const spoke = (who) => data.messages.some((m) => m.who === who);
+    box.replaceChildren(...data.messages.map(bubble), ...waiting.map((who) => el('div', { className: `msg ${who}` },
+      el('div', { className: 'who' }, WHO[who]),
+      el('div', { className: 'typing' }, spoke(who) ? 'আরও দেখছে…' : 'অপেক্ষায়… PC-র রিভিউ উইন্ডো চালু থাকতে হবে।'))));
+    if (stick) scrollTo(0, document.body.scrollHeight);
+    return waiting.length > 0;
+  };
+  show(el('h2', {}, a.area), box);
+  if (draw(a)) live(`/api/audits/${a.number}`, JSON.stringify(a), draw);
 }
 
 function review(name, status, ...body) {
@@ -263,13 +296,13 @@ function detail(p, messages) {
   const tabs = el('div', { className: 'tabs' }, ...[['chat', 'চ্যাট'], ['review', 'রিভিউ']].map(([key, name]) => {
     const b = el('button', {}, name);
     b.toggleAttribute('aria-current', view === key);
-    b.onclick = () => { view = key; detail(p, messages); };
+    b.onclick = () => { view = key; seq++; detail(p, messages); };
     return b;
   }));
   const none = status => ({ pass: 'কোনো সমস্যা পায়নি।', fail: 'GitHub-এ মন্তব্য দেখুন।', waiting: 'রিভিউ এখনো আসেনি।', error: 'রিভিউ চালানো যায়নি।' })[status];
   const found = p.codex.findings.map((f) => el('pre', {}, `${f.path}\n${f.text}`));
   const body = view === 'chat'
-    ? messages.map((m) => el('div', { className: `msg ${m.who}` }, el('div', { className: 'who' }, WHO[m.who]), el('pre', {}, m.text), el('time', {}, when(m.at))))
+    ? [el('div', { id: 'msgs' }, ...messages.map(bubble))]
     : [
       el('div', { className: `big ${p.verdict}` }, label[p.verdict]),
       p.agy.status === 'skipped' && el('p', { className: 'fail' }, 'Agy ছাড়া রিভিউ: ১৫ মিনিটেও Agy আসেনি, শুধু Codex দেখেছে।'),
@@ -313,7 +346,14 @@ function detail(p, messages) {
   document.body.append(el('div', { className: 'actions' },
     view === 'chat' && el('div', { className: 'line' }, input, send),
     el('div', { className: 'line' }, close, p.verdict === 'fail' && !p.draft ? fix : merge)));
-  if (view === 'chat') scrollTo(0, document.body.scrollHeight);
+  if (view !== 'chat') return;
+  scrollTo(0, document.body.scrollHeight);
+  live(`/api/prs/${p.number}/chat`, JSON.stringify({ messages }), (data) => {
+    const stick = atBottom();
+    messages = data.messages;
+    $('msgs').replaceChildren(...messages.map(bubble));
+    if (stick) scrollTo(0, document.body.scrollHeight);
+  });
 }
 
 $('menu').append(svg('menu'));
