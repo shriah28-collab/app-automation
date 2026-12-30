@@ -168,11 +168,22 @@ let repo = '';
 try { repo = localStorage.getItem('repo') || ''; } catch {}
 const repoName = () => repo.split('/')[1] || '';
 
+// What was last seen on each screen, kept only while the app is open.
+const seenData = new Map();
+async function read(path) {
+  const key = `${repo} ${path}`;
+  const data = await call(path);
+  seenData.set(key, data);
+  return data;
+}
+
 async function call(path, body) {
+  // Anything sent may change what the screens show.
+  if (body !== undefined) seenData.clear();
   const headers = repo ? { 'x-repo': repo } : {};
   const res = await fetch(path, body === undefined ? { headers } : { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify(body) });
   const data = await res.json().catch(() => ({ error: 'সার্ভারে সমস্যা' }));
-  if (res.status === 401 && path !== '/api/login') { showLogin(); throw new Error(''); }
+  if (res.status === 401 && path !== '/api/login') { seenData.clear(); showLogin(); throw new Error(''); }
   if (!res.ok) throw new Error(data.error);
   return data;
 }
@@ -277,7 +288,21 @@ async function load() {
   const mine = ++seq;
   remember();
   chrome(true);
-  show(note('লোড হচ্ছে…'));
+  const paths = tab === 'audit' ? [`/api/audits${current ? `/${current}` : ''}`]
+    : current ? (kind === 'task' ? [`/api/tasks/${current}`] : [`/api/prs/${current}`, `/api/prs/${current}/chat`])
+    : [tab === 'open' ? '/api/chats' : `/api/prs?state=closed&page=${page}`];
+  const draw = ([data, chat], old) => {
+    if (tab === 'audit') current ? report(data, old) : audits(data);
+    else if (current) kind === 'task' ? taskRoom(data, old) : prRoom(data, chat.messages, old);
+    else if (tab === 'open') { chatList(data.chats, old); $('heading').textContent = $('heading').dataset.project = data.project; nameProject(data.project); }
+    else closedList(data);
+  };
+  const form = kind === 'instr' || kind === 'new' || kind === 'settings' || (tab === 'audit' && !current);
+  // A screen seen before is shown at once, and then brought up to date.
+  const before = form ? [] : paths.map((p) => seenData.get(`${repo} ${p}`));
+  const old = before.length > 0 && before.every(Boolean);
+  if (old) draw(before, true);
+  else show(note('লোড হচ্ছে…'));
   try {
     if (kind === 'instr') {
       const { text } = await call('/api/instructions');
@@ -285,26 +310,23 @@ async function load() {
       return;
     } else if (kind === 'new') return newTask();
     else if (kind === 'settings') return settings();
-    if (tab === 'audit') {
-      const data = await call(`/api/audits${current ? `/${current}` : ''}`);
-      if (mine === seq) current ? report(data) : audits(data);
-    } else if (current) {
-      const path = kind === 'task' ? `/api/tasks/${current}` : `/api/prs/${current}`;
-      const data = await call(path);
-      const messages = kind === 'task' ? data.messages : (await call(`${path}/chat`)).messages;
-      if (mine === seq) kind === 'task' ? taskRoom(data) : prRoom(data, messages);
-    } else {
-      const data = await call(tab === 'open' ? '/api/chats' : `/api/prs?state=closed&page=${page}`);
-      if (mine === seq && tab === 'open') { chatList(data.chats); $('heading').textContent = $('heading').dataset.project = data.project; nameProject(data.project); }
-      else if (mine === seq) closedList(data);
+    // A room or list shown from memory already asks again by itself.
+    if (old && (current || tab === 'open')) return;
+    // A task chat seen for the first time shows its messages first; the live refresh brings the rest.
+    if (kind === 'task' && current) {
+      const first = await call(`${paths[0]}?quick`);
+      if (mine === seq) draw([first], true);
+      return;
     }
+    const data = await Promise.all(paths.map(read));
+    if (mine === seq) draw(data);
   } catch (e) {
-    if (mine === seq && e.message) show(note(e.message, 'fail'));
+    if (mine === seq && e.message && !old) show(note(e.message, 'fail'));
   }
 }
 
 // Ask again while the screen is open, and only redraw what changed.
-function live(fetcher, seen, draw, every = 8000) {
+function live(fetcher, seen, draw, every = 8000, first = every) {
   const mine = seq;
   const tick = async () => {
     if (mine !== seq) return;
@@ -319,7 +341,7 @@ function live(fetcher, seen, draw, every = 8000) {
     }
     if (more) setTimeout(tick, every);
   };
-  setTimeout(tick, every);
+  setTimeout(tick, first);
 }
 
 const chatRow = (letter, title, line, at, onclick, tone = '') => el('button', { type: 'button', className: 'chatrow', onclick },
@@ -365,7 +387,7 @@ function instructions(text) {
     input, el('div', { className: 'row' }, save)));
 }
 
-function chatList(chats) {
+function chatList(chats, old) {
   const line = (c) => c.pr
     ? `${label[c.pr.verdict]} · Codex ${label[c.pr.codex.status]} · Agy ${label[c.pr.agy.status]} · টেস্ট ${label[c.pr.tests]}`
     : 'Claude চ্যাট';
@@ -376,7 +398,7 @@ function chatList(chats) {
   show(rules, ...rows());
   const add = btn(svg('plus'), () => openChat('new', 0), { className: 'primary fab', ariaLabel: 'নতুন কাজ' });
   document.body.append(add);
-  live(() => call('/api/chats'), JSON.stringify({ chats }), (data) => { seq++; chatList(data.chats); }, 30000);
+  live(() => read('/api/chats'), JSON.stringify({ project: $('heading').dataset.project, chats }), (data) => { seq++; chatList(data.chats); return false; }, 30000, old ? 0 : 30000);
 }
 
 function pickRepo(full) {
@@ -522,7 +544,7 @@ function actions(p, extra) {
 }
 
 // A group chat: the messages refresh by themselves, and the buttons stay at the bottom.
-function room({ data, fetcher, messages, extraRows, placeholder, send, bar, pr, withImage, mentions, fix }) {
+function room({ data, fetcher, messages, extraRows, placeholder, send, bar, pr, withImage, mentions, fix, old }) {
   const box = el('div', { className: 'wall' });
   const footer = el('div', { className: 'bottom' });
   const barBox = el('div');
@@ -544,10 +566,10 @@ function room({ data, fetcher, messages, extraRows, placeholder, send, bar, pr, 
   document.body.append(footer);
   draw(data);
   toBottom();
-  live(fetcher, JSON.stringify(data), draw);
+  live(fetcher, JSON.stringify(data), draw, 8000, old ? 0 : 8000);
 }
 
-function taskRoom(data) {
+function taskRoom(data, old) {
   const path = `/api/tasks/${data.number}`;
   heading(data.title, 'আপনি, Claude, Codex, Agy');
   const stop = () => btn('চ্যাট বন্ধ করো', async () => {
@@ -568,7 +590,8 @@ function taskRoom(data) {
     : [];
   room({
     data,
-    fetcher: () => call(path),
+    old,
+    fetcher: () => read(path),
     messages: (d) => d.messages,
     pr: (d) => d.pr,
     extraRows: (d) => [...(d.open ? (d.waiting || []).map((who) => typing(who, pc?.online ? 'কাজ করছে…' : 'PC চালু হলে শুরু করবে…')) : []), ...asking(d)],
@@ -586,6 +609,7 @@ function taskRoom(data) {
     withImage: true,
     bar: (d) => {
       data = d;
+      if (d.partial) return note('বাকি তথ্য আসছে…');
       const row = actions(d.pr, d.open && stop());
       if (d.open && d.canData && !d.working) row.prepend(btn('ডেটা দেখতে দাও', allow));
       return row;
@@ -593,12 +617,16 @@ function taskRoom(data) {
   });
 }
 
-function prRoom(p, messages) {
+function prRoom(p, messages, old) {
   const path = `/api/prs/${p.number}`;
   heading(p.title, `#${p.number} · Claude, Codex, Agy`);
   room({
     data: { p, messages },
-    fetcher: async () => ({ p: await call(path), messages: (await call(`${path}/chat`)).messages }),
+    old,
+    fetcher: async () => {
+      const [next, chat] = await Promise.all([read(path), read(`${path}/chat`)]);
+      return { p: next, messages: chat.messages };
+    },
     messages: (d) => d.messages,
     pr: (d) => d.p,
     extraRows: () => [],
@@ -626,7 +654,7 @@ function audits({ areas, audits: past, running }) {
   show(el('div', { className: 'pad' }, note('নতুন অডিট দিতে যেকোনো চ্যাটে @codex বা @agy লিখে বলুন।'), banner, ...(old.length ? old : [note('কোনো পুরনো রিপোর্ট নেই।')])));
 }
 
-function report(a) {
+function report(a, old) {
   heading(a.area, 'আপনি, Codex, Agy');
   const box = el('div', { className: 'wall' });
   let latest = a;
@@ -653,7 +681,7 @@ function report(a) {
     return waiting.length > 0;
   };
   show(box);
-  if (draw(a)) live(() => call(`/api/audits/${a.number}`), JSON.stringify(a), draw);
+  if (draw(a) || old) live(() => read(`/api/audits/${a.number}`), JSON.stringify(a), draw, 8000, old ? 0 : 8000);
 }
 
 const THEMES = {

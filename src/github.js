@@ -4,7 +4,24 @@ const AGY_WAIT_MS = 15 * 60 * 1000;
 // GitHub does not count a "not changed" answer against the hourly limit, so reads send the last ETag.
 const cache = new Map();
 
+// env.memo lives for one request only: the same read is asked once, and any write empties it.
 export async function gh(env, path, init = {}) {
+  if (!env.memo) return send(env, path, init);
+  if (init.method && init.method !== 'GET') {
+    env.memo.clear();
+    return send(env, path, init);
+  }
+  const key = `${env.TARGET_REPO}${path} ${JSON.stringify(init.headers || {})}`;
+  let found = env.memo.get(key);
+  if (!found) {
+    found = send(env, path, init).then(async (res) => ({ status: res.status, body: await res.text() }));
+    env.memo.set(key, found);
+  }
+  const { status, body } = await found;
+  return new Response(body, { status });
+}
+
+async function send(env, path, init) {
   const url = `https://api.github.com/repos/${env.TARGET_REPO}${path}`;
   const read = !init.method || init.method === 'GET';
   const saved = read && cache.get(url);
