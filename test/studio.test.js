@@ -208,6 +208,23 @@ test('a text that is being written is kept per chat, and an old one is left out'
   assert.deepEqual(await readLive({}, 'me/app', 5), {});
 });
 
+test('the PC sends a text that stands still again before it expires, but not an empty one', () => {
+  const script = readFileSync(new URL('../agent/agy-review.ps1', import.meta.url), 'utf8');
+  const [code] = script.match(/\$script:liveText = ''[\s\S]*?\n\}/);
+  const run = `$utf8 = [Text.Encoding]::UTF8; $script:sent = 0
+function Invoke-WebRequest { $script:sent++ }
+${code}
+$counts = foreach ($text in 'a', 'a', 'late', 'a', '', 'late', '') {
+  if ($text -eq 'late') { $script:liveAt = (Get-Date).AddSeconds(-11); continue }
+  Send-Live 5 'claude' 9 $text
+  $script:sent
+}
+$counts -join ','`;
+  const ran = spawnSync('pwsh', ['-NoProfile', '-Command', run], { encoding: 'utf8' });
+  // Not every computer has PowerShell 7.
+  if (!ran.error) assert.equal(ran.stdout.trim(), '1,1,2,3,3', ran.stderr);
+});
+
 test('a button in a chat reads that chat again instead of opening the app anew', async () => {
   const page = readFileSync(new URL('../src/index.html', import.meta.url), 'utf8');
   const [code] = page.match(/async function reload\([\s\S]*?\n\}/);

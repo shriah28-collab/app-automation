@@ -95,11 +95,15 @@ function Send-Beat {
 # Losing one does no harm: the finished message is posted on GitHub as always.
 $script:liveText = ''
 $script:liveFails = 0
+$script:liveAt = [datetime]::MinValue
 function Send-Live($n, $who, $request, $text) {
     $text = "$text"
     if ($text.Length -gt 20000) { $text = $text.Substring(0, 20000) }
-    if ($null -eq $request -or $script:liveFails -ge 5 -or $text -ceq $script:liveText) { return }
+    if ($null -eq $request -or $script:liveFails -ge 5) { return }
+    # The studio drops a text after 30 seconds (src/live.js), so one that stands still is sent again before that.
+    if ($text -ceq $script:liveText -and (-not $text -or ((Get-Date) - $script:liveAt).TotalSeconds -lt 10)) { return }
     $script:liveText = $text
+    $script:liveAt = Get-Date
     $body = @{ who = $who; req = [long]$request; text = $text } | ConvertTo-Json -Compress
     try {
         Invoke-WebRequest -UseBasicParsing -Method Post -TimeoutSec 5 -Uri "$Studio/api/pc/live/$($n)?repo=$Repo" -Headers @{ 'x-pc-key' = $pcKey } -ContentType 'application/json; charset=utf-8' -Body ($utf8.GetBytes($body)) | Out-Null
