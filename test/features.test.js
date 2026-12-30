@@ -59,9 +59,9 @@ test('news is pushed once, and not for what already existed', async () => {
   let pushed = 0;
   globalThis.fetch = async (url, init = {}) => {
     if (String(url).includes('fcm.googleapis.com')) { pushed++; return new Response(null, { status: 201 }); }
-    if (String(url).includes('/pulls')) return Response.json([]);
     if (String(url).includes('/comments')) return Response.json([]);
-    return Response.json(issues);
+    const items = String(url).includes('is%3Apr') ? [] : issues.map((i) => ({ ...i, repository_url: 'https://api.github.com/repos/me/r' }));
+    return Response.json({ items });
   };
   const env = { TARGET_REPO: 'me/r', NEWS: kv({ subs: '["https://fcm.googleapis.com/x"]' }) };
   try {

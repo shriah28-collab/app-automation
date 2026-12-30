@@ -89,7 +89,8 @@ async function api(env, request, url) {
 
   const repo = pickRepo(env, request.headers.get('x-repo'));
   if (!repo) return json({ error: 'এই রিপো নেওয়া যাবে না' }, 400);
-  const isMain = repo === env.TARGET_REPO;
+  // The auto merge switch stays in the main repository and covers all of them.
+  const main = env;
   env = { ...env, TARGET_REPO: repo };
 
   if (!post && url.pathname === '/api/chats') return json({ chats: await listChats(env) });
@@ -116,7 +117,7 @@ async function api(env, request, url) {
     if (!post && !task[2]) {
       const { pr, ...data } = await readTask(env, issue);
       if (!pr) return json({ ...data, pr: null });
-      const [review, link, auto] = await Promise.all([reviewPr(env, pr), preview(env, pr), autoOn(env)]);
+      const [review, link, auto] = await Promise.all([reviewPr(env, pr), preview(env, pr), autoOn(main)]);
       const hold = auto && review.state === 'open' ? await prHold(env, pr) : '';
       return json({ ...data, pr: { ...review, preview: link, auto, hold } });
     }
@@ -132,10 +133,9 @@ async function api(env, request, url) {
   }
 
   if (url.pathname === '/api/auto') {
-    if (!post) return json({ on: await autoOn(env) });
+    if (!post) return json({ on: await autoOn(main) });
     const { on } = await request.json().catch(() => ({}));
-    if (!isMain) return json({ error: 'অটো মার্জ শুধু মূল রিপোতে চলে' }, 409);
-    await setAuto(env, on === true);
+    await setAuto(main, on === true);
     return json({ on: on === true });
   }
 
@@ -161,7 +161,7 @@ async function api(env, request, url) {
   const pr = await ghJson(env, `/pulls/${number}`);
 
   if (!post && !action) {
-    const [review, on, link] = await Promise.all([reviewPr(env, pr), autoOn(env), preview(env, pr)]);
+    const [review, on, link] = await Promise.all([reviewPr(env, pr), autoOn(main), preview(env, pr)]);
     return json({ ...review, preview: link, auto: on, hold: on && review.state === 'open' ? await prHold(env, pr) : '' });
   }
   if (action === '/chat') {

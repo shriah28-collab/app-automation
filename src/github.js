@@ -50,6 +50,17 @@ export async function listRepos(env) {
   return repos;
 }
 
+// One call covers every repository of the owner that the token can reach.
+export async function searchOwn(env, query) {
+  const me = env.TARGET_REPO.split('/')[0];
+  const q = encodeURIComponent(`user:${me} author:${me} ${query}`);
+  const res = await fetch(`https://api.github.com/search/issues?q=${q}&sort=updated&per_page=100`, {
+    headers: { authorization: `Bearer ${env.GITHUB_TOKEN}`, accept: 'application/vnd.github+json', 'user-agent': 'app-automation' },
+  });
+  if (!res.ok) throw new Error(`GitHub ${res.status}: search`);
+  return (await res.json()).items.map((i) => ({ ...i, repo: i.repository_url.split('/repos/')[1] }));
+}
+
 export async function ghJson(env, path, init) {
   const res = await gh(env, path, init);
   const data = await res.json().catch(() => ({}));

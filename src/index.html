@@ -297,7 +297,6 @@ function pickRepo(full) {
   repo = full;
   try { localStorage.setItem('repo', full); } catch {}
   go('open');
-  autoSwitch();
 }
 
 function repoList({ main, repos }) {
@@ -565,8 +564,6 @@ function report(a) {
 
 async function autoSwitch() {
   const b = $('auto');
-  b.hidden = !!repo;
-  if (repo) return;
   b.disabled = true;
   try {
     const { on } = await call('/api/auto');
@@ -576,7 +573,7 @@ async function autoSwitch() {
     b.onclick = async () => {
       const question = on
         ? 'অটো মার্জ বন্ধ করবেন?'
-        : 'অটো মার্জ চালু করবেন? রিভিউ ও টেস্ট পাস করলে (PC বন্ধ থাকলে Agy ছাড়াই) PR নিজে থেকে লাইভে যাবে, এখনকার খোলা PR-ও। টাকা, ডেটাবেস ও পারমিশনের বদলে আপনার Merge লাগবে।';
+        : 'অটো মার্জ চালু করবেন? রিভিউ ও টেস্ট পাস করলে (PC বন্ধ থাকলে Agy ছাড়াই) সব রিপোর PR নিজে থেকে লাইভে যাবে, এখনকার খোলা PR-ও। টাকা, ডেটাবেস ও পারমিশনের বদলে আপনার Merge লাগবে।';
       if (!confirm(question)) return;
       b.disabled = true;
       try { await call('/api/auto', { on: !on }); } catch (e) { alert(e.message); }

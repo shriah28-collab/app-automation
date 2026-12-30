@@ -20,15 +20,14 @@ test('money, database, permission and unreadable changes are held', () => {
 test('merges only when switched on, passing and not held', async () => {
   const real = globalThis.fetch;
   const env = { TARGET_REPO: 'me/r' };
-  const pr = { number: 7, title: 't', changed_files: 1, draft: false, base: { ref: 'main' }, user: { login: 'me' }, head: { sha: 'abc', repo: { full_name: 'me/r' } } };
+  const pr = { number: 7, title: 't', changed_files: 1, draft: false, state: 'open', base: { ref: 'main', repo: { default_branch: 'main' } }, user: { login: 'me' }, head: { sha: 'abc', repo: { full_name: 'me/r' } } };
   let on, patch, codexOpen, merged, base;
   globalThis.fetch = async (url, init = {}) => {
     const path = new URL(url).pathname.replace('/repos/me/r', '');
     if (init.method === 'PUT') { merged++; return Response.json({}); }
     if (path === '/issues') return Response.json([{ number: 1, title: '[setting] auto-merge', state: on ? 'open' : 'closed', user: { login: 'me' } }]);
-    if (path === '') return Response.json({ default_branch: 'main' });
-    if (path === '/pulls') return Response.json([pr]);
-    if (path === '/pulls/7') return Response.json({ ...pr, base: { ref: base } });
+    if (path === '/search/issues') return Response.json({ items: [{ number: 7, repository_url: 'https://api.github.com/repos/me/r' }] });
+    if (path === '/pulls/7') return Response.json({ ...pr, base: { ...pr.base, ref: base } });
     if (path === '/pulls/7/files') return Response.json([file('src/ui.tsx', patch)]);
     if (path === '/actions/runs') return Response.json({ total_count: 1, workflow_runs: [{ status: 'completed', conclusion: 'success' }] });
     if (path === '/issues/7/comments') {
