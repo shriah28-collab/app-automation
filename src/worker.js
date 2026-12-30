@@ -301,7 +301,9 @@ async function api(env, request, url) {
     if ((await reviewPr(env, pr)).verdict !== 'fail') return json({ error: 'এই PR ফেল করেনি' }, 409);
     return (await callClaude(env, number, sha)) ? json({ ok: true }) : json({ error: 'এই কোডের জন্য আগেই ডাকা হয়েছে' }, 409);
   }
-  if ((await reviewPr(env, pr)).verdict !== 'pass') return json({ error: 'সব রিভিউ ও টেস্ট পাস করেনি' }, 409);
+  const checked = await reviewPr(env, pr);
+  if (checked.mockupOnly) return json({ error: 'মকআপ Merge হয় না' }, 409);
+  if (checked.verdict !== 'pass') return json({ error: 'সব রিভিউ ও টেস্ট পাস করেনি' }, 409);
   const res = await gh(env, `/pulls/${number}/merge`, { method: 'PUT', body: JSON.stringify({ sha }) });
   if (!res.ok) return json({ error: (await res.json()).message }, 409);
   await markMerged(env, repo, Number(number), 'you');
