@@ -1151,17 +1151,24 @@ const NEWS = {
 };
 // One list for all devices: the server decides what is sent.
 function newsPicker() {
-  // Kept as a promise, so that a quick second tap waits for the first one.
+  // The newest request, kept as a promise: every tap lines up behind the one before it, so none is lost.
   let saved = null;
-  const ask = (body) => call('/api/news/off', body).then((r) => r.off).catch((e) => { saved = null; throw e; });
-  const off = () => (saved ??= ask());
+  const ask = (body) => call('/api/news/off', body).then((r) => r.off);
+  const keep = (next) => {
+    saved = next;
+    next.catch(() => { if (saved === next) saved = null; });
+    return next;
+  };
+  const off = () => saved || keep(ask());
   const box = el('details', {}, el('summary', { className: 'mute' }, 'কোন কোন খবর চান (সব ডিভাইসের জন্য)'));
   box.ontoggle = () => {
     if (!box.open || box.childElementCount > 1) return;
-    box.append(...Object.entries(NEWS).map(([key, [name, hint]]) => toggle(name, hint, async () => !(await off()).includes(key), async (on) => {
-      const list = (await off()).filter((k) => k !== key);
-      await (saved = ask({ off: on ? list : [...list, key] }));
-    })));
+    box.append(...Object.entries(NEWS).map(([key, [name, hint]]) => toggle(name, hint, async () => !(await off()).includes(key), (on) =>
+      // If the tap before failed, the list is read again.
+      keep(off().catch(() => ask()).then((old) => {
+        const list = old.filter((k) => k !== key);
+        return ask({ off: on ? list : [...list, key] });
+      })))));
   };
   return box;
 }

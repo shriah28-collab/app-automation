@@ -117,6 +117,10 @@ test('a request for data waits until the owner writes', () => {
   assert.equal(needsData(taskState(issue, [...list, c(3, '<!-- studio-msg -->\nok')], 'me').messages), false);
 });
 
+test('an empty chat still has its first message', () => {
+  for (const body of [null, '']) assert.equal(taskState({ body, created_at: at }, [], 'me').messages.at(-1).who, 'me');
+});
+
 test('audit parts are kept per project', async () => {
   const env = { TARGET_REPO: 'me/a', NEWS: kv() };
   assert.ok((await readAreas(env, true)).length > (await readAreas(env, false)).length);
