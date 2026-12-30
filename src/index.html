@@ -633,7 +633,11 @@ function updatesRoom(data) {
   // The studio's own Claude starts right away, on the last note with the latest updates for context.
   const hand = async (e) => {
     // Only a note newer than the last one handed over, so the same work is not started twice.
-    const given = Math.max(0, ...latest.messages.filter((m) => m.handed).map((m) => Date.parse(m.handed)));
+    // This phone also remembers it, in case the receipt could not be written.
+    const key = `handed:${repo}`;
+    let kept = 0;
+    try { kept = Date.parse(localStorage.getItem(key)) || 0; } catch {}
+    const given = Math.max(kept, ...latest.messages.filter((m) => m.handed).map((m) => Date.parse(m.handed)));
     const note = latest.messages.findLast((m) => m.who === 'me' && !m.note && Date.parse(m.at) > given);
     if (!note) return alert('আগে নিচে লিখে পাঠান কী করতে হবে।');
     if (!confirm(`PC-র Claude-কে এই কাজ দেবেন?\n\n${note.text}`)) return;
@@ -647,6 +651,7 @@ function updatesRoom(data) {
     try { ({ number } = await call('/api/tasks', { text, mode: 'code', who: ['claude'] }, at)); }
     catch (err) { alert(err.message); e.target.disabled = false; return; }
     // The work exists now, so a failed note must not offer to make it again.
+    try { localStorage.setItem(key, note.at); } catch {}
     try { await call('/api/updates', { text: `PC-র Claude-কে দেওয়া হয়েছে: চ্যাট #${number}\n<!-- handed:${note.at} -->` }, at); } catch { /* the chat opens anyway */ }
     if (mine === seq) openChat('task', number);
   };
