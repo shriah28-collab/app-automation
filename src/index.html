@@ -623,6 +623,8 @@ function chatLine(c) {
 const TONES = { ask: 'waiting', working: 'waiting', merge: 'pass', fail: 'fail', stopped: 'fail' };
 
 // What a Claude session outside the studio did in this project, and the owner's notes to it.
+// Projects whose hand-over is being sent.
+const handing = new Set();
 function updatesRoom(data) {
   let latest = data;
   const flip = (stop) => async (e) => {
@@ -632,6 +634,8 @@ function updatesRoom(data) {
   };
   // The studio's own Claude starts right away, on the last note with the latest updates for context.
   const hand = async (e) => {
+    // The screen redraws with a fresh button while the first tap is still on its way.
+    if (handing.has(repo)) return;
     // Only a note newer than the last one handed over, so the same work is not started twice.
     // This phone also remembers it, in case the receipt could not be written.
     const key = `handed:${repo}`;
@@ -648,11 +652,13 @@ function updatesRoom(data) {
     const at = repo;
     const mine = seq;
     let number;
+    handing.add(at);
     try { ({ number } = await call('/api/tasks', { text, mode: 'code', who: ['claude'] }, at)); }
-    catch (err) { alert(err.message); e.target.disabled = false; return; }
+    catch (err) { handing.delete(at); alert(err.message); e.target.disabled = false; return; }
     // The work exists now, so a failed note must not offer to make it again.
     try { localStorage.setItem(key, note.at); } catch {}
     try { await call('/api/updates', { text: `PC-র Claude-কে দেওয়া হয়েছে: চ্যাট #${number}\n<!-- handed:${note.at} -->` }, at); } catch { /* the chat opens anyway */ }
+    handing.delete(at);
     if (mine === seq) openChat('task', number);
   };
   room({
