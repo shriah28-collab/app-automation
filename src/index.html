@@ -36,6 +36,10 @@ aside.open{transform:none;visibility:visible}
 .brand{color:var(--green);font-weight:800;font-size:18px;padding:0 10px 14px}
 aside button{display:flex;gap:12px;align-items:center;text-align:left;background:none;border:0}
 aside button[aria-current]{background:var(--line)}
+aside{overflow-y:auto}
+aside>*{flex-shrink:0}
+.folder{display:flex;flex-direction:column;max-height:45vh;overflow-y:auto;padding-left:30px}
+.folder>*{flex-shrink:0}
 aside .end{margin-top:auto}
 #shade{position:fixed;inset:0;z-index:3;background:#0009}
 nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--bar);padding:4px 8px calc(4px + env(safe-area-inset-bottom))}
@@ -183,7 +187,31 @@ function show(...nodes) {
 function drawer(open) {
   $('side').classList.toggle('open', open);
   $('shade').hidden = !open;
+  queueMicrotask(syncBack);
 }
+
+// The phone's back button steps one screen up instead of leaving the app.
+// History holds one entry per level: another tab, an open screen, the open menu.
+let skipBack = false;
+const depth = () => document.body.classList.contains('in')
+  ? (tab !== 'open') + (current !== null) + $('side').classList.contains('open') : 0;
+function syncBack() {
+  if (skipBack) return;
+  let have = history.state?.d || 0;
+  const want = depth();
+  if (want < have) { skipBack = true; history.go(want - have); }
+  else while (have < want) history.pushState({ d: ++have }, '');
+}
+function up() {
+  if ($('side').classList.contains('open')) return drawer(false);
+  if (current !== null) { current = null; kind = null; return load(); }
+  if (tab !== 'open') go('open');
+}
+addEventListener('popstate', () => {
+  if (skipBack) skipBack = false;
+  else up();
+  queueMicrotask(syncBack);
+});
 
 function go(next) {
   tab = next; current = null; kind = null; page = 1; drawer(false); load();
@@ -200,6 +228,7 @@ function restore() {
   try {
     const last = JSON.parse(localStorage.getItem('screen'));
     if (TABS[last.tab]) ({ tab, current, kind, shelf } = last);
+    if (kind === 'repos') { current = null; kind = null; }
   } catch {}
 }
 
@@ -222,9 +251,10 @@ function chrome(signedIn) {
   document.body.classList.toggle('chat', inside);
   $('nav').hidden = $('side').hidden = $('refresh').hidden = !signedIn;
   $('menu').hidden = !signedIn || inside;
-  $('back').hidden = !signedIn || (!inside && tab !== 'open');
-  heading(!signedIn ? 'App Automation' : inside ? (kind === 'repos' ? 'প্রজেক্ট' : kind === 'instr' ? 'প্রজেক্টের নির্দেশনা' : kind === 'new' ? 'নতুন কাজ' : kind === 'settings' ? 'সেটিংস' : `#${current}`) : tab === 'open' ? repoName() || 'App Automation' : TABS[tab]);
+  $('back').hidden = !signedIn || (!inside && tab === 'open');
+  heading(!signedIn ? 'App Automation' : inside ? (kind === 'instr' ? 'প্রজেক্টের নির্দেশনা' : kind === 'new' ? 'নতুন কাজ' : kind === 'settings' ? 'সেটিংস' : `#${current}`) : tab === 'open' ? repoName() || 'App Automation' : TABS[tab]);
   for (const b of document.querySelectorAll('[data-tab]')) b.toggleAttribute('aria-current', b.dataset.tab === tab);
+  queueMicrotask(syncBack);
 }
 
 function showLogin(message = '') {
@@ -250,11 +280,7 @@ async function load() {
   chrome(true);
   show(note('লোড হচ্ছে…'));
   try {
-    if (kind === 'repos') {
-      const data = await call('/api/repos');
-      if (mine === seq) repoList(data);
-      return;
-    } else if (kind === 'instr') {
+    if (kind === 'instr') {
       const { text } = await call('/api/instructions');
       if (mine === seq) instructions(text);
       return;
@@ -270,7 +296,7 @@ async function load() {
       if (mine === seq) kind === 'task' ? taskRoom(data) : prRoom(data, messages);
     } else {
       const data = await call(tab === 'open' ? '/api/chats' : `/api/prs?state=closed&page=${page}`);
-      if (mine === seq && tab === 'open') { chatList(data.chats); $('heading').textContent = $('heading').dataset.project = data.project; }
+      if (mine === seq && tab === 'open') { chatList(data.chats); $('heading').textContent = $('heading').dataset.project = data.project; nameProject(data.project); }
       else if (mine === seq) closedList(data);
     }
   } catch (e) {
@@ -358,16 +384,6 @@ function pickRepo(full) {
   repo = full;
   try { localStorage.setItem('repo', full); } catch {}
   go('open');
-}
-
-function repoList({ main, repos }) {
-  const chosen = repo || main;
-  show(
-    ...repos.map((r) => chatRow(r.full === chosen ? '✓' : r.name[0].toUpperCase(), r.name,
-      `${r.private ? 'প্রাইভেট' : 'পাবলিক'}${r.full === main ? ' · মূল রিপো' : ''}`, null,
-      () => pickRepo(r.full === main ? '' : r.full), r.full === chosen ? 'pass' : '')),
-    note('সব রিপো না দেখালে বা খুলতে ভুল দেখালে, GitHub token-এ "All repositories" দিন।'),
-  );
 }
 
 function closedList(prs) {
@@ -733,10 +749,7 @@ $('back').append(svg('back'));
 $('refresh').append(svg('refresh'));
 $('menu').onclick = () => drawer(true);
 $('shade').onclick = () => drawer(false);
-$('back').onclick = () => {
-  if (current === null) return openChat('repos', 0);
-  current = null; kind = null; load();
-};
+$('back').onclick = up;
 $('refresh').onclick = () => { checkPc(); load(); };
 
 const link = (key, text) => {
@@ -750,8 +763,31 @@ const menuItem = (icon, text, onclick, className = '') => {
   b.append(el('span', {}, text));
   return b;
 };
+// Projects fold open inside the menu, and fold shut again once one is picked.
+const folder = el('div', { className: 'folder', hidden: true });
+const projects = menuItem('repo', 'প্রজেক্ট', () => fold(folder.hidden));
+projects.setAttribute('aria-expanded', 'false');
+const nameProject = (name) => { projects.querySelector('span').textContent = `প্রজেক্ট: ${name}`; };
+if (repo) nameProject(repoName());
+
+async function fold(open) {
+  folder.hidden = !open;
+  projects.setAttribute('aria-expanded', String(open));
+  if (!open) return;
+  folder.replaceChildren(el('p', { className: 'mute' }, 'লোড হচ্ছে…'));
+  try {
+    const { main, repos } = await call('/api/repos');
+    const chosen = repo || main;
+    folder.replaceChildren(...repos.map((r) => btn(r.full === chosen ? `✓ ${r.name}` : r.name, () => {
+      fold(false);
+      nameProject(r.name);
+      pickRepo(r.full === main ? '' : r.full);
+    }, { className: r.full === chosen ? 'pass' : '' })));
+  } catch (e) { folder.replaceChildren(el('p', { className: 'fail' }, e.message)); }
+}
+
 $('side').append(el('div', { className: 'brand' }, 'App Automation'), ...Object.entries(TABS).map(([k, v]) => link(k, v)),
-  menuItem('repo', 'সব প্রজেক্ট', () => { drawer(false); tab = 'open'; openChat('repos', 0); }),
+  projects, folder,
   menuItem('settings', 'সেটিংস', () => { drawer(false); openChat('settings', 0); }),
   menuItem('out', 'লগআউট', async () => { await call('/api/logout', {}).catch(() => {}); showLogin(); }, 'end'));
 $('nav').append(...Object.entries(TABS).map(([k, v]) => link(k, v)));
