@@ -465,7 +465,8 @@ function Read-Line($state, $n, $line) {
     if ($line -match '^EXIT (-?\d+)$') { $state.code = [int]$Matches[1]; return }
     try { $e = $line | ConvertFrom-Json } catch { return }
     if ($state.who -eq 'codex') {
-        if ($e.type -eq 'item.completed' -and $e.item.type -eq 'agent_message') {
+        # In a chat, the notes Codex makes before its answer are left out.
+        if ($e.type -eq 'item.completed' -and $e.item.type -eq 'agent_message' -and -not ($null -ne $script:chatId -and $e.item.phase -eq 'commentary')) {
             Send-Part $n 'codex' $e.item.text
             $state.sent++
         }
