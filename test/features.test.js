@@ -1,3 +1,4 @@
+import { markMerged, mergedBy } from '../src/auto.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { taskState, taskOfBranch } from '../src/tasks.js';
@@ -140,4 +141,13 @@ test('a mockup opens directly', () => {
   assert.deepEqual(mockupLinks([mock], ''), { preview: '', mockups: [] });
   const many = [{ filename: 'public/mockups/a-codex.html' }, { filename: 'public/mockups/a-agy.html' }];
   assert.deepEqual(mockupLinks(many, link).mockups.map((m) => m.name), ['Codex', 'Agy']);
+});
+
+test('the studio remembers who merged', async () => {
+  const saved = new Map();
+  const env = { NEWS: { get: async (k) => JSON.parse(saved.get(k) || 'null'), put: async (k, v) => saved.set(k, v) } };
+  await markMerged(env, 'me/a', 1, 'you');
+  await markMerged(env, 'me/a', 2, 'auto');
+  assert.deepEqual(await mergedBy(env), { 'me/a#1': 'you', 'me/a#2': 'auto' });
+  assert.deepEqual(await mergedBy({}), {});
 });

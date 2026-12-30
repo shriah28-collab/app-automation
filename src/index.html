@@ -573,6 +573,7 @@ function pickRepo(full) {
   go('open');
 }
 
+const mergedLabel = (by) => ({ you: 'You Merged', auto: 'Auto Merged' })[by] || 'Merged';
 const DONE = { live: ['pass', '✓', 'লাইভ হয়েছে'], merge: ['waiting', '…', 'Merge বাকি'], cancelled: ['fail', '✕', 'বাতিল'], chat: ['', 'C', 'চ্যাট খোলা, কোড বদলায়নি'], closed: ['', 'C', 'কোড না বদলে শেষ'] };
 function historyList(rows) {
   const box = el('div');
@@ -581,7 +582,8 @@ function historyList(rows) {
     const found = find.filter(rows);
     box.replaceChildren(...found.slice(0, limit).map((r) => {
       const [tone, mark, text] = DONE[r.state];
-      return chatRow(mark, r.title, r.pr ? `${text} · PR #${r.pr}` : text, r.at, () => openChat(r.type, r.id), tone);
+      const what = r.state === 'live' ? `${text} · ${mergedLabel(r.by)}` : text;
+      return chatRow(mark, r.title, r.pr ? `${what} · PR #${r.pr}` : what, r.at, () => openChat(r.type, r.id), tone);
     }), ...(found.length ? [] : [note('কিছু নেই।')]), el('div', { className: 'pad row' },
       found.length > limit && btn('আরও দেখো', () => { limit += 60; draw(); }),
       find.pick.text.trim() && btn('সব প্রজেক্টে খোঁজো', everywhere)));
@@ -897,6 +899,7 @@ function room({ data, fetcher, messages, extraRows, placeholder, send, bar, pr, 
       ...[
         p && el('div', { className: 'day' }, `রিভিউ: ${label[p.verdict]} · Codex ${label[p.codex.status]} · Agy ${label[p.agy.status]} · টেস্ট ${label[p.tests]}`),
         p && why(p) && el('div', { className: 'day' }, why(p)),
+        p?.state === 'merged' && el('div', { className: 'day' }, mergedLabel(p.by)),
         p?.auto && p.hold && el('div', { className: 'day waiting' }, `অটো মার্জ হবে না, আপনার Merge লাগবে। ${p.hold}`),
         ...messages(next).map((m) => bubble(m, !!fix && m.fixable, fix)),
         ...extraRows(next),

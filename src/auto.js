@@ -77,6 +77,16 @@ export function batch(list, now, size = 8) {
 
 // One switch, in the main repository, covers every repository. One merge per run,
 // so the next one is checked again against the new base.
+// GitHub shows the same account either way, so the studio notes who pressed Merge: 'you' or 'auto'.
+const MERGED_BY = 'merged-by';
+export const mergedBy = async (env) => (await env.NEWS?.get(MERGED_BY, 'json').catch(() => null)) || {};
+export async function markMerged(env, repo, number, by) {
+  const list = Object.entries(await mergedBy(env));
+  list.push([`${repo}#${number}`, by]);
+  // The note is only a label, so a failed write must not look like a failed merge.
+  await env.NEWS?.put(MERGED_BY, JSON.stringify(Object.fromEntries(list.slice(-500)))).catch(() => {});
+}
+
 export async function autoMerge(env, now = Date.now()) {
   if (!(await autoOn(env))) return null;
   const open = await searchOwn(env, 'is:pr is:open draft:false');
@@ -90,6 +100,7 @@ export async function autoMerge(env, now = Date.now()) {
     if (!(await projectOn(at))) continue;
     const res = await gh(at, `/pulls/${pr.number}/merge`, { method: 'PUT', body: JSON.stringify({ sha: pr.head.sha }) });
     if (!res.ok) continue;
+    await markMerged(env, item.repo, pr.number, 'auto');
     return pr.number;
   }
   return null;
