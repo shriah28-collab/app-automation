@@ -451,7 +451,7 @@ function chrome(signedIn) {
   $('back').hidden = !signedIn || (!inside && tab === 'open');
   // In a task chat the back button leads out. Home would sit beside the close button and take the title's room.
   $('home').hidden = $('back').hidden || (inside && kind === 'task');
-  heading(!signedIn ? 'App Automation' : inside ? (kind === 'instr' ? 'প্রজেক্টের নির্দেশনা' : kind === 'new' ? 'নতুন কাজ' : kind === 'settings' ? 'সেটিংস' : `#${current}`) : tab === 'open' ? repoName() || 'App Automation' : TABS[tab]);
+  heading(!signedIn ? 'App Automation' : inside ? (kind === 'instr' ? 'প্রজেক্টের নির্দেশনা' : kind === 'new' ? 'নতুন কাজ' : kind === 'updates' ? 'Claude App Update' : kind === 'settings' ? 'সেটিংস' : `#${current}`) : tab === 'open' ? repoName() || 'App Automation' : TABS[tab]);
   for (const b of document.querySelectorAll('[data-tab]')) b.toggleAttribute('aria-current', b.dataset.tab === tab);
   queueMicrotask(syncBack);
 }
@@ -486,7 +486,7 @@ async function load() {
     else if (tab === 'open') { chatList(data.chats, old); $('heading').textContent = $('heading').dataset.project = data.project; nameProject(data.project); }
     else historyList(data);
   };
-  const form = kind === 'instr' || kind === 'new' || kind === 'settings' || (tab === 'audit' && !current);
+  const form = kind === 'instr' || kind === 'new' || kind === 'updates' || kind === 'settings' || (tab === 'audit' && !current);
   // A screen seen before is shown at once, and then brought up to date.
   const before = form ? [] : paths.map((p) => seenData.get(`${repo} ${p}`));
   const old = before.length > 0 && before.every(Boolean);
@@ -496,6 +496,10 @@ async function load() {
     if (kind === 'instr') {
       const { text } = await call('/api/instructions');
       if (mine === seq) instructions(text);
+      return;
+    } else if (kind === 'updates') {
+      const data = await call('/api/updates');
+      if (mine === seq) updatesRoom(data);
       return;
     } else if (kind === 'new') return newTask();
     else if (kind === 'settings') return settings();
@@ -618,6 +622,46 @@ function chatLine(c) {
 }
 const TONES = { ask: 'waiting', working: 'waiting', merge: 'pass', fail: 'fail', stopped: 'fail' };
 
+// What a Claude session outside the studio did in this project, and the owner's notes to it.
+function updatesRoom(data) {
+  let latest = data;
+  const flip = (stop) => async (e) => {
+    if (!confirm(stop ? 'থামাতে বলবেন? Claude পরের ধাপে থামবে, চলমান ধাপটা শেষ হয়ে যেতে পারে।' : 'আবার চালু করবেন?')) return;
+    e.target.disabled = true;
+    try { await call('/api/updates', { stop }); load(); } catch (err) { alert(err.message); e.target.disabled = false; }
+  };
+  // The studio's own Claude starts right away, on the last note with the latest updates for context.
+  const hand = async (e) => {
+    const note = latest.messages.findLast((m) => m.who === 'me' && !/^(থামাতে|আবার চালু|PC-র Claude)/.test(m.text));
+    if (!note) return alert('আগে নিচে লিখে পাঠান কী করতে হবে।');
+    if (!confirm(`PC-র Claude-কে এই কাজ দেবেন?\n\n${note.text}`)) return;
+    e.target.disabled = true;
+    const done = latest.messages.filter((m) => m.who === 'claude').slice(-3).map((m) => m.text.slice(0, 600)).join('\n\n');
+    const text = `${note.text}${done ? `\n\nআগের আপডেট (শুধু জানার জন্য):\n${done}` : ''}`.replace(/@[@\u2060]*(?=codex|agy|claude)/gi, '').slice(0, 4000);
+    try {
+      const { number } = await call('/api/tasks', { text, mode: 'code', who: ['claude'] });
+      await call('/api/updates', { text: `PC-র Claude-কে দেওয়া হয়েছে: চ্যাট #${number}` });
+      openChat('task', number);
+    } catch (err) { alert(err.message); e.target.disabled = false; }
+  };
+  room({
+    data,
+    fetcher: () => read('/api/updates'),
+    messages: (d) => d.messages,
+    pr: () => null,
+    extraRows: (d) => [
+      !d.messages.length && el('div', { className: 'day' }, 'এখনো কোনো আপডেট নেই।'),
+      d.stopped && el('div', { className: 'day waiting' }, 'থামানো আছে। এই সেশনের PR অটো মার্জ হবে না।'),
+    ],
+    placeholder: () => 'Claude-এর জন্য নির্দেশনা লিখুন…',
+    send: (text) => call('/api/updates', { text }),
+    bar: (d) => {
+      latest = d;
+      return el('div', { className: 'acts' }, d.stopped ? btn('আবার চালু', flip(false), { className: 'primary' }) : btn('থামাও', flip(true)), btn('PC-র Claude-কে দাও', hand));
+    },
+  });
+}
+
 function chatList(chats, old) {
   const box = el('div');
   const draw = () => {
@@ -629,7 +673,8 @@ function chatList(chats, old) {
   };
   const find = finder('open', STATES, draw);
   const rules = chatRow('✎', 'প্রজেক্টের নির্দেশনা', 'Claude কীভাবে কাজ করবে', null, () => openChat('instr', 0));
-  show(find.node, rules, box);
+  const updates = chatRow('C', 'Claude App Update', 'claude.ai থেকে করা আপডেট', null, () => openChat('updates', 0), 'pass');
+  show(find.node, updates, rules, box);
   draw();
   const add = btn(svg('plus'), () => openChat('new', 0), { className: 'primary fab', ariaLabel: 'নতুন কাজ' });
   document.body.append(add);
