@@ -5,6 +5,9 @@ Mobile dashboard for pull requests of `TARGET_REPO` (or any other repository of 
 ## Auto merge
 Off by default; switched in the app (stored as the open/closed state of the issue `[setting] auto-merge`). The one switch covers every repository of the owner. A cron runs every 2 minutes and merges at most one passing pull request into its default branch. Changes that look like money, database or permission code are left for the owner.
 
+## Home
+The app always opens on Home (the chat list), and the Home button leads there from every other screen. Work runs on the PC and in Cloudflare, so it goes on while the app is closed.
+
 ## Settings
 The settings screen (in the menu) switches auto merge and notifications, and picks one of six themes. Notifications and the theme are per device.
 
