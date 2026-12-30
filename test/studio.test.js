@@ -24,12 +24,22 @@ const kv = (data = {}) => ({
 test('the page script and the PC script have no syntax error', () => {
   const page = readFileSync(new URL('../src/index.html', import.meta.url), 'utf8');
   for (const [, code] of page.matchAll(/<script>([\s\S]*?)<\/script>/g)) new Function(code);
+  // Questions and messages use the app's own sheet and toast, not the browser's boxes.
+  assert.doesNotMatch(page, /\b(confirm|alert)\(/);
   new Function(readFileSync(new URL('../src/sw.txt', import.meta.url), 'utf8'));
   const file = fileURLToPath(new URL('../agent/agy-review.ps1', import.meta.url));
   const check = `$e = $null; [void][System.Management.Automation.Language.Parser]::ParseFile('${file}', [ref]$null, [ref]$e); if ($e) { $e | Out-String; exit 1 }`;
   const ran = spawnSync('pwsh', ['-NoProfile', '-Command', check], { encoding: 'utf8' });
   // Not every computer has PowerShell 7.
   if (!ran.error) assert.equal(ran.status, 0, ran.stdout);
+});
+
+test('a chat opened from the audit page is not read as an audit report', () => {
+  const page = readFileSync(new URL('../src/index.html', import.meta.url), 'utf8');
+  const [code] = page.match(/function openChat\([\s\S]*?\n\}/);
+  const open = new Function('tab', `let kind, current; const settle = () => {}, load = () => {}; ${code}; openChat('task', 7); return [tab, kind, current];`);
+  assert.deepEqual(open('audit'), ['open', 'task', 7]);
+  assert.deepEqual(open('closed'), ['closed', 'task', 7]);
 });
 
 test('five wrong passwords lock that address for a while', async () => {
