@@ -28,10 +28,13 @@ export const taskOfBranch = (ref = '') => Number(ref.match(/^claude\/task-(\d+)$
 const MODES = ['code', 'plan', 'mockup', 'audit'];
 export const modeOf = (body = '') => body.match(/<!-- studio-mode:(code|plan|mockup|audit) -->/)?.[1];
 
-// The Mode button picks the AI and the kind of work. A name typed in the message comes first.
+// The Mode button picks the kind of work and who does it: one AI for code, any of them for the rest.
+// A name typed in the message comes first.
 export function compose(text, mode, who, image) {
   const typed = [...text.matchAll(MENTION)].length > 0;
-  const to = !typed && (who === 'codex' || who === 'agy') ? `@${who} ` : '';
+  let names = ['claude', 'codex', 'agy'].filter((n) => [who].flat().includes(n));
+  if (mode === 'code') names = names.slice(0, 1);
+  const to = !typed && names.some((n) => n !== 'claude') ? names.map((n) => `@${n} `).join('') : '';
   const plain = mode === 'code' && (typed || !to);
   const mark = MODES.includes(mode) && !plain ? `\n<!-- studio-mode:${mode} -->` : '';
   return quiet(to + text) + mark + imageMark(image);

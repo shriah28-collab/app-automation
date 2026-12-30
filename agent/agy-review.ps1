@@ -129,6 +129,8 @@ function Invoke-Task($n, $title, $body, $request, $said, $history, $who, $mode) 
         $pr = gh api "repos/$Repo/pulls?state=all&head=$($me):$branch" --jq '.[0].number // empty'
         $note = ''
         if ($mode) { $note = $modeNotes[$mode] }
+        # The owner may ask several AIs for a mockup, so each keeps its own file.
+        if ($mode -eq 'mockup') { $note = "$note A new file name ends with -$who.html. Leave another AI's mockup as it is unless the owner asks you to change it." }
         $notes = ''
         if ($pr) {
             $notes = gh api "repos/$Repo/pulls/$pr/comments" --paginate --jq '.[] | select(.user.login == \"chatgpt-codex-connector[bot]\") | .path + \": \" + .body' | Out-String
