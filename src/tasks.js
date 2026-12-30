@@ -40,6 +40,10 @@ export function compose(text, mode, who, image) {
   return quiet(to + text) + mark + imageMark(image);
 }
 
+// The PC writes these two itself when the tests of a change fail.
+const AUTOFIX = 'টেস্ট ফেল করেছে, তাই Claude-কে নিজে থেকে ঠিক করতে বলা হলো।';
+const AUTOSTOP = 'দুবার চেষ্টার পরও টেস্ট ফেল করছে। আপনি দেখুন, দরকার হলে আবার লিখুন।';
+
 // A request is the issue itself (id 0) or a typed message. It is open until every AI it names answers that id.
 export function taskState(issue, comments, login) {
   const messages = [{ who: 'me', text: clean(issue.body || ''), at: issue.created_at, img: imageOf(issue.body), mode: modeOf(issue.body) }];
@@ -50,7 +54,8 @@ export function taskState(issue, comments, login) {
     if (c.user.login !== login) continue;
     if (c.body.startsWith('<!-- studio-msg -->')) {
       for (const who of targets(c.body)) latest[who] = c.id;
-      messages.push({ who: 'me', text: clean(c.body), at: c.created_at, img: imageOf(c.body), mode: modeOf(c.body) });
+      const text = c.body.includes('<!-- studio-autofix:') ? AUTOFIX : clean(c.body);
+      messages.push({ who: 'me', text, at: c.created_at, img: imageOf(c.body), mode: modeOf(c.body) });
       continue;
     }
     const agent = c.body.match(AGENT_MARK);
@@ -65,7 +70,7 @@ export function taskState(issue, comments, login) {
     if (!m) continue;
     const [, kind, id] = m;
     if (kind !== 'part') handled.claude.add(Number(id));
-    const text = FIXED[kind] || clean(c.body);
+    const text = c.body.includes('<!-- studio-autofix-stop -->') ? AUTOSTOP : FIXED[kind] || clean(c.body);
     if (text) messages.push({ who: 'claude', text, at: c.created_at });
   }
   const waiting = Object.keys(latest).filter((who) => !handled[who].has(latest[who]));
