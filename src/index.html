@@ -27,7 +27,7 @@ header{position:sticky;top:0;z-index:2;background:var(--bar);padding:calc(8px + 
 .head{flex:1;min-width:0}
 h1{font-size:17px;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #sub{font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#shut{flex:none;padding:5px 10px;font-size:12px;border-radius:99px;background:none;color:var(--mute)}
+#shut{flex:none;min-height:44px;margin-right:6px;padding:5px 12px;font-size:12px;border-radius:99px;background:none;color:var(--mute)}
 .dot{display:inline-block;width:9px;height:9px;border-radius:99px;margin-right:5px;background:var(--fail)}
 .dot.on{background:var(--pass)}
 main{padding:0 0 130px;max-width:760px;margin:auto}
@@ -384,7 +384,9 @@ function chrome(signedIn) {
   $('menu').hidden = !signedIn || inside;
   // Only an open task chat shows it again, once it has loaded.
   $('shut').hidden = true;
-  $('back').hidden = $('home').hidden = !signedIn || (!inside && tab === 'open');
+  $('back').hidden = !signedIn || (!inside && tab === 'open');
+  // In a task chat the back button leads out. Home would sit beside the close button and take the title's room.
+  $('home').hidden = $('back').hidden || (inside && kind === 'task');
   heading(!signedIn ? 'App Automation' : inside ? (kind === 'instr' ? 'প্রজেক্টের নির্দেশনা' : kind === 'new' ? 'নতুন কাজ' : kind === 'settings' ? 'সেটিংস' : `#${current}`) : tab === 'open' ? repoName() || 'App Automation' : TABS[tab]);
   for (const b of document.querySelectorAll('[data-tab]')) b.toggleAttribute('aria-current', b.dataset.tab === tab);
   queueMicrotask(syncBack);

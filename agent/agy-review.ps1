@@ -154,6 +154,7 @@ function Invoke-Task($n, $title, $body, $request, $said, $history, $who, $mode) 
     $mark = if ($who -eq 'claude') { 'task' } else { "$who-chat" }
     $readOnly = $mode -in 'plan', 'audit'
     $branch = "claude/task-$n"
+    $owner = ($Repo -split '/')[0]
     $dir = Join-Path $env:TEMP "task-$n-$(Get-Date -Format yyyyMMddHHmmss)"
     gh repo clone $Repo $dir -- --quiet
     if ($LASTEXITCODE -ne 0) { return $false }
@@ -167,9 +168,11 @@ function Invoke-Task($n, $title, $body, $request, $said, $history, $who, $mode) 
         # A chat goes on after its work is merged, so an old branch first takes the newest code.
         $cancelled = ''
         if ($exists) {
-            $cancelled = gh api "repos/$Repo/pulls?state=all&head=$($me):$branch" --jq '.[0] | select(.closed_at != null and .merged_at == null) | .number'
+            $last = @(gh api "repos/$Repo/pulls?state=all&head=$($owner):$branch" --jq '.[0] | select(.closed_at != null and .merged_at == null) | .number, .head.sha')
             if ($LASTEXITCODE -ne 0) { return $false }
-            if ($cancelled) {
+            $cancelled = $last[0]
+            # Newer work than the cancelled one, whose pull request could not be opened, is kept.
+            if ($cancelled -and (git rev-parse HEAD) -eq $last[1]) {
                 # Cancelled code must not come back with the next work: the files start again as the newest code.
                 # It stays in the branch history, so a normal push is enough.
                 $fresh = git -c user.name=Claude -c user.email=noreply@anthropic.com commit-tree "origin/$base^{tree}" -p HEAD -p "origin/$base" -m "Start again after cancelled #$cancelled"
@@ -185,7 +188,7 @@ function Invoke-Task($n, $title, $body, $request, $said, $history, $who, $mode) 
         $rules = Get-Instructions
         if ($null -eq $rules) { return $false }
 
-        $pr = gh api "repos/$Repo/pulls?state=all&head=$($me):$branch" --jq '.[0].number // empty'
+        $pr = gh api "repos/$Repo/pulls?state=all&head=$($owner):$branch" --jq '.[0].number // empty'
         $note = ''
         if ($mode) { $note = $modeNotes[$mode] }
         # The owner may ask several AIs for a mockup, so each keeps its own file.
@@ -265,7 +268,7 @@ $notes
         if ($LASTEXITCODE -ne 0) { return $false }
         git -c core.hooksPath=NUL -c credential.helper= -c "credential.helper=!gh auth git-credential" push --quiet origin $branch
         if ($LASTEXITCODE -ne 0) { return $false }
-        $open = gh api "repos/$Repo/pulls?state=open&head=$($me):$branch" --jq '.[0].number // empty'
+        $open = gh api "repos/$Repo/pulls?state=open&head=$($owner):$branch" --jq '.[0].number // empty'
         if (-not $open) {
             $open = gh api "repos/$Repo/pulls" -f "title=Task #$n from App Automation" -f "head=$branch" -f "base=$base" -f "body=Made by $name from App Automation task #$n." --jq .number
             if ($LASTEXITCODE -ne 0) { return $false }
@@ -445,7 +448,7 @@ function Invoke-Mention($who, $n, $task, $request, $message, $history) {
     try {
         $branch = "claude/task-$n"
         $changes = 'This chat has not changed any code yet.'
-        $pr = gh api "repos/$Repo/pulls?state=all&head=$($me):$branch" --jq '.[0].number // empty'
+        $pr = gh api "repos/$Repo/pulls?state=all&head=$(($Repo -split '/')[0]):$branch" --jq '.[0].number // empty'
         # After a merge or a cancel the old branch is stale, so the newest code is read instead.
         $state = ''
         if ($pr) { $state = gh api "repos/$Repo/pulls/$pr" --jq .state }
