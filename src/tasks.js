@@ -1,23 +1,24 @@
 import { ghAll, ghJson, clean, reviewPr } from './github.js';
 import { owner, ownerIssues } from './settings.js';
 import { readChat, sendChat } from './chat.js';
+import { imageMark, imageOf } from './images.js';
 
-const MARK = /^<!-- task-(part|done|failed|nocli)(?::(\d+))? -->/;
-const FIXED = { failed: 'কাজটা শেষ করতে পারিনি। আবার বলতে পারেন।', nocli: 'PC-তে Claude Code পাওয়া যায়নি। ইনস্টল করে আবার লিখুন।' };
+const MARK = /^<!-- task-(part|done|failed|nocli|noimage)(?::(\d+))? -->/;
+const FIXED = { failed: 'কাজটা শেষ করতে পারিনি। আবার বলতে পারেন।', nocli: 'PC-তে Claude Code পাওয়া যায়নি। ইনস্টল করে আবার লিখুন।', noimage: 'ছবিটা PC-তে নামাতে পারিনি, তাই কাজ করিনি। আবার ছবিসহ লিখুন।' };
 
 export const isTask = (i) => i.title.startsWith('[task] ');
 export const taskOfBranch = (ref = '') => Number(ref.match(/^claude\/task-(\d+)$/)?.[1]) || 0;
 
 // A request is the issue itself (id 0) or a typed message. It is open until the PC answers that id.
 export function taskState(issue, comments, login) {
-  const messages = [{ who: 'me', text: clean(issue.body || ''), at: issue.created_at }];
+  const messages = [{ who: 'me', text: clean(issue.body || ''), at: issue.created_at, img: imageOf(issue.body) }];
   const handled = new Set();
   let latest = 0;
   for (const c of comments) {
     if (c.user.login !== login) continue;
     if (c.body.startsWith('<!-- studio-msg -->')) {
       latest = c.id;
-      messages.push({ who: 'me', text: clean(c.body), at: c.created_at });
+      messages.push({ who: 'me', text: clean(c.body), at: c.created_at, img: imageOf(c.body) });
       continue;
     }
     const m = c.body.match(MARK);
@@ -30,9 +31,9 @@ export function taskState(issue, comments, login) {
   return { messages, working: !handled.has(latest) };
 }
 
-export async function createTask(env, text) {
+export async function createTask(env, text, image) {
   const title = `[task] ${text.split('\n')[0].slice(0, 80)}`;
-  const issue = await ghJson(env, '/issues', { method: 'POST', body: JSON.stringify({ title, body: text }) });
+  const issue = await ghJson(env, '/issues', { method: 'POST', body: JSON.stringify({ title, body: text + imageMark(image) }) });
   return { number: issue.number };
 }
 
@@ -57,7 +58,7 @@ export async function readTask(env, issue) {
   return { number: issue.number, title: issue.title.slice(7), open: issue.state === 'open', working, messages, pr };
 }
 
-export const sendTask = sendChat;
+export const sendTask = (env, number, text, image) => sendChat(env, number, text + imageMark(image));
 
 export const closeIssue = (env, number) =>
   ghJson(env, `/issues/${number}`, { method: 'PATCH', body: JSON.stringify({ state: 'closed' }) });

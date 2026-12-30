@@ -23,7 +23,7 @@ test('a task is working until the newest request is answered', () => {
 
 test('pc status and preview link', () => {
   const now = Date.parse(at);
-  assert.deepEqual(readBeat(`${at} claude=1`, now + 60000), { online: true, claude: true });
+  assert.deepEqual(readBeat(`${at} claude=1`, now + 60000), { online: true, claude: true, keyHash: '' });
   assert.equal(readBeat(`${at} claude=0`, now + 600000).online, false);
   assert.equal(readBeat('', now).online, false);
   const bot = (login) => [{ user: { login }, body: 'abcdef1 <a href="https://1-x.a.workers.dev">Preview</a>' }];
@@ -88,6 +88,26 @@ test('an unchanged read is served from the cache', async () => {
     assert.equal(await (await gh(env, '/x')).text(), '[1]');
     assert.equal(await (await gh(env, '/x')).text(), '[1]');
     assert.deepEqual(sent, [undefined, 'v1']);
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
+test('a screenshot is stored privately and only this PC can fetch it', async () => {
+  const { validImage, imageMark, imageOf, isPc } = await import('../src/images.js');
+  assert.equal(validImage('/9j/4AAQ'), true);
+  assert.equal(validImage('iVBORw0KGgo='), false);
+  assert.equal(validImage('/9j/' + 'A'.repeat(2_000_000)), false);
+  const id = 'a'.repeat(32);
+  assert.equal(imageOf(`text${imageMark(id)}`), id);
+  assert.equal(taskState({ body: `do it${imageMark(id)}`, created_at: at }, [], 'me').messages[0].text, 'do it');
+  const key = 'b'.repeat(64);
+  const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key)))].map((b) => b.toString(16).padStart(2, '0')).join('');
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => Response.json([{ title: '[setting] pc-status', body: `${at} claude=1 key=${hash}`, user: { login: 'me' } }]);
+  try {
+    assert.equal(await isPc({ TARGET_REPO: 'me/pc' }, key), true);
+    assert.equal(await isPc({ TARGET_REPO: 'me/pc' }, 'c'.repeat(64)), false);
   } finally {
     globalThis.fetch = real;
   }

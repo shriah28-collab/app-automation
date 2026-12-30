@@ -9,6 +9,7 @@ import { preview, revert } from './release.js';
 import { publicKey, subscribe } from './push.js';
 import { checkNews } from './news.js';
 import { pcStatus } from './status.js';
+import { validImage, saveImage, readImage, isPc } from './images.js';
 import sw from './sw.txt';
 
 const SECURITY = {
@@ -35,6 +36,22 @@ const icon =
 const json = (data, status = 200, headers = {}) =>
   Response.json(data, { status, headers: { ...SECURITY, ...headers } });
 
+// The text of a task message, with its screenshot already stored.
+async function taskMessage(env, request) {
+  const { text, image } = await request.json().catch(() => ({}));
+  const message = String(text || '').trim();
+  if (!message || message.length > 4000) return { error: 'মেসেজ খালি বা বেশি লম্বা' };
+  if (!image) return { message };
+  if (!env.NEWS || !validImage(image)) return { error: 'ছবিটা নেওয়া গেল না' };
+  return { message, id: await saveImage(env, image) };
+}
+
+async function sendImage(env, id) {
+  const bytes = await readImage(env, id);
+  if (!bytes) return json({ error: 'ছবি আর নেই' }, 404);
+  return new Response(bytes, { headers: { ...SECURITY, 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=86400' } });
+}
+
 async function api(env, request, url) {
   const post = request.method === 'POST';
   if (post && request.headers.get('origin') !== url.origin) return json({ error: 'Bad origin' }, 403);
@@ -43,6 +60,10 @@ async function api(env, request, url) {
     const { password } = await request.json().catch(() => ({}));
     const cookie = await login(env, String(password || ''));
     return cookie ? json({ ok: true }, 200, { 'set-cookie': cookie }) : json({ error: 'পাসওয়ার্ড ঠিক নয়' }, 401);
+  }
+  const forPc = url.pathname.match(/^\/api\/pc\/img\/([0-9a-f]{32})$/);
+  if (forPc && !post) {
+    return (await isPc(env, request.headers.get('x-pc-key'))) ? sendImage(env, forPc[1]) : json({ error: 'Not allowed' }, 403);
   }
   if (!(await loggedIn(env, request))) return json({ error: 'লগইন করুন' }, 401);
 
@@ -62,7 +83,12 @@ async function api(env, request, url) {
   }
 
   if (!post && url.pathname === '/api/chats') return json({ chats: await listChats(env) });
-  if (!post && url.pathname === '/api/status') return json(await pcStatus(env));
+  if (!post && url.pathname === '/api/status') {
+    const { keyHash, ...status } = await pcStatus(env);
+    return json({ ...status, img: !!keyHash });
+  }
+  const image = url.pathname.match(/^\/api\/img\/([0-9a-f]{32})$/);
+  if (image && !post) return sendImage(env, image[1]);
   if (!post && url.pathname === '/api/news') return json((await env.NEWS?.get('news', 'json')) || {});
   if (url.pathname === '/api/push') {
     if (!env.NEWS) return json({ error: 'নোটিফিকেশন চালু করা যায়নি' }, 503);
@@ -72,10 +98,8 @@ async function api(env, request, url) {
   }
 
   if (post && url.pathname === '/api/tasks') {
-    const { text } = await request.json().catch(() => ({}));
-    const message = String(text || '').trim();
-    if (!message || message.length > 4000) return json({ error: 'মেসেজ খালি বা বেশি লম্বা' }, 400);
-    return json(await createTask(env, message));
+    const { message, id, error } = await taskMessage(env, request);
+    return error ? json({ error }, 400) : json(await createTask(env, message, id));
   }
   const task = url.pathname.match(/^\/api\/tasks\/(\d+)(\/chat|\/close)?$/);
   if (task) {
@@ -93,10 +117,9 @@ async function api(env, request, url) {
       await closeIssue(env, issue.number);
       return json({ ok: true });
     }
-    const { text } = await request.json().catch(() => ({}));
-    const message = String(text || '').trim();
-    if (!message || message.length > 4000) return json({ error: 'মেসেজ খালি বা বেশি লম্বা' }, 400);
-    await sendTask(env, issue.number, message);
+    const { message, id, error } = await taskMessage(env, request);
+    if (error) return json({ error }, 400);
+    await sendTask(env, issue.number, message, id);
     return json({ ok: true });
   }
 

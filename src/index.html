@@ -69,6 +69,9 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14.5px/1.55 inherit;font-fa
 .acts button,.acts a{flex:1 0 auto;padding:8px 14px;border-radius:99px;text-align:center;text-decoration:none}
 .acts a{background:var(--card);color:#53bdeb;border:1px solid var(--line)}
 .compose{display:flex;gap:8px;align-items:flex-end}
+.compose .clip{background:var(--in)}
+.shot{display:block;max-width:100%;max-height:260px;border-radius:8px;margin:2px 0 4px}
+.picked{display:flex;gap:10px;align-items:center}.picked canvas{height:64px;width:auto;max-width:120px;border-radius:8px}.picked span{flex:1}
 .compose textarea{border-radius:22px;resize:none;max-height:130px;background:var(--in)}
 .compose button{flex:0 0 46px;height:46px;border-radius:99px;padding:0;display:grid;place-items:center}
 body.chat nav{display:none}
@@ -108,6 +111,7 @@ const PATHS = {
   open: 'M4 5h16v11H9l-5 4z', closed: 'M5 12l4 4 10-10', audit: 'M11 4a7 7 0 100 14 7 7 0 000-14zM16 16l4 4',
   out: 'M10 5H5v14h5M14 8l4 4-4 4M9 12h9', send: 'M4 12l16-8-6 16-3-6z', plus: 'M12 5v14M5 12h14',
   bell: 'M6 16V11a6 6 0 0112 0v5l2 2H4zM10 21h4',
+  image: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.5 9h.01',
 };
 
 // Only the fixed paths above are ever drawn.
@@ -298,6 +302,7 @@ function bubble(m, fixable) {
   return el('div', { className: `msg ${m.who}` },
     el('div', { className: 'who' }, WHO[m.who]),
     level && el('div', { className: `sev ${level[0]}` }, level[1]),
+    m.img && el('img', { className: 'shot', src: `/api/img/${m.img}`, alt: 'ছবি', onclick: () => window.open(`/api/img/${m.img}`, '_blank', 'noopener') }),
     el('pre', {}, text),
     el('time', {}, when(m.at)),
     bug && btn('ঠিক করো', (e) => fixBug(e.target, m.text), { className: 'fix' }));
@@ -319,17 +324,44 @@ async function fixBug(button, text) {
 const atBottom = () => innerHeight + scrollY >= document.body.scrollHeight - 140;
 const toBottom = () => scrollTo(0, document.body.scrollHeight);
 
-function composer(placeholder, submit) {
+// The phone makes the picture small before sending it.
+async function shrink(file) {
+  const picture = await createImageBitmap(file);
+  const scale = Math.min(1, 1600 / Math.max(picture.width, picture.height));
+  const canvas = el('canvas', { width: Math.round(picture.width * scale), height: Math.round(picture.height * scale) });
+  const draw = canvas.getContext('2d');
+  draw.fillStyle = '#fff';
+  draw.fillRect(0, 0, canvas.width, canvas.height);
+  draw.drawImage(picture, 0, 0, canvas.width, canvas.height);
+  return { canvas, data: canvas.toDataURL('image/jpeg', 0.85).split(',')[1] };
+}
+
+function composer(placeholder, submit, withImage) {
   const input = el('textarea', { rows: 1, maxLength: 4000, placeholder });
   input.oninput = () => { input.style.height = 'auto'; input.style.height = `${input.scrollHeight}px`; };
+  let image = null;
+  const picked = el('div', { className: 'picked', hidden: true });
+  const file = el('input', { type: 'file', accept: 'image/*', hidden: true });
+  const drop = () => { image = null; file.value = ''; picked.hidden = true; picked.replaceChildren(); };
+  file.onchange = async () => {
+    if (!file.files[0]) return;
+    try {
+      const small = await shrink(file.files[0]);
+      image = small.data;
+      picked.replaceChildren(small.canvas, el('span', { className: 'mute' },
+        pc && !pc.img ? 'ছবি পড়তে PC-র স্ক্রিপ্ট আপডেট করতে হবে।' : 'ছবির সাথে কী করতে হবে লিখুন।'), btn('বাদ', drop));
+      picked.hidden = false;
+    } catch { alert('ছবিটা খোলা গেল না।'); drop(); }
+  };
   const send = btn(svg('send'), async () => {
     const text = input.value.trim();
-    if (!text) return;
+    if (!text) return image && alert('ছবির সাথে কী করতে হবে সেটাও লিখুন।');
     send.disabled = true;
-    try { await submit(text); input.value = ''; input.style.height = 'auto'; } catch (e) { alert(e.message); }
+    try { await submit(text, image); input.value = ''; input.style.height = 'auto'; drop(); } catch (e) { alert(e.message); }
     send.disabled = false;
   }, { className: 'primary', ariaLabel: 'পাঠান' });
-  return el('div', { className: 'compose' }, input, send);
+  const clip = withImage && btn(svg('image'), () => file.click(), { className: 'clip', ariaLabel: 'ছবি দিন' });
+  return el('div', {}, picked, el('div', { className: 'compose' }, clip, input, file, send));
 }
 
 function newTask() {
@@ -337,11 +369,11 @@ function newTask() {
   show(el('div', { className: 'wall' },
     el('div', { className: 'day' }, 'কী করতে হবে সহজ ভাষায় লিখুন'),
     pc && !(pc.online && pc.claude) && el('div', { className: 'day' }, 'PC চালু হলে কাজ শুরু হবে (Claude Code লাগবে)')));
-  document.body.append(el('div', { className: 'bottom' }, composer('যেমন: বিক্রি পেজে সার্চ বোতাম দাও', async (text) => {
+  document.body.append(el('div', { className: 'bottom' }, composer('যেমন: বিক্রি পেজে সার্চ বোতাম দাও', async (text, image) => {
     const mine = seq;
-    const { number } = await call('/api/tasks', { text });
+    const { number } = await call('/api/tasks', { text, image });
     if (mine === seq) openChat('task', number);
-  })));
+  }, true)));
 }
 
 function actions(p, extra) {
@@ -366,7 +398,7 @@ function actions(p, extra) {
 }
 
 // A group chat: the messages refresh by themselves, and the buttons stay at the bottom.
-function room({ data, fetcher, messages, extraRows, placeholder, send, bar, pr }) {
+function room({ data, fetcher, messages, extraRows, placeholder, send, bar, pr, withImage }) {
   const box = el('div', { className: 'wall' });
   const footer = el('div', { className: 'bottom' });
   const barBox = el('div');
@@ -384,7 +416,7 @@ function room({ data, fetcher, messages, extraRows, placeholder, send, bar, pr }
     if (stick) toBottom();
   };
   show(box);
-  footer.append(barBox, ...(placeholder(data) ? [composer(placeholder(data), async (text) => { await send(text); draw(await fetcher()); toBottom(); })] : []));
+  footer.append(barBox, ...(placeholder(data) ? [composer(placeholder(data), async (text, image) => { await send(text, image); draw(await fetcher()); toBottom(); }, withImage)] : []));
   document.body.append(footer);
   draw(data);
   toBottom();
@@ -409,7 +441,8 @@ function taskRoom(data) {
     pr: (d) => d.pr,
     extraRows: (d) => d.open && d.working ? [typing('claude', pc?.online ? 'কাজ করছে…' : 'PC চালু হলে শুরু করবে…')] : [],
     placeholder: (d) => d.open ? 'মেসেজ লিখুন…' : '',
-    send: (text) => call(`${path}/chat`, { text }),
+    send: (text, image) => call(`${path}/chat`, { text, image }),
+    withImage: true,
     bar: (d) => { data = d; return actions(d.pr, d.open && stop()); },
   });
 }

@@ -7,6 +7,7 @@ Off by default; switched in the app (stored as the open/closed state of the issu
 
 ## Tasks, notifications and the PC light
 - A task is an issue `[task] ...`. The PC agent runs Claude Code on it (file tools only, no commands) and opens a pull request on `claude/task-<issue>`.
+- Screenshots are kept in KV for 30 days, never in the repository. The PC downloads them with a key whose hash it publishes in the pc-status issue.
 - Notifications are web push without payload; keys and subscriptions live in the KV namespace `NEWS`.
 - The PC is shown as on while the agent keeps the `[setting] pc-status` issue fresh.
 
