@@ -623,7 +623,6 @@ function chatLine(c) {
 const TONES = { ask: 'waiting', working: 'waiting', merge: 'pass', fail: 'fail', stopped: 'fail' };
 
 // What a Claude session outside the studio did in this project, and the owner's notes to it.
-const HANDED = 'PC-র Claude-কে দেওয়া হয়েছে';
 function updatesRoom(data) {
   let latest = data;
   const flip = (stop) => async (e) => {
@@ -633,9 +632,9 @@ function updatesRoom(data) {
   };
   // The studio's own Claude starts right away, on the last note with the latest updates for context.
   const hand = async (e) => {
-    // Only a note written after the last hand-over, so the same work is not started twice.
-    const given = latest.messages.findLastIndex((m) => m.text.startsWith(HANDED));
-    const note = latest.messages.slice(given + 1).findLast((m) => m.who === 'me' && !m.note);
+    // Only a note newer than the last one handed over, so the same work is not started twice.
+    const given = Math.max(0, ...latest.messages.filter((m) => m.handed).map((m) => Date.parse(m.handed)));
+    const note = latest.messages.findLast((m) => m.who === 'me' && !m.note && Date.parse(m.at) > given);
     if (!note) return alert('আগে নিচে লিখে পাঠান কী করতে হবে।');
     if (!confirm(`PC-র Claude-কে এই কাজ দেবেন?\n\n${note.text}`)) return;
     e.target.disabled = true;
@@ -648,7 +647,7 @@ function updatesRoom(data) {
     try { ({ number } = await call('/api/tasks', { text, mode: 'code', who: ['claude'] }, at)); }
     catch (err) { alert(err.message); e.target.disabled = false; return; }
     // The work exists now, so a failed note must not offer to make it again.
-    try { await call('/api/updates', { text: `${HANDED}: চ্যাট #${number}` }, at); } catch { /* the chat opens anyway */ }
+    try { await call('/api/updates', { text: `PC-র Claude-কে দেওয়া হয়েছে: চ্যাট #${number}\n<!-- handed:${note.at} -->` }, at); } catch { /* the chat opens anyway */ }
     if (mine === seq) openChat('task', number);
   };
   room({

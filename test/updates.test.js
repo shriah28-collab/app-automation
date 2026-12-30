@@ -12,6 +12,13 @@ test('the update chat shows only the owner and knows when it is stopped', () => 
   assert.equal(updateState([c('<!-- update:stop -->'), c('<!-- update:go -->')], 'me').stopped, false);
 });
 
+test('a hand-over receipt names its note and is not a note itself', () => {
+  const [receipt] = updateState([c('<!-- update:me -->\nPC-র Claude-কে দেওয়া হয়েছে: চ্যাট #5\n<!-- handed:2026-01-01T00:00:00Z -->')], 'me').messages;
+  assert.equal(receipt.handed, '2026-01-01T00:00:00Z');
+  assert.equal(receipt.note, true);
+  assert.equal(receipt.text.includes('handed'), false);
+});
+
 test('the PC never takes the update chat for a task, and a note wakes no bot', async () => {
   assert.equal(isTask({ title: TITLE }), false);
   const real = globalThis.fetch;
