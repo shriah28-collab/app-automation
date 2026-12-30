@@ -23,6 +23,18 @@ test('the Mode button picks the AI and the work, and a typed name comes first', 
   assert.ok(!state.messages[0].text.includes('studio-mode'));
 });
 
+test('what the PC writes after a failed test shows in Bangla', () => {
+  const at = '2026-01-01T00:00:00Z';
+  const comments = [
+    { id: 5, user: { login: 'me' }, created_at: at, body: '<!-- studio-msg -->\n<!-- studio-autofix:abc -->\nThe automatic tests failed.' },
+    { id: 6, user: { login: 'me' }, created_at: at, body: '<!-- task-part -->\n<!-- studio-autofix-stop -->\nStill failing.' },
+  ];
+  const { messages, waiting } = taskState({ body: 'x', created_at: at }, comments, 'me');
+  assert.match(messages[1].text, /টেস্ট ফেল করেছে/);
+  assert.match(messages[2].text, /দুবার চেষ্টার পরও/);
+  assert.deepEqual(waiting, ['claude']);
+});
+
 test('a mockup waits for the owner, and a Claude review shows as Claude', () => {
   assert.match(holdReason([{ filename: 'public/mockups/a.html', patch: '+x' }]), /মকআপ/);
   assert.match(holdReason([{ filename: 'src/x.js', patch: '+x' }, { filename: 'public/mockups/a.html', patch: '+x' }]), /মকআপ/);

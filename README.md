@@ -12,7 +12,7 @@ The app always opens on Home (the chat list), and the Home button leads there fr
 The settings screen (in the menu) switches auto merge and notifications, and picks one of six themes. Notifications and the theme are per device.
 
 ## Tasks, notifications and the PC light
-- The Mode button under the message box picks code, plan, mockup or audit, and which AI does it: one for code, one or more for the rest. Plan and audit change nothing. A mockup only adds files under `public/mockups/` and waits for the owner's Merge. Code written by Codex or Agy is reviewed on the PC by Claude.
+- The Mode button under the message box picks code, plan, mockup or audit, and which AI does it: one for code, one or more for the rest. Plan and audit change nothing. A mockup only adds files under `public/mockups/` and waits for the owner's Merge. Code written by Codex or Agy is reviewed on the PC by Claude. When the tests of a chat's pull request fail, the PC sends Claude the log and asks it to fix it, at most twice after the owner's last message.
 - The PC runs up to four pieces of work side by side (Agy one at a time). Each working AI has a Stop button in the chat.
 - History lists every task and pull request and whether it went live.
 - A task is an issue `[task] ...`. The PC agent runs Claude Code on it (file tools only, no commands) and opens a pull request on `claude/task-<issue>`.
