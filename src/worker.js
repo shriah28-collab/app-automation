@@ -54,12 +54,12 @@ function warm(env, main, number) {
 
 // The text of a task message, with its screenshot already stored.
 async function taskMessage(env, request) {
-  const { text, image } = await request.json().catch(() => ({}));
+  const { text, image, mode, who } = await request.json().catch(() => ({}));
   const message = String(text || '').trim();
   if (!message || message.length > 4000) return { error: 'মেসেজ খালি বা বেশি লম্বা' };
-  if (!image) return { message };
+  if (!image) return { message, mode, who };
   if (!env.NEWS || !validImage(image)) return { error: 'ছবিটা নেওয়া গেল না' };
-  return { message, id: await saveImage(env, image) };
+  return { message, mode, who, id: await saveImage(env, image) };
 }
 
 async function sendImage(env, id) {
@@ -157,8 +157,8 @@ async function api(env, request, url) {
   }
 
   if (post && url.pathname === '/api/tasks') {
-    const { message, id, error } = await taskMessage(env, request);
-    return error ? json({ error }, 400) : json(await createTask(env, message, id));
+    const { message, id, mode, who, error } = await taskMessage(env, request);
+    return error ? json({ error }, 400) : json(await createTask(env, message, id, mode, who));
   }
   const task = url.pathname.match(/^\/api\/tasks\/(\d+)(\/chat|\/close|\/data|\/stop)?$/);
   if (task) {
@@ -202,9 +202,9 @@ async function api(env, request, url) {
       await giveGrant(env, issue.number, made.id);
       return json({ ok: true });
     }
-    const { message, id, error } = await taskMessage(env, request);
+    const { message, id, mode, who, error } = await taskMessage(env, request);
     if (error) return json({ error }, 400);
-    await sendTask(env, issue.number, message, id);
+    await sendTask(env, issue.number, message, id, mode, who);
     return json({ ok: true });
   }
 

@@ -81,6 +81,14 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14.5px/1.55 inherit;font-fa
 .compose{display:flex;gap:8px;align-items:flex-end}
 .compose .clip{background:var(--in)}
 .shot{display:block;max-width:100%;max-height:260px;border-radius:8px;margin:2px 0 4px}
+.box{background:var(--in);border-radius:18px;padding:6px 8px;display:grid;gap:4px}.box textarea{border:0;background:none;outline:0;resize:none;max-height:130px}
+svg.claude{color:var(--claude)}svg.codex{color:var(--codex)}svg.agy{color:var(--agy)}
+body.chat main{padding-bottom:190px}body.chat .wall{min-height:calc(100dvh - 250px)}
+.box .compose{align-items:center}.compose .mode{flex:0 1 auto;height:36px;padding:0 12px;display:flex;gap:6px;align-items:center;white-space:nowrap;background:none;border-radius:99px}.compose .gap{flex:1}
+.sheet{background:var(--bar);border-radius:14px;padding:4px 10px;display:grid}.sheet>div{display:flex;gap:8px;align-items:center}
+.compose .sheet button,.sheet button{flex:1;display:flex;gap:10px;align-items:center;justify-content:flex-start;text-align:left;background:none;border:0;border-radius:8px;height:44px;padding:0 4px}
+.sheet select{font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:8px;height:34px}
+.tag{font-size:12px;color:var(--mute)}
 .picked{display:flex;gap:10px;align-items:center}.picked canvas{height:64px;width:auto;max-width:120px;border-radius:8px}.picked span{flex:1}
 .compose textarea{border-radius:22px;resize:none;max-height:130px;background:var(--in)}
 .compose button{flex:0 0 46px;height:46px;border-radius:99px;padding:0;display:grid;place-items:center}
@@ -131,6 +139,8 @@ const PATHS = {
   repo: 'M6 4h13v16H6a2 2 0 01-2-2V6a2 2 0 012-2zM4 17a2 2 0 012-2h13',
   settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5a2 2 0 100 4 2 2 0 000-4zM9 15a2 2 0 100 4 2 2 0 000-4z',
   image: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.5 9h.01',
+  code: 'M9 8l-5 4 5 4M15 8l5 4-5 4', plan: 'M9 18h6M10 21h4M12 3a6 6 0 00-3 11v1h6v-1a6 6 0 00-3-11z',
+  mockup: 'M4 5h16v14H4zM4 10h16M10 10v9',
 };
 
 // Only the fixed paths above are ever drawn.
@@ -417,6 +427,7 @@ function bubble(m, fixable, fix = fixBug) {
     el('div', { className: 'who' }, WHO[m.who]),
     level && el('div', { className: `sev ${level[0]}` }, level[1]),
     m.img && el('img', { className: 'shot', src: `/api/img/${m.img}`, alt: 'ছবি', onclick: () => window.open(`/api/img/${m.img}`, '_blank', 'noopener') }),
+    m.mode && el('div', { className: 'tag' }, `Mode: ${MODES[m.mode].name}`),
     el('pre', {}, text.replaceAll(NEED_DATA, '🔑 ডেটা দরকার:')),
     m.secret && el('div', { className: 'mute' }, '🔒 গোপন উত্তর, শুধু এই অ্যাপে'),
     el('time', {}, when(m.at)),
@@ -449,6 +460,47 @@ async function shrink(file) {
   draw.fillRect(0, 0, canvas.width, canvas.height);
   draw.drawImage(picture, 0, 0, canvas.width, canvas.height);
   return { canvas, data: canvas.toDataURL('image/jpeg', 0.85).split(',')[1] };
+}
+
+// The kind of work and who does it. Both stay as chosen until changed.
+const MODES = {
+  code: { name: 'কোড', icon: 'code', tone: 'claude', who: 'claude', hint: 'কী বানাতে বা ঠিক করতে হবে?' },
+  plan: { name: 'পরিকল্পনা', icon: 'plan', tone: 'waiting', who: 'agy', hint: 'কিসের প্ল্যান চান?' },
+  mockup: { name: 'মকআপ', icon: 'mockup', tone: 'agy', who: 'agy', hint: 'কোন পেজের নমুনা চান?' },
+  audit: { name: 'অডিট', icon: 'audit', tone: 'codex', who: 'codex', hint: 'কোন অংশ যাচাই করব?' },
+};
+function chosen() {
+  const pick = { mode: 'code', by: {} };
+  try {
+    const saved = JSON.parse(localStorage.getItem('mode'));
+    if (MODES[saved?.mode]) pick.mode = saved.mode;
+    for (const key in MODES) if (['claude', 'codex', 'agy'].includes(saved?.by?.[key])) pick.by[key] = saved.by[key];
+  } catch {}
+  for (const key in MODES) pick.by[key] ||= MODES[key].who;
+  return pick;
+}
+
+function modePicker(input) {
+  const pick = chosen();
+  const sheet = el('div', { className: 'sheet', hidden: true });
+  const button = el('button', { type: 'button', className: 'mode', ariaLabel: 'Mode বদলান' });
+  const icon = (key) => { const node = svg(MODES[key].icon); node.classList.add(MODES[key].tone); return node; };
+  const draw = () => {
+    button.replaceChildren(icon(pick.mode), `${MODES[pick.mode].name} · ${WHO[pick.by[pick.mode]]} ▾`);
+    input.placeholder = MODES[pick.mode].hint;
+    try { localStorage.setItem('mode', JSON.stringify(pick)); } catch {}
+  };
+  const rows = () => sheet.replaceChildren(...Object.keys(MODES).map((key) => {
+    const who = el('select', { ariaLabel: `${MODES[key].name} কে করবে` }, ...['claude', 'codex', 'agy'].map((n) => el('option', { value: n }, WHO[n])));
+    who.value = pick.by[key];
+    who.onchange = () => { pick.by[key] = who.value; draw(); };
+    const b = btn(icon(key), () => { pick.mode = key; sheet.hidden = true; draw(); });
+    b.append(`${MODES[key].name}${key === pick.mode ? ' ✓' : ''}`);
+    return el('div', {}, b, who);
+  }));
+  button.onclick = () => { rows(); sheet.hidden = !sheet.hidden; };
+  draw();
+  return { sheet, button, value: () => ({ mode: pick.mode, who: pick.by[pick.mode] }) };
 }
 
 function composer(placeholder, submit, withImage, mentions) {
@@ -489,11 +541,14 @@ function composer(placeholder, submit, withImage, mentions) {
     const text = input.value.trim();
     if (!text) return image && alert('ছবির সাথে কী করতে হবে সেটাও লিখুন।');
     send.disabled = true;
-    try { await submit(text, image); input.value = ''; input.style.height = 'auto'; names.hidden = true; drop(); } catch (e) { alert(e.message); }
+    try { await submit(text, image, picker?.value()); input.value = ''; input.style.height = 'auto'; names.hidden = true; drop(); } catch (e) { alert(e.message); }
     send.disabled = false;
   }, { className: 'primary', ariaLabel: 'পাঠান' });
   const clip = withImage && btn(svg('image'), () => file.click(), { className: 'clip', ariaLabel: 'ছবি দিন' });
-  return el('div', {}, names, picked, el('div', { className: 'compose' }, clip, input, file, send));
+  const picker = mentions && modePicker(input);
+  if (!picker) return el('div', {}, names, picked, el('div', { className: 'compose' }, clip, input, file, send));
+  return el('div', {}, picker.sheet, names, picked, el('div', { className: 'box' }, input,
+    el('div', { className: 'compose' }, clip, picker.button, el('span', { className: 'gap' }), file, send)));
 }
 
 function newTask() {
@@ -501,9 +556,9 @@ function newTask() {
   show(el('div', { className: 'wall' },
     el('div', { className: 'day' }, 'কী করতে হবে সহজ ভাষায় লিখুন'),
     pc && !(pc.online && pc.claude) && el('div', { className: 'day' }, 'PC চালু হলে কাজ শুরু হবে (Claude Code লাগবে)')));
-  document.body.append(el('div', { className: 'bottom' }, composer('যেমন: বিক্রি পেজে সার্চ বোতাম দাও', async (text, image) => {
+  document.body.append(el('div', { className: 'bottom' }, composer('', async (text, image, pick) => {
     const mine = seq;
-    const { number } = await call('/api/tasks', { text, image });
+    const { number } = await call('/api/tasks', { text, image, ...pick });
     if (mine === seq) openChat('task', number);
   }, true, true)));
 }
@@ -549,7 +604,7 @@ function room({ data, fetcher, messages, extraRows, placeholder, send, bar, pr, 
     if (stick) toBottom();
   };
   show(box);
-  footer.append(barBox, ...(placeholder(data) ? [composer(placeholder(data), async (text, image) => { await send(text, image); draw(await fetcher()); toBottom(); }, withImage, mentions)] : []));
+  footer.append(barBox, ...(placeholder(data) ? [composer(placeholder(data), async (text, image, pick) => { await send(text, image, pick); draw(await fetcher()); toBottom(); }, withImage, mentions)] : []));
   document.body.append(footer);
   draw(data);
   toBottom();
@@ -597,7 +652,7 @@ function taskRoom(data, old) {
       catch (e) { alert(e.message); button.disabled = false; }
     }),
     placeholder: (d) => d.open ? 'মেসেজ লিখুন…' : '',
-    send: (text, image) => call(`${path}/chat`, { text, image }),
+    send: (text, image, pick) => call(`${path}/chat`, { text, image, ...pick }),
     withImage: true,
     bar: (d) => {
       data = d;

@@ -23,9 +23,23 @@ const quiet = (text) => text.replace(/(?<![A-Za-z0-9_.])@(?=(codex|agy|claude)(?
 export const isTask = (i) => i.title.startsWith('[task] ');
 export const taskOfBranch = (ref = '') => Number(ref.match(/^claude\/task-(\d+)$/)?.[1]) || 0;
 
+// agent/agy-review.ps1 reads the same mark. Claude writing code is the default and needs none,
+// while Codex or Agy without the mark only answer.
+const MODES = ['code', 'plan', 'mockup', 'audit'];
+export const modeOf = (body = '') => body.match(/<!-- studio-mode:(code|plan|mockup|audit) -->/)?.[1];
+
+// The Mode button picks the AI and the kind of work. A name typed in the message comes first.
+export function compose(text, mode, who, image) {
+  const typed = [...text.matchAll(MENTION)].length > 0;
+  const to = !typed && (who === 'codex' || who === 'agy') ? `@${who} ` : '';
+  const plain = mode === 'code' && (typed || !to);
+  const mark = MODES.includes(mode) && !plain ? `\n<!-- studio-mode:${mode} -->` : '';
+  return quiet(to + text) + mark + imageMark(image);
+}
+
 // A request is the issue itself (id 0) or a typed message. It is open until every AI it names answers that id.
 export function taskState(issue, comments, login) {
-  const messages = [{ who: 'me', text: clean(issue.body || ''), at: issue.created_at, img: imageOf(issue.body) }];
+  const messages = [{ who: 'me', text: clean(issue.body || ''), at: issue.created_at, img: imageOf(issue.body), mode: modeOf(issue.body) }];
   const latest = {};
   const handled = { claude: new Set(), codex: new Set(), agy: new Set() };
   for (const who of targets(issue.body || '')) latest[who] = 0;
@@ -33,7 +47,7 @@ export function taskState(issue, comments, login) {
     if (c.user.login !== login) continue;
     if (c.body.startsWith('<!-- studio-msg -->')) {
       for (const who of targets(c.body)) latest[who] = c.id;
-      messages.push({ who: 'me', text: clean(c.body), at: c.created_at, img: imageOf(c.body) });
+      messages.push({ who: 'me', text: clean(c.body), at: c.created_at, img: imageOf(c.body), mode: modeOf(c.body) });
       continue;
     }
     const agent = c.body.match(AGENT_MARK);
@@ -55,9 +69,9 @@ export function taskState(issue, comments, login) {
   return { messages, waiting, working: waiting.length > 0, latest };
 }
 
-export async function createTask(env, text, image) {
+export async function createTask(env, text, image, mode, who) {
   const title = `[task] ${quiet(text.split('\n')[0].slice(0, 80))}`;
-  const issue = await ghJson(env, '/issues', { method: 'POST', body: JSON.stringify({ title, body: quiet(text) + imageMark(image) }) });
+  const issue = await ghJson(env, '/issues', { method: 'POST', body: JSON.stringify({ title, body: compose(text, mode, who, image) }) });
   return { number: issue.number };
 }
 
@@ -91,7 +105,7 @@ export async function stopTask(env, number, issue, who) {
   return true;
 }
 
-export const sendTask = (env, number, text, image) => sendChat(env, number, quiet(text) + imageMark(image));
+export const sendTask = (env, number, text, image, mode, who) => sendChat(env, number, compose(text, mode, who, image));
 
 export const closeIssue = (env, number) =>
   ghJson(env, `/issues/${number}`, { method: 'PATCH', body: JSON.stringify({ state: 'closed' }) });
