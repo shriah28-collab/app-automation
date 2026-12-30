@@ -12,6 +12,7 @@ import { readAreas, saveAreas } from '../src/audit.js';
 import { checkNews, saveOff } from '../src/news.js';
 import { searchTasks } from '../src/history.js';
 import { changedFiles } from '../src/github.js';
+import { Live, readLive, saveLive } from '../src/live.js';
 
 const at = '2026-01-01T00:00:00Z';
 const kv = (data = {}) => ({
@@ -192,6 +193,89 @@ test('the changed files are summed up, and a long one is cut', async (t) => {
   const got = await changedFiles({ TARGET_REPO: 'me/files' }, 1);
   assert.deepEqual([got.count, got.add, got.del], [2, 2, 1]);
   assert.deepEqual(got.files.map((f) => [f.patch.length, f.cut]), [[15000, true], [0, false]]);
+});
+
+test('a text that is being written is kept per chat, and an old one is left out', async (t) => {
+  const rooms = {};
+  const env = { LIVE: { idFromName: (name) => name, get: (id) => { rooms[id] ??= new Live(); return { fetch: (url, init) => rooms[id].fetch(new Request(url, init)) }; } } };
+  assert.equal(await saveLive(env, 'me/App', 5, { who: 'claude', req: 9, text: 'আমি দেখছি' }), true);
+  assert.deepEqual(await readLive(env, 'me/app', '5'), { claude: { req: 9, text: 'আমি দেখছি' } });
+  assert.deepEqual(await readLive(env, 'me/app', 6), {});
+  assert.equal(await saveLive(env, 'me/app', 5, { who: 'me', req: 9, text: 'x' }), false);
+  const now = Date.now();
+  t.mock.method(Date, 'now', () => now + 60000);
+  assert.deepEqual(await readLive(env, 'me/app', 5), {});
+  assert.deepEqual(await readLive({}, 'me/app', 5), {});
+});
+
+test('the PC sends a text that stands still again before it expires, but not an empty one', () => {
+  const script = readFileSync(new URL('../agent/agy-review.ps1', import.meta.url), 'utf8');
+  const [code] = script.match(/\$script:liveText = ''[\s\S]*?\n\}/);
+  const run = `$utf8 = [Text.Encoding]::UTF8; $script:sent = 0
+function Invoke-WebRequest { $script:sent++ }
+${code}
+$counts = foreach ($text in 'a', 'a', 'late', 'a', '', 'late', '') {
+  if ($text -eq 'late') { $script:liveAt = (Get-Date).AddSeconds(-11); continue }
+  Send-Live 5 'claude' 9 $text
+  $script:sent
+}
+$counts -join ','`;
+  const ran = spawnSync('pwsh', ['-NoProfile', '-Command', run], { encoding: 'utf8' });
+  // Not every computer has PowerShell 7.
+  if (!ran.error) assert.equal(ran.stdout.trim(), '1,1,2,3,3', ran.stderr);
+});
+
+test('the PC tries the unfinished text again a minute after five failures', () => {
+  const script = readFileSync(new URL('../agent/agy-review.ps1', import.meta.url), 'utf8');
+  const [code] = script.match(/\$script:liveText = ''[\s\S]*?\n\}/);
+  const run = `$utf8 = [Text.Encoding]::UTF8; $script:tries = 0
+function Invoke-WebRequest { $script:tries++; if ($script:tries -le 5) { throw 'offline' } }
+${code}
+foreach ($i in 1..8) { Send-Live 5 'claude' 9 "text $i" }
+$before = $script:tries
+$script:liveAt = (Get-Date).AddSeconds(-61)
+Send-Live 5 'claude' 9 'text 9'
+Send-Live 5 'claude' 9 'text 10'
+"$before,$($script:tries),$($script:liveFails)"`;
+  const ran = spawnSync('pwsh', ['-NoProfile', '-Command', run], { encoding: 'utf8' });
+  // Not every computer has PowerShell 7.
+  if (!ran.error) assert.equal(ran.stdout.trim(), '5,7,0', ran.stderr);
+});
+
+test('a chat that was closed loses its message box, and a failed refresh keeps the chat', async () => {
+  const page = readFileSync(new URL('../src/index.html', import.meta.url), 'utf8');
+  const [code] = page.match(/function room\([\s\S]*?\n\}/);
+  const writer = {};
+  const drawn = [];
+  const node = () => ({ isConnected: true, append() {}, replaceChildren() {} });
+  let answer = async () => ({ open: false });
+  const redraw = new Function('el', 'composer', 'given', `let redraw, shots; const seq = 1, document = { body: { append() {} } };
+const show = () => {}, toBottom = () => {}, live = () => {}, atBottom = () => false, placed = () => [], marksOf = () => [], actionBar = () => null;
+${code}; room(given); return redraw;`)(node, () => writer, {
+    data: { open: true }, fetcher: () => answer(), messages: () => [], extraRows: () => [], merges: () => [], pr: () => null,
+    placeholder: (d) => (d.open ? 'write' : ''), bar: (d) => { drawn.push(d.open); return []; },
+  });
+  assert.equal(writer.hidden, false);
+  answer = async () => { throw new Error('offline'); };
+  await redraw();
+  assert.equal(writer.hidden, false);
+  answer = async () => ({ open: false });
+  await redraw();
+  assert.equal(writer.hidden, true);
+  assert.deepEqual(drawn, [true, true, false]);
+});
+
+test('a button in a chat reads that chat again instead of opening the app anew', async () => {
+  const page = readFileSync(new URL('../src/index.html', import.meta.url), 'utf8');
+  const [code] = page.match(/async function reload\([\s\S]*?\n\}/);
+  const run = async (redraw) => {
+    const did = [];
+    await new Function('redraw', 'load', `${code}; return reload();`)(redraw && (async () => did.push('redraw')), () => did.push('load'));
+    return did;
+  };
+  assert.deepEqual(await run(true), ['redraw']);
+  assert.deepEqual(await run(null), []);
+  assert.doesNotMatch(page.match(/function actions\([\s\S]*?\n\}/)[0], /current = null|\bload\(/);
 });
 
 // The room hands what `bar` gives to actionBar, which takes a list of buttons.

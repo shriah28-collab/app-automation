@@ -15,7 +15,11 @@ import { validImage, saveImage, readImage, isPc } from './images.js';
 import { readInstructions, saveInstructions } from './instructions.js';
 import { DATA_MARK, SCHEMA, forRepo, giveGrant, readGrant, runQuery, readAnswers, saveAnswer } from './data.js';
 import { db } from './db.js';
+import { readLive, saveLive } from './live.js';
 import sw from './sw.txt';
+
+// Cloudflare looks for the class of the Durable Object here.
+export { Live } from './live.js';
 
 const SECURITY = {
   'content-security-policy':
@@ -96,6 +100,13 @@ async function api(env, request, url) {
   const post = request.method === 'POST';
   const data = url.pathname.match(/^\/api\/pc\/data\/(\d+)(\/query|\/answer)?$/);
   if (data) return pcData(env, request, url, data[1], data[2]);
+  const writing = url.pathname.match(/^\/api\/pc\/live\/(\d+)$/);
+  if (writing && post) {
+    if (!(await isPc(env, request.headers.get('x-pc-key')))) return json({ error: 'Not allowed' }, 403);
+    const repo = pickRepo(env, url.searchParams.get('repo'));
+    const saved = repo && (await saveLive(env, repo, writing[1], await request.json().catch(() => ({}))));
+    return saved ? json({ ok: true }) : json({ error: 'Not saved' }, 400);
+  }
   if (post && request.headers.get('origin') !== url.origin) return json({ error: 'Bad origin' }, 403);
 
   if (post && url.pathname === '/api/login') {
@@ -203,6 +214,9 @@ async function api(env, request, url) {
     const { message, id, mode, who, error } = await taskMessage(env, request);
     return error ? json({ error }, 400) : json(await createTask(env, message, id, mode, who));
   }
+  // Asked every two seconds while an AI works, so it reads nothing from GitHub.
+  const words = url.pathname.match(/^\/api\/tasks\/(\d+)\/live$/);
+  if (words && !post) return json(await readLive(env, repo, words[1]));
   const task = url.pathname.match(/^\/api\/tasks\/(\d+)(\/chat|\/close|\/data|\/stop)?$/);
   if (task) {
     const quick = !post && !task[2] && url.searchParams.has('quick');
