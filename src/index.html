@@ -110,6 +110,7 @@ const PATHS = {
   menu: 'M4 6h16M4 12h16M4 18h16', back: 'M15 5l-7 7 7 7', refresh: 'M20 11a8 8 0 10-2 6M20 5v6h-6',
   open: 'M4 5h16v11H9l-5 4z', closed: 'M5 12l4 4 10-10', audit: 'M11 4a7 7 0 100 14 7 7 0 000-14zM16 16l4 4',
   out: 'M10 5H5v14h5M14 8l4 4-4 4M9 12h9', send: 'M4 12l16-8-6 16-3-6z', plus: 'M12 5v14M5 12h14',
+  repo: 'M6 4h13v16H6a2 2 0 01-2-2V6a2 2 0 012-2zM4 17a2 2 0 012-2h13',
   bell: 'M6 16V11a6 6 0 0112 0v5l2 2H4zM10 21h4',
   image: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.5 9h.01',
 };
@@ -143,8 +144,14 @@ const tabsBar = (entries, active, pick) => el('div', { className: 'tabs' }, ...e
   return b;
 }));
 
+// Empty means the main repository.
+let repo = '';
+try { repo = localStorage.getItem('repo') || ''; } catch {}
+const repoName = () => repo.split('/')[1] || '';
+
 async function call(path, body) {
-  const res = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const headers = repo ? { 'x-repo': repo } : {};
+  const res = await fetch(path, body === undefined ? { headers } : { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify(body) });
   const data = await res.json().catch(() => ({ error: 'সার্ভারে সমস্যা' }));
   if (res.status === 401 && path !== '/api/login') { showLogin(); throw new Error(''); }
   if (!res.ok) throw new Error(data.error);
@@ -200,7 +207,7 @@ function chrome(signedIn) {
   $('nav').hidden = $('side').hidden = $('refresh').hidden = !signedIn;
   $('menu').hidden = !signedIn || inside;
   $('back').hidden = !inside;
-  heading(!signedIn ? 'App Automation' : inside ? (kind === 'new' ? 'নতুন কাজ' : `#${current}`) : tab === 'open' ? 'App Automation' : TABS[tab]);
+  heading(!signedIn ? 'App Automation' : inside ? (kind === 'repos' ? 'রিপো বেছে নিন' : kind === 'new' ? 'নতুন কাজ' : `#${current}`) : tab === 'open' ? repoName() || 'App Automation' : TABS[tab]);
   for (const b of document.querySelectorAll('[data-tab]')) b.toggleAttribute('aria-current', b.dataset.tab === tab);
 }
 
@@ -227,7 +234,11 @@ async function load() {
   chrome(true);
   show(note('লোড হচ্ছে…'));
   try {
-    if (kind === 'new') return newTask();
+    if (kind === 'repos') {
+      const data = await call('/api/repos');
+      if (mine === seq) repoList(data);
+      return;
+    } else if (kind === 'new') return newTask();
     if (tab === 'audit') {
       const data = await call(`/api/audits${current ? `/${current}` : ''}`);
       if (mine === seq) current ? report(data) : audits(data);
@@ -281,6 +292,22 @@ function chatList(chats) {
   const add = btn(svg('plus'), () => openChat('new', 0), { className: 'primary fab', ariaLabel: 'নতুন কাজ' });
   document.body.append(add);
   live(() => call('/api/chats'), JSON.stringify({ chats }), (data) => { seq++; chatList(data.chats); }, 30000);
+}
+
+function pickRepo(full) {
+  repo = full;
+  try { localStorage.setItem('repo', full); } catch {}
+  go('open');
+}
+
+function repoList({ main, repos }) {
+  const chosen = repo || main;
+  show(
+    ...repos.map((r) => chatRow(r.full === chosen ? '✓' : r.name[0].toUpperCase(), r.name,
+      `${r.private ? 'প্রাইভেট' : 'পাবলিক'}${r.full === main ? ' · মূল রিপো' : ''}`, null,
+      () => pickRepo(r.full === main ? '' : r.full), r.full === chosen ? 'pass' : '')),
+    note('সব রিপো না দেখালে বা খুলতে ভুল দেখালে, GitHub token-এ "All repositories" দিন।'),
+  );
 }
 
 function closedList(prs) {
@@ -548,7 +575,7 @@ async function autoSwitch() {
     b.onclick = async () => {
       const question = on
         ? 'অটো মার্জ বন্ধ করবেন?'
-        : 'অটো মার্জ চালু করবেন? রিভিউ ও টেস্ট পাস করলে (PC বন্ধ থাকলে Agy ছাড়াই) PR নিজে থেকে লাইভে যাবে, এখনকার খোলা PR-ও। টাকা, ডেটাবেস ও পারমিশনের বদলে আপনার Merge লাগবে।';
+        : 'অটো মার্জ চালু করবেন? রিভিউ ও টেস্ট পাস করলে (PC বন্ধ থাকলে Agy ছাড়াই) সব রিপোর PR নিজে থেকে লাইভে যাবে, এখনকার খোলা PR-ও। টাকা, ডেটাবেস ও পারমিশনের বদলে আপনার Merge লাগবে।';
       if (!confirm(question)) return;
       b.disabled = true;
       try { await call('/api/auto', { on: !on }); } catch (e) { alert(e.message); }
@@ -591,6 +618,7 @@ const menuItem = (icon, text, onclick, className = '') => {
   return b;
 };
 $('side').append(el('div', { className: 'brand' }, 'App Automation'), ...Object.entries(TABS).map(([k, v]) => link(k, v)),
+  menuItem('repo', 'রিপো বদলান', () => { drawer(false); tab = 'open'; openChat('repos', 0); }),
   menuItem('bell', 'নোটিফিকেশন চালু করো', () => { drawer(false); notifications(); }),
   btn('অটো মার্জ: …', null, { id: 'auto', disabled: true }),
   menuItem('out', 'লগআউট', async () => { await call('/api/logout', {}).catch(() => {}); showLogin(); }, 'end'));

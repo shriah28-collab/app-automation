@@ -1,5 +1,5 @@
 import page from './index.html';
-import { gh, ghJson, reviewPr, callClaude, isOwn } from './github.js';
+import { gh, ghJson, reviewPr, callClaude, isOwn, pickRepo, listRepos } from './github.js';
 import { login, loggedIn } from './auth.js';
 import { AREAS, listAudits, readAudit, createAudit, createFullAudit, running, cancelAudits } from './audit.js';
 import { autoMerge, autoOn, setAuto, prHold } from './auto.js';
@@ -71,18 +71,8 @@ async function api(env, request, url) {
     return json({ ok: true }, 200, { 'set-cookie': 'session=; Path=/; HttpOnly; Secure; Max-Age=0' });
   }
 
-  if (!post && url.pathname === '/api/prs') {
-    const closed = url.searchParams.get('state') === 'closed';
-    const page = Math.max(1, Math.trunc(Number(url.searchParams.get('page'))) || 1);
-    const list = await ghJson(env, `/pulls?state=${closed ? 'closed' : 'open'}&sort=updated&direction=desc&per_page=10&page=${page}`);
-    if (closed) {
-      return json(list.map((p) => ({ number: p.number, title: p.title, state: p.merged_at ? 'merged' : 'closed', at: p.merged_at || p.closed_at })));
-    }
-    // Ten PRs x three calls stays under the Workers subrequest limit.
-    return json(await Promise.all(list.map((p) => reviewPr(env, p))));
-  }
-
-  if (!post && url.pathname === '/api/chats') return json({ chats: await listChats(env) });
+  if (!post && url.pathname === '/api/repos') return json({ main: env.TARGET_REPO, repos: await listRepos(env) });
+  // The PC light, pictures and notifications belong to the main repository, so they come first.
   if (!post && url.pathname === '/api/status') {
     const { keyHash, ...status } = await pcStatus(env);
     return json({ ...status, img: !!keyHash });
@@ -97,6 +87,25 @@ async function api(env, request, url) {
     return (await subscribe(env, String(endpoint))) ? json({ ok: true }) : json({ error: 'এই ব্রাউজারে হবে না' }, 400);
   }
 
+  const repo = pickRepo(env, request.headers.get('x-repo'));
+  if (!repo) return json({ error: 'এই রিপো নেওয়া যাবে না' }, 400);
+  // The auto merge switch stays in the main repository and covers all of them.
+  const main = env;
+  env = { ...env, TARGET_REPO: repo };
+
+  if (!post && url.pathname === '/api/chats') return json({ chats: await listChats(env) });
+
+  if (!post && url.pathname === '/api/prs') {
+    const closed = url.searchParams.get('state') === 'closed';
+    const page = Math.max(1, Math.trunc(Number(url.searchParams.get('page'))) || 1);
+    const list = await ghJson(env, `/pulls?state=${closed ? 'closed' : 'open'}&sort=updated&direction=desc&per_page=10&page=${page}`);
+    if (closed) {
+      return json(list.map((p) => ({ number: p.number, title: p.title, state: p.merged_at ? 'merged' : 'closed', at: p.merged_at || p.closed_at })));
+    }
+    // Ten PRs x three calls stays under the Workers subrequest limit.
+    return json(await Promise.all(list.map((p) => reviewPr(env, p))));
+  }
+
   if (post && url.pathname === '/api/tasks') {
     const { message, id, error } = await taskMessage(env, request);
     return error ? json({ error }, 400) : json(await createTask(env, message, id));
@@ -108,7 +117,7 @@ async function api(env, request, url) {
     if (!post && !task[2]) {
       const { pr, ...data } = await readTask(env, issue);
       if (!pr) return json({ ...data, pr: null });
-      const [review, link, auto] = await Promise.all([reviewPr(env, pr), preview(env, pr), autoOn(env)]);
+      const [review, link, auto] = await Promise.all([reviewPr(env, pr), preview(env, pr), autoOn(main)]);
       const hold = auto && review.state === 'open' ? await prHold(env, pr) : '';
       return json({ ...data, pr: { ...review, ...link, auto, hold } });
     }
@@ -124,9 +133,9 @@ async function api(env, request, url) {
   }
 
   if (url.pathname === '/api/auto') {
-    if (!post) return json({ on: await autoOn(env) });
+    if (!post) return json({ on: await autoOn(main) });
     const { on } = await request.json().catch(() => ({}));
-    await setAuto(env, on === true);
+    await setAuto(main, on === true);
     return json({ on: on === true });
   }
 
@@ -152,7 +161,7 @@ async function api(env, request, url) {
   const pr = await ghJson(env, `/pulls/${number}`);
 
   if (!post && !action) {
-    const [review, on, link] = await Promise.all([reviewPr(env, pr), autoOn(env), preview(env, pr)]);
+    const [review, on, link] = await Promise.all([reviewPr(env, pr), autoOn(main), preview(env, pr)]);
     return json({ ...review, ...link, auto: on, hold: on && review.state === 'open' ? await prHold(env, pr) : '' });
   }
   if (action === '/chat') {

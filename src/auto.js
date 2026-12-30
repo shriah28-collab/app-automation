@@ -1,4 +1,4 @@
-import { gh, ghJson, ghAll, reviewPr, isOwn } from './github.js';
+import { gh, ghJson, ghAll, reviewPr, isOwn, searchOwn } from './github.js';
 import { closeIssue, taskOfBranch } from './tasks.js';
 
 // The switch is an issue only the owner can have created: open means on.
@@ -58,21 +58,22 @@ export function batch(list, now, size = 8) {
   return list.slice(start, start + size);
 }
 
-// One merge per run, so the next one is checked again against the new base.
+// One switch, in the main repository, covers every repository. One merge per run,
+// so the next one is checked again against the new base.
 export async function autoMerge(env, now = Date.now()) {
   if (!(await autoOn(env))) return null;
-  const repo = await ghJson(env, '');
-  const all = await ghAll(env, '/pulls', `state=open&base=${encodeURIComponent(repo.default_branch)}`);
-  for (const item of batch(all.filter((p) => isOwn(env, p) && !p.draft), now)) {
-    if ((await reviewPr(env, item)).verdict !== 'pass') continue;
-    // The list has no changed_files count.
-    const pr = await ghJson(env, `/pulls/${item.number}`);
-    if (pr.head.sha !== item.head.sha || pr.base.ref !== repo.default_branch) continue;
-    if (await prHold(env, pr)) continue;
-    const res = await gh(env, `/pulls/${pr.number}/merge`, { method: 'PUT', body: JSON.stringify({ sha: pr.head.sha }) });
+  const open = await searchOwn(env, 'is:pr is:open draft:false');
+  // Four per run, because every repository costs its own calls.
+  for (const item of batch(open, now, 4)) {
+    const at = { ...env, TARGET_REPO: item.repo };
+    const pr = await ghJson(at, `/pulls/${item.number}`);
+    if (!isOwn(at, pr) || pr.draft || pr.state !== 'open' || pr.base.ref !== pr.base.repo.default_branch) continue;
+    if ((await reviewPr(at, pr)).verdict !== 'pass') continue;
+    if (await prHold(at, pr)) continue;
+    const res = await gh(at, `/pulls/${pr.number}/merge`, { method: 'PUT', body: JSON.stringify({ sha: pr.head.sha }) });
     if (!res.ok) continue;
     const task = taskOfBranch(pr.head.ref);
-    if (task) await closeIssue(env, task);
+    if (task) await closeIssue(at, task);
     return pr.number;
   }
   return null;
