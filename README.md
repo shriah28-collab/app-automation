@@ -22,7 +22,7 @@ The settings screen (in the menu) switches auto merge and notifications, and pic
 - The PC is shown as on while the agent keeps the `[setting] pc-status` issue fresh. The agent also writes there how many jobs run, and a short hash of each, so the app can tell working from waiting.
 
 ## Projects
-Each repository is a project with its own chats (tasks) and instructions. Instructions are kept in KV; the PC reads them with its key before each task. A chat stays open until the owner closes it.
+Each repository is a project with its own chats (tasks) and instructions. Instructions are kept in KV; the PC reads them with its key before each task. A chat stays open until the owner closes it. Cancelling its pull request leaves the chat open, and the next work starts from the newest code without the cancelled change.
 
 ## Cloudflare secrets
 - `APP_PASSWORD`: at least 12 characters.

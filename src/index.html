@@ -27,6 +27,7 @@ header{position:sticky;top:0;z-index:2;background:var(--bar);padding:calc(8px + 
 .head{flex:1;min-width:0}
 h1{font-size:17px;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #sub{font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#shut{flex:none;min-height:44px;margin-right:6px;padding:5px 12px;font-size:12px;border-radius:99px;background:none;color:var(--mute)}
 .dot{display:inline-block;width:9px;height:9px;border-radius:99px;margin-right:5px;background:var(--fail)}
 .dot.on{background:var(--pass)}
 main{padding:0 0 130px;max-width:760px;margin:auto}
@@ -125,7 +126,7 @@ summary{cursor:pointer;padding:6px 0;overflow-wrap:anywhere}
 <script>try { document.documentElement.dataset.theme = localStorage.getItem('theme') || 'dark'; } catch {}</script>
 </head>
 <body>
-<header><button id="menu" class="icon" aria-label="মেনু" hidden></button><button id="back" class="icon" aria-label="পেছনে" hidden></button><div class="head"><h1 id="heading">App Automation</h1><div id="sub"></div></div><button id="home" class="icon" aria-label="হোম" hidden></button><button id="refresh" class="icon" aria-label="রিফ্রেশ" hidden></button></header>
+<header><button id="menu" class="icon" aria-label="মেনু" hidden></button><button id="back" class="icon" aria-label="পেছনে" hidden></button><div class="head"><h1 id="heading">App Automation</h1><div id="sub"></div></div><button id="shut" type="button" hidden>চ্যাট বন্ধ</button><button id="home" class="icon" aria-label="হোম" hidden></button><button id="refresh" class="icon" aria-label="রিফ্রেশ" hidden></button></header>
 <aside id="side" hidden></aside>
 <div id="shade" hidden></div>
 <main id="main"></main>
@@ -381,7 +382,11 @@ function chrome(signedIn) {
   document.body.classList.toggle('chat', inside);
   $('nav').hidden = $('side').hidden = $('refresh').hidden = !signedIn;
   $('menu').hidden = !signedIn || inside;
-  $('back').hidden = $('home').hidden = !signedIn || (!inside && tab === 'open');
+  // Only an open task chat shows it again, once it has loaded.
+  $('shut').hidden = true;
+  $('back').hidden = !signedIn || (!inside && tab === 'open');
+  // In a task chat the back button leads out. Home would sit beside the close button and take the title's room.
+  $('home').hidden = $('back').hidden || (inside && kind === 'task');
   heading(!signedIn ? 'App Automation' : inside ? (kind === 'instr' ? 'প্রজেক্টের নির্দেশনা' : kind === 'new' ? 'নতুন কাজ' : kind === 'settings' ? 'সেটিংস' : `#${current}`) : tab === 'open' ? repoName() || 'App Automation' : TABS[tab]);
   for (const b of document.querySelectorAll('[data-tab]')) b.toggleAttribute('aria-current', b.dataset.tab === tab);
   queueMicrotask(syncBack);
@@ -864,7 +869,8 @@ async function changes(p) {
   } catch (e) { box.replaceChildren(note(e.message, 'fail')); }
 }
 
-function actions(p, extra) {
+// inChat: the buttons are in an open task chat, which stays open when its pull request is cancelled.
+function actions(p, inChat) {
   const act = (question, path, body, stay) => async (e) => {
     if (!confirm(question)) return;
     e.target.disabled = true;
@@ -879,12 +885,12 @@ function actions(p, extra) {
     }));
   }
   if (p?.state === 'open') {
-    if (p.verdict === 'fail' && !p.draft && !extra) list.push(btn('Claude-কে ডাকো', act(`#${p.number} ঠিক করতে ডাকবেন? যে চ্যাট এই PR দেখছে শুধু সেটাই সাড়া দেবে।`, `/api/prs/${p.number}/fix`, { sha: p.sha }, true)));
+    if (p.verdict === 'fail' && !p.draft && !inChat) list.push(btn('Claude-কে ডাকো', act(`#${p.number} ঠিক করতে ডাকবেন? যে চ্যাট এই PR দেখছে শুধু সেটাই সাড়া দেবে।`, `/api/prs/${p.number}/fix`, { sha: p.sha }, true)));
     list.push(btn('Merge', act(`${p.agy.status === 'skipped' ? 'Agy ছাড়া রিভিউ! ' : ''}#${p.number} "${p.base}"-এ merge করবেন? এতে লাইভ অ্যাপ বদলে যাবে।`, `/api/prs/${p.number}/merge`, { sha: p.sha }), { className: 'primary', disabled: p.verdict !== 'pass' || p.draft }));
-    if (!extra) list.push(btn('বাতিল', act(`#${p.number} বাতিল করবেন?`, `/api/prs/${p.number}/close`, {})));
+    list.push(btn('বাতিল', act(`#${p.number} বাতিল করবেন?${inChat ? ' Merge না হওয়া কোড বাতিল হবে, চ্যাট খোলা থাকবে।' : ''}`, `/api/prs/${p.number}/close`, {}, inChat)));
   }
   if (p?.state === 'merged') list.push(btn('আগের অবস্থায় ফেরাও', act(`#${p.number}-এর আগের অবস্থায় লাইভ অ্যাপ ফেরাবেন? ডেটাবেসের কোনো বদল ফিরবে না।`, `/api/prs/${p.number}/revert`, {})));
-  return el('div', { className: 'acts' }, ...list, extra);
+  return el('div', { className: 'acts' }, ...list);
 }
 
 // A group chat: the messages refresh by themselves, and the buttons stay at the bottom.
@@ -918,14 +924,19 @@ function room({ data, fetcher, messages, extraRows, placeholder, send, bar, pr, 
 function taskRoom(data, old) {
   const path = `/api/tasks/${data.number}`;
   heading(data.title, 'আপনি, Claude, Codex, Agy');
-  const stop = () => btn('চ্যাট বন্ধ করো', async () => {
-    if (!confirm('এই চ্যাট বন্ধ করবেন? মার্জ না হওয়া কাজ বাতিল হবে।')) return;
+  $('shut').onclick = async () => {
+    const unmerged = data.pr?.state === 'open';
+    if (!confirm(`এই চ্যাট বন্ধ করবেন? চ্যাট ইতিহাসে চলে যাবে, আর মেসেজ দেওয়া যাবে না।${unmerged ? ' Merge না হওয়া কোডও বাতিল হবে।' : ''}`)) return;
+    const mine = seq;
+    $('shut').disabled = true;
     try {
-      if (data.pr?.state === 'open') await call(`/api/prs/${data.pr.number}/close`, {});
+      if (unmerged) await call(`/api/prs/${data.pr.number}/close`, {});
       await call(`${path}/close`, {});
-      current = null; kind = null; load();
-    } catch (e) { alert(e.message); }
-  });
+      if (mine === seq) { current = null; kind = null; }
+    } catch (e) { if (e.message) alert(e.message); }
+    $('shut').disabled = false;
+    if (mine === seq) load();
+  };
   const allow = async (e) => {
     if (!confirm('Claude একটা উত্তরের জন্য আসল ডেটাবেস শুধু পড়তে পারবে, ১৫ মিনিটের মধ্যে। উত্তর শুধু এই অ্যাপে থাকবে। অনুমতি দেবেন?')) return;
     e.target.disabled = true;
@@ -977,8 +988,10 @@ function taskRoom(data, old) {
     withImage: true,
     bar: (d) => {
       data = d;
+      // A late answer must not bring the button back on another screen.
+      if (kind === 'task' && current === d.number) $('shut').hidden = !d.open || !!d.partial;
       if (d.partial) return note('বাকি তথ্য আসছে…');
-      const row = actions(d.pr, d.open && stop());
+      const row = actions(d.pr, d.open);
       if (d.open && d.canData && !d.working) row.prepend(btn('ডেটা দেখতে দাও', allow));
       // A failed review goes back to Claude in this chat, which reads the review comments itself.
       if (d.open && d.pr?.state === 'open' && d.pr.verdict === 'fail' && !d.pr.draft && !d.waiting?.includes('claude')) {
