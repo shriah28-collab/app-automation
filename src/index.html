@@ -34,8 +34,8 @@ header{position:sticky;top:0;z-index:2;background:var(--bar);border-bottom:1px s
 .head{flex:1;min-width:0;padding-left:4px}
 h1{font-size:18px;line-height:1.4;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #sub{font-size:12px;line-height:1.4;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#shut,#pc{flex:none;padding:5px 12px;font-size:12px;border-radius:99px}
-#shut{background:none;color:var(--mute)}
+#pc{flex:none;padding:5px 12px;font-size:12px;border-radius:99px}
+#more svg{stroke-width:3}
 #pc{background:var(--soft);border-color:transparent}
 .dot{display:inline-block;width:9px;height:9px;border-radius:99px;margin-right:5px;background:var(--fail)}
 .dot.on{background:var(--pass)}
@@ -90,11 +90,11 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14.5px/1.55 inherit;font-fa
 .typing{color:var(--mute);font-size:13px;font-style:italic}
 .bottom{position:fixed;bottom:0;left:0;right:0;z-index:2;padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line);display:grid;gap:8px}
 .bottom>*{width:100%;max-width:744px;margin:auto}
-.bottom>:empty,.bottom>.bar:has(>.acts:empty){display:none}
+.bottom>:empty,.bottom>.bar:has(>.acts:empty),.bottom:has(>.bar:only-child>.acts:empty){display:none}
 .acts{display:flex;gap:7px;overflow-x:auto}
 .acts button{flex:1 0 auto;padding:8px 14px}
 .bar .acts{flex-wrap:wrap;overflow:visible}
-.bar .acts button{flex:1 1 auto}.bar .acts .primary{order:1}.bar .acts .more{order:2;flex:none;min-width:48px}
+.bar .acts button{flex:1 1 auto}.bar .acts .primary{order:1}
 .compose{display:flex;gap:8px;align-items:flex-end}
 .compose .clip{background:var(--in)}
 .shot{display:block;max-width:100%;max-height:260px;border-radius:10px;margin:2px 0 4px}
@@ -175,7 +175,7 @@ summary{cursor:pointer;padding:11px 0;overflow-wrap:anywhere}
 <script>try { document.documentElement.dataset.theme = localStorage.getItem('theme') || 'light'; } catch {}</script>
 </head>
 <body>
-<header><button id="menu" class="icon" hidden></button><button id="back" class="icon" hidden></button><div class="head"><h1 id="heading">Studio</h1><div id="sub"></div></div><button id="pc" type="button" hidden></button><button id="shut" type="button" hidden></button><button id="home" class="icon" hidden></button><button id="refresh" class="icon" hidden></button></header>
+<header><button id="menu" class="icon" hidden></button><button id="back" class="icon" hidden></button><div class="head"><h1 id="heading">Studio</h1><div id="sub"></div></div><button id="pc" type="button" hidden></button><button id="home" class="icon" hidden></button><button id="more" class="icon" type="button" hidden></button><button id="refresh" class="icon" hidden></button></header>
 <aside id="side" hidden></aside>
 <div id="shade" hidden></div>
 <main id="main"></main>
@@ -218,7 +218,7 @@ const PATHS = {
   settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5a2 2 0 100 4 2 2 0 000-4zM9 15a2 2 0 100 4 2 2 0 000-4z',
   image: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.5 9h.01',
   code: 'M9 8l-5 4 5 4M15 8l5 4-5 4', plan: 'M9 18h6M10 21h4M12 3a6 6 0 00-3 11v1h6v-1a6 6 0 00-3-11z',
-  mockup: 'M4 5h16v14H4zM4 10h16M10 10v9',
+  mockup: 'M4 5h16v14H4zM4 10h16M10 10v9', more: 'M12 5h.01M12 12h.01M12 19h.01',
 };
 
 // Only the fixed paths above are ever drawn.
@@ -567,10 +567,10 @@ function chrome(signedIn) {
   document.body.classList.toggle('chat', room);
   $('nav').hidden = $('side').hidden = $('refresh').hidden = !signedIn;
   $('menu').hidden = !signedIn || inside;
-  // Only an open task chat shows it again, once it has loaded.
-  $('shut').hidden = true;
+  // Only an open chat shows it again, once it has loaded.
+  $('more').hidden = true;
   $('back').hidden = !signedIn || (!inside && tab === 'open');
-  // In a task chat the back button leads out. Home would sit beside the close button and take the title's room.
+  // In a task chat the back button leads out. Home would sit beside the menu button and take the title's room.
   $('home').hidden = !room || kind === 'task';
   heading(!signedIn ? 'Studio' : inside ? (kind === 'instr' ? t('প্রজেক্টের নির্দেশনা', 'Project instructions') : kind === 'new' ? t('নতুন কাজ', 'New task') : kind === 'settings' ? t('সেটিংস', 'Settings') : `#${current}`) : tab === 'open' ? repoName() || $('heading').dataset.project || 'Studio' : TABS[tab]);
   const here = inside && (kind === 'new' || kind === 'settings') ? kind : tab;
@@ -853,15 +853,6 @@ function answersTo(messages, at) {
   }
   return found;
 }
-// The newest question that more than one AI answered.
-function comparison(messages) {
-  for (let at = messages.length - 1; at >= 0; at--) {
-    if (!isAsk(messages[at])) continue;
-    const found = answersTo(messages, at);
-    if (Object.keys(found).length > 1) return found;
-  }
-  return null;
-}
 function compare(found) {
   const names = Object.keys(found);
   const box = overlay(t('উত্তর তুলনা', 'Compare answers'));
@@ -1127,7 +1118,7 @@ function actions(p, inChat) {
     list.push(btn('Merge', act([t(`#${p.number} লাইভে Merge করবেন?`, `Merge #${p.number}?`), `${p.agy.status === 'skipped' ? t('Agy ছাড়া রিভিউ! ', 'Reviewed without Agy! ') : ''}${t(`কোড "${p.base}"-এ যাবে, এতে লাইভ অ্যাপ বদলে যাবে।`, `The code goes into "${p.base}" and the live app changes.`)}`, t('Merge করুন', 'Merge')],
       `/api/prs/${p.number}/merge`, { sha: p.sha }, t('Merge হয়েছে', 'Merged')), { className: 'primary', disabled: p.verdict !== 'pass' || p.draft }));
   }
-  if (p.mockups?.length) list.push(btn(p.mockups.length > 1 ? t('সব মকআপ দেখো', 'See all mockups') : t('মকআপ দেখো', 'See the mockup'), () => viewShots(p.mockups), { className: p.mockupOnly ? 'primary' : '' }));
+  if (p.mockups?.length) list.push(btn(p.mockups.length > 1 ? t('সব মকআপ দেখো', 'See all mockups') : t('মকআপ দেখো', 'See the mockup'), () => viewShots(p.mockups), { className: p.mockupOnly ? 'primary' : 'keep' }));
   if (p.preview) {
     list.push(btn(t('প্রিভিউ', 'Preview'), async () => {
       if (await ask(t('প্রিভিউ খুলবেন?', 'Open the preview?'), t('প্রিভিউ আসল ডেটাবেসেই চলে। সেখানে কিছু সেভ বা মুছলে সত্যি সত্যি হবে।', 'The preview uses the real database. Anything saved or deleted there is real.'), t('খোলো', 'Open'))) window.open(p.preview, '_blank', 'noopener');
@@ -1144,15 +1135,15 @@ function actions(p, inChat) {
   return list;
 }
 
-// At most three buttons under a chat. What matters now is shown, the rest is behind the last one.
+// The next step and the mockups stand under a chat. The rest is in the menu at the top. No list: it is still loading.
+const MORE = t('আরও কাজ', 'More actions');
 function actionBar(list) {
-  const lead = (b) => b.classList.contains('primary') && !b.disabled;
-  const sorted = [...list.filter(lead), ...list.filter((b) => !lead(b))];
-  if (sorted.length <= 3) return el('div', { className: 'acts' }, ...sorted);
-  const title = t('আরও কাজ', 'More actions');
-  const more = btn('⋯', () => popup(title, el('div', { className: 'stack' }, ...sorted.slice(2).map((b) =>
-    btn(b.textContent, () => { closePopup(); b.click(); }, { className: b.className, disabled: b.disabled })))), { className: 'more', ariaLabel: title });
-  return el('div', { className: 'acts' }, ...sorted.slice(0, 2), more);
+  const below = (b) => b.classList.contains('primary') || b.classList.contains('keep');
+  const rest = (list || []).filter((b) => !below(b));
+  $('more').hidden = !rest.length;
+  $('more').onclick = () => popup(MORE, el('div', { className: 'stack' }, ...rest.map((b) =>
+    btn(b.textContent, () => { closePopup(); b.click(); }, { className: b.className, disabled: b.disabled }))));
+  return list ? el('div', { className: 'acts' }, ...list.filter(below)) : el('p', { className: 'mute' }, t('বাকি তথ্য আসছে…', 'Loading the rest…'));
 }
 
 // Small lines between the messages: each review result under its own message, tests and merges where they happened.
@@ -1198,7 +1189,8 @@ function room({ data, fetcher, messages, extraRows, placeholder, send, bar, pr, 
         p?.auto && p.hold && el('div', { className: 'mark waiting' }, `${t('অটো মার্জ হবে না, আপনার Merge লাগবে।', 'It will not merge by itself; you have to merge it.')} ${p.hold}`),
         ...extraRows(next),
       ].filter(Boolean));
-    barBox.replaceChildren(bar(next));
+    // A late answer must not bring the menu back on another screen.
+    if (footer.isConnected) barBox.replaceChildren(actionBar(bar(next)));
     if (stick) toBottom();
   };
   show(box);
@@ -1213,18 +1205,17 @@ const WRITE = t('মেসেজ লিখুন…', 'Write a message…');
 function taskRoom(data, old) {
   const path = `/api/tasks/${data.number}`;
   heading(data.title, `#${data.number} · Claude, Codex, Agy`);
-  $('shut').onclick = async () => {
+  const shut = async (e) => {
     const unmerged = data.pr?.state === 'open';
     const mine = seq;
     if (!await ask(t('এই চ্যাট বন্ধ করবেন?', 'Close this chat?'), `${t('চ্যাট ইতিহাসে চলে যাবে, আর মেসেজ দেওয়া যাবে না।', 'It moves to History and takes no more messages.')}${unmerged ? t(' Merge না হওয়া কোডও বাতিল হবে।', ' The unmerged code is discarded too.') : ''}`, t('বন্ধ করো', 'Close chat'), true)) return;
-    $('shut').disabled = true;
+    e.target.disabled = true;
     try {
       if (unmerged) await call(`/api/prs/${data.pr.number}/close`, {});
       await call(`${path}/close`, {});
       say(t('চ্যাট বন্ধ হয়েছে', 'Chat closed'));
       if (mine === seq) { current = null; kind = null; }
-    } catch (e) { say(e.message, true); }
-    $('shut').disabled = false;
+    } catch (err) { say(err.message, true); }
     if (mine === seq) load();
   };
   const allow = async (e) => {
@@ -1259,9 +1250,9 @@ function taskRoom(data, old) {
     if (d.partial) return [];
     const at = d.messages.findLastIndex(isAsk);
     const plans = d.open && !d.working && d.messages[at]?.mode === 'plan' ? Object.keys(answersTo(d.messages, at)) : [];
-    const both = comparison(d.messages);
     const list = plans.map((who) => btn(plans.length > 1 ? t(`${WHO[who]}-এর প্ল্যানে কাজ শুরু করো`, `Start on the plan of ${WHO[who]}`) : t('এই প্ল্যানে কাজ শুরু করো', 'Start on this plan'), begin(who), { className: 'primary' }));
-    if (both) list.push(btn(t('উত্তর তুলনা করো', 'Compare answers'), () => compare(both)));
+    // Only plans are worth comparing: one of them is chosen to work on.
+    if (plans.length > 1) list.push(btn(t('উত্তর তুলনা করো', 'Compare answers'), () => compare(answersTo(d.messages, at))));
     if (!d.working) list.push(...followUps(d.messages, d.open).map(follow));
     return list.length ? [el('div', { className: 'row follow' }, ...list)] : [];
   };
@@ -1287,9 +1278,7 @@ function taskRoom(data, old) {
     withImage: true,
     bar: (d) => {
       data = d;
-      // A late answer must not bring the button back on another screen.
-      if (kind === 'task' && current === d.number) $('shut').hidden = !d.open || !!d.partial;
-      if (d.partial) return el('p', { className: 'mute' }, t('বাকি তথ্য আসছে…', 'Loading the rest…'));
+      if (d.partial) return null;
       const list = actions(d.pr, d.open);
       if (d.open && d.canData && !d.working) list.push(btn(t('ডেটা দেখতে দাও', 'Allow live data'), allow));
       // A failed review goes back to Claude in this chat, which reads the review comments itself.
@@ -1301,7 +1290,8 @@ function taskRoom(data, old) {
           catch (err) { say(err.message, true); e.target.disabled = false; }
         }, { className: 'primary' }));
       }
-      return actionBar(list);
+      if (d.open) list.push(btn(t('চ্যাট বন্ধ করো', 'Close chat'), shut, { className: 'danger' }));
+      return list;
     },
   });
 }
@@ -1322,7 +1312,7 @@ function prRoom(p, messages, old) {
     extraRows: () => [],
     placeholder: (d) => d.p.state === 'open' ? WRITE : '',
     send: (text) => call(`${path}/chat`, { text }),
-    bar: (d) => actionBar(actions(d.p)),
+    bar: (d) => actions(d.p),
   });
 }
 
@@ -1540,11 +1530,10 @@ function settings() {
         btn(t('সব ডিভাইস থেকে লগআউট', 'Log out on every device'), logoutEverywhere, { className: 'danger' })))));
 }
 
-for (const [id, icon, name] of [['menu', 'menu', t('মেনু', 'Menu')], ['back', 'back', t('পেছনে', 'Back')], ['home', 'open', TABS.open], ['refresh', 'refresh', t('রিফ্রেশ', 'Refresh')]]) {
+for (const [id, icon, name] of [['menu', 'menu', t('মেনু', 'Menu')], ['back', 'back', t('পেছনে', 'Back')], ['home', 'open', TABS.open], ['more', 'more', MORE], ['refresh', 'refresh', t('রিফ্রেশ', 'Refresh')]]) {
   $(id).append(svg(icon));
   $(id).setAttribute('aria-label', name);
 }
-$('shut').textContent = t('চ্যাট বন্ধ', 'Close chat');
 $('pc').onclick = pcSheet;
 $('home').onclick = () => go('open');
 $('menu').onclick = () => drawer(true);
