@@ -1,4 +1,4 @@
-import { ghJson } from './github.js';
+import { ghAll } from './github.js';
 import { owner, ownerIssues } from './settings.js';
 import { isTask, taskOfBranch } from './tasks.js';
 
@@ -26,7 +26,7 @@ export function history(issues, pulls, login) {
 export async function listHistory(env) {
   const [issues, pulls] = await Promise.all([
     ownerIssues(env),
-    ghJson(env, '/pulls?state=all&sort=updated&direction=desc&per_page=100'),
+    ghAll(env, '/pulls', 'state=all'),
   ]);
   return history(issues, pulls, owner(env));
 }
