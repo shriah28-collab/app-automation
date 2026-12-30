@@ -193,3 +193,16 @@ test('the changed files are summed up, and a long one is cut', async (t) => {
   assert.deepEqual([got.count, got.add, got.del], [2, 2, 1]);
   assert.deepEqual(got.files.map((f) => [f.patch.length, f.cut]), [[15000, true], [0, false]]);
 });
+
+// The room hands what `bar` gives to actionBar, which takes a list of buttons.
+test('the update chat gives its buttons as a list that stays on the screen', () => {
+  const page = readFileSync(new URL('../src/index.html', import.meta.url), 'utf8');
+  const [code] = page.match(/function updatesRoom\([\s\S]*?\n\}/);
+  let given;
+  new Function('room', 'btn', 't', `${code}; updatesRoom({ messages: [] });`)((r) => { given = r; }, (text, onclick, props) => ({ text, ...props }), (bn) => bn);
+  for (const stopped of [false, true]) {
+    const list = given.bar({ stopped, messages: [] });
+    assert.ok(Array.isArray(list));
+    assert.equal(list.every((b) => ['keep', 'primary'].includes(b.className)), true);
+  }
+});
