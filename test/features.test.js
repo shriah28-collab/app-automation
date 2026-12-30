@@ -54,6 +54,12 @@ test('push goes only to push services, signed with our key', async () => {
   assert.equal((await token(env, 'https://fcm.googleapis.com/x')).split('.').length, 3);
 });
 
+test('the security policy lets the notification service worker load', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const worker = await readFile(new URL('../src/worker.js', import.meta.url), 'utf8');
+  assert.match(worker, /default-src 'self';.*worker-src 'self'/);
+});
+
 test('turning notifications off removes only that device', async () => {
   const env = { NEWS: kv() };
   const [a, b] = ['https://fcm.googleapis.com/a', 'https://fcm.googleapis.com/b'];
