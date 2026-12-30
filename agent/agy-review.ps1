@@ -162,7 +162,7 @@ $notes
         Remove-Item -Recurse -Force (Join-Path $dir '.task-images') -ErrorAction SilentlyContinue
         if (-not $ok -or (Test-Path (Join-Path $dir '.task-images'))) { return $false }
 
-        if (Test-Stopped $n "<!-- task-stopped:$request -->") { return $true }
+        if (Test-Stopped $n 'task-stopped' $request) { return $true }
         git add -A
         git diff --cached --quiet
         if ($LASTEXITCODE -eq 0) {
@@ -503,9 +503,12 @@ function Test-Marker($bodies, $marker) {
     return [bool]($bodies | Where-Object { $_.StartsWith($marker) })
 }
 
-function Test-Stopped($n, $marker) {
-    $own = Get-OwnComments $n
-    return ($null -ne $own) -and (Test-Marker $own $marker)
+# Stopping a later message also stops the one still running. Comment ids only grow.
+function Test-Stopped($n, $mark, $request) {
+    foreach ($body in @(Get-OwnComments $n)) {
+        if ("$body" -match "^<!-- $($mark):(\d+) -->" -and [long]$Matches[1] -ge [long]$request) { return $true }
+    }
+    return $false
 }
 
 function Send-Comment($n, $body) {
@@ -655,7 +658,7 @@ function Get-PendingReviews {
 }
 
 function Invoke-Reviews {
-    foreach ($pr in @(Get-PendingReviews)) {
+    foreach ($pr in @(Get-PendingReviews | Where-Object { -not $Number -or $_.number -eq $Number })) {
         $n = $pr.number
         $sha = $pr.head.sha
         $marker = "<!-- agy-review:$sha -->"
@@ -716,8 +719,8 @@ function Update-Workers($check) {
         if (-not $w.process.HasExited) {
             if (((Get-Date) - $w.since).TotalMinutes -gt 45) { $stop = $true }
             elseif ($check -and $w.kind -in 'claude', 'codex', 'agy') {
-                $marker = if ($w.kind -eq 'claude') { "task-stopped:$($w.request)" } else { "$($w.kind)-chat-stopped:$($w.request)" }
-                $stop = Test-Stopped $w.n "<!-- $marker -->"
+                $mark = if ($w.kind -eq 'claude') { 'task-stopped' } else { "$($w.kind)-chat-stopped" }
+                $stop = Test-Stopped $w.n $mark $w.request
             }
             if (-not $stop) { continue }
             Write-Host "Stopping $($w.kind) on #$($w.n)."
@@ -773,8 +776,9 @@ while ($true) {
         Find-Tasks
         if ($slow) {
             Find-Audits
-            $pending = @(Get-PendingReviews)
-            if ($pending.Count) { Start-Worker 'review' 0 'agy' "$($pending[0].head.sha)" }
+            # A pull request that failed three times must not hold back the others.
+            $next = @(Get-PendingReviews | Where-Object { -not ($tried["$Repo|$($_.number)|review|$($_.head.sha)"] -ge 3) })[0]
+            if ($next) { Start-Worker 'review' $next.number 'agy' "$($next.head.sha)" }
         }
     }
     if ($slow) {
