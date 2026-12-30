@@ -45,8 +45,13 @@ const MAX_TRIES = 5;
 const LOCK_MS = 15 * 60000;
 // KV can be a little late, so this server also remembers by itself.
 const tries = new Map();
-// One IPv6 user owns a whole /64, so only that part counts.
-const tryKey = (ip) => `login:${ip.includes(':') ? ip.split(':').slice(0, 4).join(':') : ip}`;
+// One IPv6 user owns a whole /64, so only that part counts. "::" stands for the zeros left out.
+function net64(ip) {
+  const [left, right = []] = ip.split('::').map((half) => half.split(':').filter(Boolean));
+  const zeros = Array(Math.max(0, 8 - left.length - right.length)).fill('0');
+  return [...left, ...zeros, ...right].slice(0, 4).map((part) => parseInt(part, 16).toString(16)).join(':');
+}
+const tryKey = (ip) => `login:${ip.includes(':') ? net64(ip) : ip}`;
 
 // Counts a login attempt before the password is checked. Returns the minutes left when locked, otherwise 0.
 export async function takeTry(env, ip, now = Date.now()) {

@@ -43,6 +43,16 @@ test('five wrong passwords lock that address for a while', async () => {
   assert.equal(env.NEWS.data['login:1.1.1.1'], undefined);
 });
 
+test('every address of one IPv6 /64 shares the same lock', async () => {
+  const env = { NEWS: kv() };
+  const now = Date.parse(at);
+  for (const ip of ['2001:db8::1', '2001:db8::2', '2001:db8::a:3', '2001:db8:0:0:1:2:3:4', '2001:0db8::5']) assert.equal(await takeTry(env, ip, now), 0);
+  assert.equal(await takeTry(env, '2001:db8::6', now), 15);
+  assert.equal(await takeTry(env, '2001:db8:0:1::1', now), 0);
+  assert.equal(await takeTry(env, '::1', now), 0);
+  assert.deepEqual(Object.keys(env.NEWS.data), ['login:2001:db8:0:0', 'login:2001:db8:0:1', 'login:0:0:0:0']);
+});
+
 test('logging out everywhere ends the sessions made before it', async () => {
   const env = { APP_PASSWORD: 'a-long-password-1', GITHUB_TOKEN: 't', NEWS: kv() };
   const cookie = (await login(env, env.APP_PASSWORD)).split(';')[0];
@@ -70,9 +80,11 @@ test('the PC tells which jobs run, without naming them', async () => {
 test('one project can stay out of auto merge', async (t) => {
   const issue = (title, state) => ({ number: 1, title, state, user: { login: 'me' } });
   const sent = [];
+  const asked = [];
   let off = 'open';
   t.mock.method(globalThis, 'fetch', async (url, init = {}) => {
     if (init.method) { sent.push([init.method, new URL(url).pathname]); return Response.json({}); }
+    asked.push(new URL(url).searchParams.get('state'));
     return Response.json(String(url).includes('/me/main/') ? [issue('[setting] auto-merge', 'open')] : [issue('[setting] auto-merge-off', off)]);
   });
   const main = { TARGET_REPO: 'me/main' };
@@ -81,6 +93,7 @@ test('one project can stay out of auto merge', async (t) => {
   assert.equal(await autoFor(main, other), false);
   off = 'closed';
   assert.equal(await autoFor(main, other), true);
+  assert.ok(asked.every((state) => state === 'open'));
   await setProject(other, false);
   assert.deepEqual(sent, [['PATCH', '/repos/me/other/issues/1']]);
 });

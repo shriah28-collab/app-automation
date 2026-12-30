@@ -30,12 +30,13 @@ export const prHold = async (env, pr) => holdReason(await ghAll(env, `/pulls/${p
 const owner = (env) => env.TARGET_REPO.split('/')[0];
 
 // There can be more than one switch issue, so all of them count.
-async function switches(env, title) {
-  const issues = await ghAll(env, '/issues', `state=all&creator=${owner(env)}`);
+async function switches(env, title, state = 'all') {
+  const issues = await ghAll(env, '/issues', `state=${state}&creator=${owner(env)}`);
   return issues.filter((i) => !i.pull_request && i.user.login === owner(env) && i.title === title);
 }
 
-const isOpen = async (env, title) => (await switches(env, title)).some((i) => i.state === 'open');
+// Only open issues are read, so a long history does not use up the subrequest limit.
+const isOpen = async (env, title) => (await switches(env, title, 'open')).some((i) => i.state === 'open');
 
 export const autoOn = (env) => isOpen(env, TITLE);
 

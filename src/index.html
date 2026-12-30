@@ -210,7 +210,8 @@ function md(text) {
 }
 
 async function copyText(button, text) {
-  const name = button.textContent;
+  // A second tap must not keep "copied" as the button's own name.
+  const name = button.dataset.name ||= button.textContent;
   try { await navigator.clipboard.writeText(text); button.textContent = 'কপি হয়েছে'; }
   catch { return alert('কপি হলো না। লেখাটা চেপে ধরে কপি করুন।'); }
   setTimeout(() => { button.textContent = name; }, 2000);
@@ -241,18 +242,24 @@ const tabsBar = (entries, active, pick) => el('div', { className: 'tabs' }, ...e
 // Empty means the main repository.
 let repo = '';
 try { repo = localStorage.getItem('repo') || ''; } catch {}
+// A notification opens the app with the chat it is about: /?open=task-35&repo=owner/name
+// It stays wanted, also through a login, until that chat has loaded or the owner leaves it.
+let wanted = null;
 function setRepo(full) {
+  wanted = null;
   repo = full;
   try { localStorage.setItem('repo', full); } catch {}
 }
-// A notification opens the app with the chat it is about: /?open=task-35&repo=owner/name
-let wanted = null;
+// The project in a link is kept only after its chat has loaded. Otherwise the earlier project comes back.
+function settle(loaded) {
+  if (wanted) setRepo(loaded ? repo : wanted.before);
+}
 {
   const query = new URLSearchParams(location.search);
   const found = (query.get('open') || '').match(/^(task|pr|audit)-(\d+)$/);
   if (found) {
-    wanted = { type: found[1], id: Number(found[2]) };
-    setRepo(query.get('repo') || '');
+    wanted = { type: found[1], id: Number(found[2]), before: repo };
+    repo = query.get('repo') || '';
     history.replaceState(history.state, '', '/');
   }
 }
@@ -308,7 +315,7 @@ function syncBack() {
 function up() {
   if ($('over')) return closeOver();
   if ($('side').classList.contains('open')) return drawer(false);
-  if (current !== null) { current = null; kind = null; return load(); }
+  if (current !== null) { settle(false); current = null; kind = null; return load(); }
   if (tab !== 'open') go('open');
 }
 addEventListener('popstate', () => {
@@ -327,10 +334,11 @@ function start() {
   load();
 }
 function go(next) {
-  wanted = null;
+  settle(false);
   tab = next; current = null; kind = null; drawer(false); load();
 }
 function openChat(type, id) {
+  settle(false);
   kind = type; current = id; load();
 }
 
@@ -427,11 +435,11 @@ async function load() {
     // A task chat seen for the first time shows its messages first; the live refresh brings the rest.
     if (kind === 'task' && current) {
       const first = await call(`${paths[0]}?quick`);
-      if (mine === seq) draw([first], true);
+      if (mine === seq) { settle(true); draw([first], true); }
       return;
     }
     const data = await Promise.all(paths.map(read));
-    if (mine === seq) draw(data);
+    if (mine === seq) { settle(true); draw(data); }
   } catch (e) {
     if (mine === seq && e.message && !old) show(note(e.message, 'fail'));
   }
@@ -1181,7 +1189,7 @@ function forgetDrafts() {
 }
 async function logoutEverywhere() {
   if (!confirm('সব ফোন ও কম্পিউটার থেকে লগআউট করবেন? এই ডিভাইসেও আবার পাসওয়ার্ড লাগবে।')) return;
-  try { await call('/api/logout-all', {}); forgetDrafts(); showLogin('সব ডিভাইস থেকে লগআউট হয়েছে। অন্য ডিভাইসে এক-দুই মিনিট লাগতে পারে।'); }
+  try { await call('/api/logout-all', {}); forgetDrafts(); settle(false); showLogin('সব ডিভাইস থেকে লগআউট হয়েছে। অন্য ডিভাইসে এক-দুই মিনিট লাগতে পারে।'); }
   catch (e) { if (e.message) alert(e.message); }
 }
 
@@ -1245,7 +1253,7 @@ const menuTabs = () => Object.entries(TABS).filter(([k]) => k !== 'audit').map((
 $('side').append(el('div', { className: 'brand' }, 'App Automation'), ...menuTabs(),
   projects, folder,
   menuItem('settings', 'সেটিংস', () => { drawer(false); openChat('settings', 0); }),
-  menuItem('out', 'লগআউট', async () => { await call('/api/logout', {}).catch(() => {}); forgetDrafts(); showLogin(); }, 'end'));
+  menuItem('out', 'লগআউট', async () => { await call('/api/logout', {}).catch(() => {}); forgetDrafts(); settle(false); showLogin(); }, 'end'));
 $('nav').append(...menuTabs());
 paintBar();
 // The app opens on Home, unless a notification asked for a chat.
