@@ -461,9 +461,7 @@ async function call(path, body, at = repo) {
 let redraw = null;
 // After a button in a chat. The chat stays on the screen, at the same place.
 async function reload() {
-  const mine = seq;
-  if (!redraw) return;
-  try { await redraw(); } catch { if (mine === seq) load(); }
+  if (redraw) await redraw();
 }
 
 function show(...nodes) {
@@ -1259,7 +1257,12 @@ function room({ data, fetcher, messages, extraRows, placeholder, send, bar, pr, 
   const box = el('div', { className: 'wall' });
   const footer = el('div', { className: 'bottom' });
   const barBox = el('div', { className: 'bar' });
+  const writer = placeholder(data) && composer(placeholder(data), async (text, image, pick) => { await send(text, image, pick); draw(await fetcher()); toBottom(); }, withImage, mentions);
+  let latest = data;
   const draw = (next) => {
+    latest = next;
+    // A chat that was closed meanwhile takes no more messages.
+    if (writer) writer.hidden = !placeholder(next);
     const stick = atBottom();
     const p = pr(next);
     shots = p?.mockups || [];
@@ -1284,14 +1287,19 @@ function room({ data, fetcher, messages, extraRows, placeholder, send, bar, pr, 
     if (stick) toBottom();
   };
   show(box);
-  footer.append(barBox, ...(placeholder(data) ? [composer(placeholder(data), async (text, image, pick) => { await send(text, image, pick); draw(await fetcher()); toBottom(); }, withImage, mentions)] : []));
+  footer.append(barBox, ...(writer ? [writer] : []));
   document.body.append(footer);
   draw(data);
   toBottom();
   const mine = seq;
   redraw = async () => {
-    const next = await fetcher();
-    if (mine === seq) draw(next);
+    try {
+      const next = await fetcher();
+      if (mine === seq) draw(next);
+    } catch {
+      // Without a connection the chat stays as it was, and its buttons can be pressed again. It is read again by itself soon.
+      if (mine === seq) draw(latest);
+    }
   };
   live(fetcher, JSON.stringify(data), draw, 8000, old ? 0 : 8000);
 }
@@ -1378,6 +1386,7 @@ function taskRoom(data, old) {
     send: (text, image, pick) => call(`${path}/chat`, { text, image, ...pick }),
     withImage: true,
     bar: (d) => {
+      // Runs on every redraw, so `shut` and `watch` below always see the newest state of the chat.
       data = d;
       if (d.partial) return null;
       const list = actions(d.pr, d.open);

@@ -225,17 +225,56 @@ $counts -join ','`;
   if (!ran.error) assert.equal(ran.stdout.trim(), '1,1,2,3,3', ran.stderr);
 });
 
+test('the PC tries the unfinished text again a minute after five failures', () => {
+  const script = readFileSync(new URL('../agent/agy-review.ps1', import.meta.url), 'utf8');
+  const [code] = script.match(/\$script:liveText = ''[\s\S]*?\n\}/);
+  const run = `$utf8 = [Text.Encoding]::UTF8; $script:tries = 0
+function Invoke-WebRequest { $script:tries++; if ($script:tries -le 5) { throw 'offline' } }
+${code}
+foreach ($i in 1..8) { Send-Live 5 'claude' 9 "text $i" }
+$before = $script:tries
+$script:liveAt = (Get-Date).AddSeconds(-61)
+Send-Live 5 'claude' 9 'text 9'
+Send-Live 5 'claude' 9 'text 10'
+"$before,$($script:tries),$($script:liveFails)"`;
+  const ran = spawnSync('pwsh', ['-NoProfile', '-Command', run], { encoding: 'utf8' });
+  // Not every computer has PowerShell 7.
+  if (!ran.error) assert.equal(ran.stdout.trim(), '5,7,0', ran.stderr);
+});
+
+test('a chat that was closed loses its message box, and a failed refresh keeps the chat', async () => {
+  const page = readFileSync(new URL('../src/index.html', import.meta.url), 'utf8');
+  const [code] = page.match(/function room\([\s\S]*?\n\}/);
+  const writer = {};
+  const drawn = [];
+  const node = () => ({ isConnected: true, append() {}, replaceChildren() {} });
+  let answer = async () => ({ open: false });
+  const redraw = new Function('el', 'composer', 'given', `let redraw, shots; const seq = 1, document = { body: { append() {} } };
+const show = () => {}, toBottom = () => {}, live = () => {}, atBottom = () => false, placed = () => [], marksOf = () => [], actionBar = () => null;
+${code}; room(given); return redraw;`)(node, () => writer, {
+    data: { open: true }, fetcher: () => answer(), messages: () => [], extraRows: () => [], merges: () => [], pr: () => null,
+    placeholder: (d) => (d.open ? 'write' : ''), bar: (d) => { drawn.push(d.open); return []; },
+  });
+  assert.equal(writer.hidden, false);
+  answer = async () => { throw new Error('offline'); };
+  await redraw();
+  assert.equal(writer.hidden, false);
+  answer = async () => ({ open: false });
+  await redraw();
+  assert.equal(writer.hidden, true);
+  assert.deepEqual(drawn, [true, true, false]);
+});
+
 test('a button in a chat reads that chat again instead of opening the app anew', async () => {
   const page = readFileSync(new URL('../src/index.html', import.meta.url), 'utf8');
   const [code] = page.match(/async function reload\([\s\S]*?\n\}/);
   const run = async (redraw) => {
-    let loads = 0;
-    await new Function('redraw', 'load', `const seq = 1; ${code}; return reload();`)(redraw, () => { loads++; });
-    return loads;
+    const did = [];
+    await new Function('redraw', 'load', `${code}; return reload();`)(redraw && (async () => did.push('redraw')), () => did.push('load'));
+    return did;
   };
-  assert.equal(await run(async () => {}), 0);
-  assert.equal(await run(null), 0);
-  assert.equal(await run(async () => { throw new Error('offline'); }), 1);
+  assert.deepEqual(await run(true), ['redraw']);
+  assert.deepEqual(await run(null), []);
   assert.doesNotMatch(page.match(/function actions\([\s\S]*?\n\}/)[0], /current = null|\bload\(/);
 });
 

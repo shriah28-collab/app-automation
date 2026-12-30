@@ -99,7 +99,10 @@ $script:liveAt = [datetime]::MinValue
 function Send-Live($n, $who, $request, $text) {
     $text = "$text"
     if ($text.Length -gt 20000) { $text = $text.Substring(0, 20000) }
-    if ($null -eq $request -or $script:liveFails -ge 5) { return }
+    # Every AI in a chat runs in its own process, so one remembered text is enough. An audit has no request.
+    if ($null -eq $request) { return }
+    # Each failed try can hold the work up for 5 seconds, so after five of them it is tried once a minute.
+    if ($script:liveFails -ge 5 -and ((Get-Date) - $script:liveAt).TotalSeconds -lt 60) { return }
     # The studio drops a text after 30 seconds (src/live.js), so one that stands still is sent again before that.
     if ($text -ceq $script:liveText -and (-not $text -or ((Get-Date) - $script:liveAt).TotalSeconds -lt 10)) { return }
     $script:liveText = $text
