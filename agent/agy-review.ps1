@@ -165,9 +165,21 @@ function Invoke-Task($n, $title, $body, $request, $said, $history, $who, $mode) 
         if ($exists) { git checkout --quiet $branch } else { git checkout --quiet -b $branch }
         if ($LASTEXITCODE -ne 0) { return $false }
         # A chat goes on after its work is merged, so an old branch first takes the newest code.
+        $cancelled = ''
         if ($exists) {
-            git -c core.hooksPath=NUL -c user.name=Claude -c user.email=noreply@anthropic.com merge --quiet --no-edit "origin/$base"
-            if ($LASTEXITCODE -ne 0) { git merge --abort }
+            $cancelled = gh api "repos/$Repo/pulls?state=all&head=$($me):$branch" --jq '.[0] | select(.closed_at != null and .merged_at == null) | .number'
+            if ($LASTEXITCODE -ne 0) { return $false }
+            if ($cancelled) {
+                # Cancelled code must not come back with the next work: the files start again as the newest code.
+                # It stays in the branch history, so a normal push is enough.
+                $fresh = git -c user.name=Claude -c user.email=noreply@anthropic.com commit-tree "origin/$base^{tree}" -p HEAD -p "origin/$base" -m "Start again after cancelled #$cancelled"
+                if ($LASTEXITCODE -ne 0) { return $false }
+                git reset --quiet --hard $fresh
+                if ($LASTEXITCODE -ne 0) { return $false }
+            } else {
+                git -c core.hooksPath=NUL -c user.name=Claude -c user.email=noreply@anthropic.com merge --quiet --no-edit "origin/$base"
+                if ($LASTEXITCODE -ne 0) { git merge --abort }
+            }
         }
 
         $rules = Get-Instructions
@@ -179,7 +191,7 @@ function Invoke-Task($n, $title, $body, $request, $said, $history, $who, $mode) 
         # The owner may ask several AIs for a mockup, so each keeps its own file.
         if ($mode -eq 'mockup') { $note = "$note A new file name ends with -$who.html. Leave another AI's mockup as it is unless the owner asks you to change it." }
         $notes = ''
-        if ($pr) {
+        if ($pr -and -not $cancelled) {
             $notes = gh api "repos/$Repo/pulls/$pr/comments" --paginate --jq '.[] | select(.user.login == \"chatgpt-codex-connector[bot]\") | .path + \": \" + .body' | Out-String
             $agy = gh api "repos/$Repo/issues/$pr/comments" --paginate --jq ".[] | select(.user.login == \`"$me\`") | select(.body | startswith(\`"<!-- agy-review\`")) | .body" | Out-String
             $notes = "$notes`n$agy"
