@@ -13,8 +13,8 @@ test('the update chat shows only the owner and knows when it is stopped', () => 
 });
 
 test('a hand-over receipt names its note and is not a note itself', () => {
-  const [receipt] = updateState([c('<!-- update:me -->\nPC-র Claude-কে দেওয়া হয়েছে: চ্যাট #5\n<!-- handed:2026-01-01T00:00:00Z -->')], 'me').messages;
-  assert.equal(receipt.handed, '2026-01-01T00:00:00Z');
+  const [receipt] = updateState([c('<!-- update:me -->\nPC-র Claude-কে দেওয়া হয়েছে: চ্যাট #5\n<!-- handed:42 -->')], 'me').messages;
+  assert.equal(receipt.handed, 42);
   assert.equal(receipt.note, true);
   assert.equal(receipt.text.includes('handed'), false);
 });

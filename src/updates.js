@@ -19,9 +19,9 @@ export function updateState(comments, login) {
     if (!kind) continue;
     if (SWITCHED[kind]) stopped = kind === 'stop';
     const text = SWITCHED[kind] || clean(c.body);
-    // A hand-over receipt names the note it took, by that note's time.
-    const handed = c.body.match(/<!-- handed:([\dTZ:.-]+) -->/)?.[1];
-    if (text) messages.push({ who: kind === 'claude' ? 'claude' : 'me', text, at: c.created_at, ...((SWITCHED[kind] || handed) && { note: true }), ...(handed && { handed }) });
+    // A hand-over receipt names the note it took, by that note's comment id: ids only grow, times repeat.
+    const handed = c.body.match(/<!-- handed:(\d+) -->/)?.[1];
+    if (text) messages.push({ who: kind === 'claude' ? 'claude' : 'me', text, id: c.id, at: c.created_at, ...((SWITCHED[kind] || handed) && { note: true }), ...(handed && { handed: Number(handed) }) });
   }
   return { messages, stopped };
 }
