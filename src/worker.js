@@ -4,12 +4,13 @@ import { login, loggedIn } from './auth.js';
 import { AREAS, listAudits, readAudit, createAudit, createFullAudit, running, cancelAudits } from './audit.js';
 import { autoMerge, autoOn, setAuto, prHold } from './auto.js';
 import { readChat, sendChat } from './chat.js';
-import { createTask, findTask, readTask, sendTask, closeIssue, listChats, taskOfBranch } from './tasks.js';
+import { createTask, findTask, readTask, sendTask, closeIssue, listChats } from './tasks.js';
 import { preview, revert } from './release.js';
 import { publicKey, subscribe } from './push.js';
 import { checkNews } from './news.js';
 import { pcStatus } from './status.js';
 import { validImage, saveImage, readImage, isPc } from './images.js';
+import { readInstructions, saveInstructions } from './instructions.js';
 import sw from './sw.txt';
 
 const SECURITY = {
@@ -65,6 +66,13 @@ async function api(env, request, url) {
   if (forPc && !post) {
     return (await isPc(env, request.headers.get('x-pc-key'))) ? sendImage(env, forPc[1]) : json({ error: 'Not allowed' }, 403);
   }
+  if (!post && url.pathname === '/api/pc/instructions') {
+    if (!(await isPc(env, request.headers.get('x-pc-key')))) return json({ error: 'Not allowed' }, 403);
+    const repo = pickRepo(env, url.searchParams.get('repo'));
+    if (!repo) return json({ error: 'Not found' }, 404);
+    const text = await readInstructions({ ...env, TARGET_REPO: repo });
+    return new Response(text, { headers: { ...SECURITY, 'content-type': 'text/plain; charset=utf-8' } });
+  }
   if (!(await loggedIn(env, request))) return json({ error: 'লগইন করুন' }, 401);
 
   if (post && url.pathname === '/api/logout') {
@@ -93,7 +101,13 @@ async function api(env, request, url) {
   const main = env;
   env = { ...env, TARGET_REPO: repo };
 
-  if (!post && url.pathname === '/api/chats') return json({ chats: await listChats(env) });
+  if (url.pathname === '/api/instructions') {
+    if (!post) return json({ text: await readInstructions(env) });
+    const { text } = await request.json().catch(() => ({}));
+    return (await saveInstructions(env, text)) ? json({ ok: true }) : json({ error: 'সেভ করা গেল না (বেশি লম্বা হতে পারে)' }, 400);
+  }
+
+  if (!post && url.pathname === '/api/chats') return json({ project: repo.split('/')[1], chats: await listChats(env) });
 
   if (!post && url.pathname === '/api/prs') {
     const closed = url.searchParams.get('state') === 'closed';
@@ -196,8 +210,6 @@ async function api(env, request, url) {
   if ((await reviewPr(env, pr)).verdict !== 'pass') return json({ error: 'সব রিভিউ ও টেস্ট পাস করেনি' }, 409);
   const res = await gh(env, `/pulls/${number}/merge`, { method: 'PUT', body: JSON.stringify({ sha }) });
   if (!res.ok) return json({ error: (await res.json()).message }, 409);
-  const done = taskOfBranch(pr.head.ref);
-  if (done) await closeIssue(env, done);
   return json({ ok: true });
 }
 

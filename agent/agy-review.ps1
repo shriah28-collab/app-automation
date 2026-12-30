@@ -90,7 +90,7 @@ function Invoke-Claude($n, $dir, $prompt) {
     return $code -eq 0
 }
 
-function Invoke-Task($n, $title, $body, $request, $said) {
+function Invoke-Task($n, $title, $body, $request, $said, $history) {
     $branch = "claude/task-$n"
     $dir = Join-Path $env:TEMP "task-$n-$(Get-Date -Format yyyyMMddHHmmss)"
     gh repo clone $Repo $dir -- --quiet
@@ -102,6 +102,14 @@ function Invoke-Task($n, $title, $body, $request, $said) {
         $exists = $LASTEXITCODE -eq 0
         if ($exists) { git checkout --quiet $branch } else { git checkout --quiet -b $branch }
         if ($LASTEXITCODE -ne 0) { return $false }
+        # A chat goes on after its work is merged, so an old branch first takes the newest code.
+        if ($exists) {
+            git -c core.hooksPath=NUL -c user.name=Claude -c user.email=noreply@anthropic.com merge --quiet --no-edit "origin/$base"
+            if ($LASTEXITCODE -ne 0) { git merge --abort }
+        }
+
+        $rules = Get-Instructions
+        if ($null -eq $rules) { return $false }
 
         $pr = gh api "repos/$Repo/pulls?state=all&head=$($me):$branch" --jq '.[0].number // empty'
         $notes = ''
@@ -112,6 +120,12 @@ function Invoke-Task($n, $title, $body, $request, $said) {
         }
         $prompt = @"
 You are working on the owner's app in this folder. If there is an AGENTS.md, read it first and follow it. Do what the owner asks, keep the change small, and do not edit files under .github or .claude. You cannot run commands. Database changes go in a new file under supabase/migrations. Write short progress notes and the final answer in simple Bangla. If the owner only asks a question, answer it without changing files.
+
+PROJECT INSTRUCTIONS FROM THE OWNER (follow them):
+$rules
+
+CHAT SO FAR (for context only):
+$history
 
 TASK:
 $title
@@ -155,6 +169,21 @@ $notes
         Send-Comment $n "<!-- task-done:$request -->`nPR #$open"
         return $true
     } finally { Pop-Location }
+}
+
+# The owner's instructions for this project. $null means they could not be read.
+function Get-Instructions {
+    $file = Join-Path $env:TEMP 'studio-instructions.txt'
+    foreach ($try in 1..3) {
+        try {
+            Invoke-WebRequest -UseBasicParsing -Uri "$Studio/api/pc/instructions?repo=$Repo" -Headers @{ 'x-pc-key' = $pcKey } -OutFile $file
+            return [IO.File]::ReadAllText($file, $utf8)
+        } catch {
+            Write-Host "Project instructions not read: $($_.Exception.Message)"
+            if ($try -lt 3) { Start-Sleep -Seconds 20 }
+        }
+    }
+    return $null
 }
 
 # Saves the screenshots of a task into a folder that is removed before the commit.
@@ -202,7 +231,12 @@ function Invoke-Tasks {
         if (-not $claude) { Send-Comment $n "<!-- task-nocli:$request -->"; continue }
         Write-Host "Task #$n ..."
         $said = ($asked | ForEach-Object { $_.body.Replace('<!-- studio-msg -->', '').Trim() }) -join "`n---`n"
-        if (-not @(Invoke-Task $n $task.title $task.body $request $said)[-1]) { Send-Comment $n "<!-- task-failed:$request -->" }
+        $history = ($own | Where-Object { $_.body -match '^<!-- (studio-msg|task-part) -->' } | ForEach-Object {
+            $who = if ($_.body.StartsWith('<!-- studio-msg -->')) { 'OWNER' } else { 'CLAUDE' }
+            "$($who): $($_.body -replace '<!--.*?-->', '')".Trim()
+        }) -join "`n---`n"
+        if ($history.Length -gt 30000) { $history = $history.Substring($history.Length - 30000) }
+        if (-not @(Invoke-Task $n $task.title $task.body $request $said $history)[-1]) { Send-Comment $n "<!-- task-failed:$request -->" }
     }
 }
 

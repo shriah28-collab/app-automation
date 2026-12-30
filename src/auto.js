@@ -1,5 +1,4 @@
 import { gh, ghJson, ghAll, reviewPr, isOwn, searchOwn } from './github.js';
-import { closeIssue, taskOfBranch } from './tasks.js';
 
 // The switch is an issue only the owner can have created: open means on.
 const TITLE = '[setting] auto-merge';
@@ -72,8 +71,6 @@ export async function autoMerge(env, now = Date.now()) {
     if (await prHold(at, pr)) continue;
     const res = await gh(at, `/pulls/${pr.number}/merge`, { method: 'PUT', body: JSON.stringify({ sha: pr.head.sha }) });
     if (!res.ok) continue;
-    const task = taskOfBranch(pr.head.ref);
-    if (task) await closeIssue(at, task);
     return pr.number;
   }
   return null;

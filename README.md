@@ -11,6 +11,9 @@ Off by default; switched in the app (stored as the open/closed state of the issu
 - Notifications are web push without payload; keys and subscriptions live in the KV namespace `NEWS`.
 - The PC is shown as on while the agent keeps the `[setting] pc-status` issue fresh.
 
+## Projects
+Each repository is a project with its own chats (tasks) and instructions. Instructions are kept in KV; the PC reads them with its key before each task. A chat stays open until the owner closes it.
+
 ## Cloudflare secrets
 - `APP_PASSWORD`: at least 12 characters.
 - `GITHUB_TOKEN`: fine-grained token for all of the owner's repositories (or only the ones to show). Permissions: Pull requests (read and write), Contents (read and write), Actions (read), Issues (read and write).
