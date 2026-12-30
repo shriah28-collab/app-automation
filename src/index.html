@@ -116,6 +116,8 @@ body.in .bottom{left:var(--side)}
 code,.code{font-family:ui-monospace,monospace;font-size:13px;background:color-mix(in srgb,var(--text) 9%,transparent);border-radius:5px}code{padding:1px 4px}.code{padding:8px;margin:5px 0}
 .foot{display:flex;gap:8px;align-items:center;justify-content:flex-end}.msg .copy{background:none;border:0;padding:6px 8px;margin:-2px auto -2px -8px;font-size:12px;color:var(--mute)}
 #over{position:fixed;inset:0;z-index:5;background:var(--bg);overflow-y:auto;overscroll-behavior:contain}#over>.pad{max-width:760px;margin:auto}#over h2{font-size:17px;margin:0;overflow-wrap:anywhere}
+#over.view{display:flex;flex-direction:column}#over.view>.pad{flex:1;max-width:none;width:100%;padding:0;display:flex}#over.view iframe{flex:1;border:0;background:#fff}
+.md a,.day a{color:var(--codex);text-decoration:underline;overflow-wrap:anywhere}.day>div>a{display:inline-block;padding:11px 8px}
 summary{cursor:pointer;padding:6px 0;overflow-wrap:anywhere}
 .diff{font:12px/1.5 ui-monospace,monospace;overflow-x:auto;white-space:pre;overflow-wrap:normal}.diff div{width:max-content;min-width:100%}
 .find{padding:10px 12px 4px;display:grid;gap:8px}.find>div:first-child{display:flex;gap:8px}.find input{flex:1;min-width:0}
@@ -177,11 +179,34 @@ function btn(text, onclick, props = {}) {
 }
 const num = (n) => Number(n).toLocaleString('bn-BD');
 
-// Bold and code inside one line. A lone ** is dropped.
+// The mockups of the open chat. A message that names one of them becomes a link to it.
+let shots = [];
+const shotPath = (m) => new URLSearchParams(m.url.split('?')[1]).get('path');
+// The folders written must fit too, so that another file with the same name never opens. A bare name must fit one mockup only.
+function shot(text) {
+  if (/^https?:/.test(text)) return shots.find((m) => text.includes(`/${shotPath(m)}`));
+  const name = text.match(/^\/?([\w/-]+\.html)$/)?.[1];
+  if (!name) return;
+  const found = shots.filter((m) => `/${shotPath(m)}`.endsWith(`/${name}`));
+  return found.length === 1 ? found[0] : undefined;
+}
+// A mockup opens inside the studio, so it has the login and the back button closes it.
+function viewShot(m) {
+  overlay(`মকআপ${m.name ? `: ${m.name}` : ''}`, el('iframe', { src: m.url, sandbox: 'allow-scripts allow-forms', title: 'মকআপ' }));
+  $('over').classList.add('view');
+}
+const shotLink = (m, ...text) => el('a', { href: m.url, onclick: (e) => { e.preventDefault(); viewShot(m); } }, ...text);
+
+// Bold, code and links inside one line. A lone ** is dropped.
 function inline(text) {
-  return text.split(/(\*\*.+?\*\*|`[^`]+`)/).map((part) => {
+  return text.split(/(\*\*.+?\*\*|`[^`]+`|https?:\/\/[^\s<>()\[\]"'`*।]*[^\s<>()\[\]"'`*।.,:;!?]|[\w/-]+\.html)/).map((part) => {
     if (/^\*\*.+\*\*$/.test(part)) return el('b', {}, ...inline(part.slice(2, -2).trim()));
-    if (/^`.+`$/.test(part)) return el('code', {}, part.slice(1, -1));
+    const code = /^`.+`$/.test(part);
+    const bare = code ? part.slice(1, -1) : part;
+    const found = shot(bare);
+    if (found) return shotLink(found, bare);
+    if (code) return el('code', {}, bare);
+    if (/^https?:\/\//.test(part)) return el('a', { href: part, target: '_blank', rel: 'noopener noreferrer' }, part);
     return part.replaceAll('**', '');
   });
 }
@@ -292,6 +317,7 @@ function show(...nodes) {
   document.querySelector('.bottom')?.remove();
   document.querySelector('.fab')?.remove();
   $('over')?.remove();
+  shots = [];
   $('main').replaceChildren(...nodes.filter(Boolean));
 }
 
@@ -361,6 +387,7 @@ function stageText(at, who) {
 function why(p) {
   if (p.state !== 'open') return '';
   if (p.draft) return 'এটা এখনো ড্রাফট।';
+  if (p.mockupOnly && p.verdict === 'pass') return 'শুধু মকআপ: লিংকে চাপলে খুলবে। Merge বন্ধ।';
   const bad = [p.tests === 'fail' && 'টেস্ট ফেল করেছে', p.codex.status === 'fail' && 'Codex সমস্যা পেয়েছে', p.codex.status === 'error' && 'Codex রিভিউ চালাতে পারেনি', p.agy.status === 'fail' && 'Agy সমস্যা পেয়েছে'].filter(Boolean);
   if (bad.length) return `${bad.join(', ')}।`;
   const wait = [p.tests === 'waiting' && 'টেস্ট', p.codex.status === 'waiting' && 'Codex-এর রিভিউ'].filter(Boolean);
@@ -539,6 +566,7 @@ const STATES = { ask: 'অনুমতি লাগবে', merge: 'Merge-এর
 function chatStateOf(c) {
   if (c.chat?.waiting.length) return 'working';
   if (c.chat?.ask) return 'ask';
+  if (c.pr?.mockupOnly && c.pr.verdict === 'pass' && !c.pr.draft) return 'answered';
   if (c.pr) return c.pr.verdict === 'waiting' || c.pr.draft ? 'review' : c.pr.verdict === 'pass' ? 'merge' : 'fail';
   if (!c.chat || c.chat.last === 'me') return 'chat';
   return c.chat.note ? 'stopped' : 'answered';
@@ -547,7 +575,7 @@ function chatLine(c) {
   const names = (list) => list.map((n) => WHO[n]).join(', ');
   if (c.state === 'working') return `${names(c.chat.waiting)}: ${pc && !pc.online ? 'PC চালু হলে শুরু করবে' : 'কাজ করছে…'}`;
   if (c.state === 'ask') return 'আপনার অনুমতি লাগবে';
-  if (c.pr) return `${STATES[c.state]} · ${why(c.pr)}`;
+  if (c.pr) return `${c.pr.mockupOnly && c.state === 'answered' ? 'মকআপ তৈরি' : STATES[c.state]} · ${why(c.pr)}`;
   if (c.state === 'answered') return `${WHO[c.chat.last]} উত্তর দিয়েছে`;
   return c.state === 'stopped' ? `${WHO[c.chat.last]} কাজটা শেষ করেনি` : STATES[c.state];
 }
@@ -877,7 +905,6 @@ function actions(p, inChat) {
     try { await call(path, body); if (!stay) { current = null; kind = null; } load(); } catch (err) { alert(err.message); load(); }
   };
   const list = [];
-  for (const m of p?.mockups || []) list.push(btn(m.name ? `মকআপ: ${m.name}` : 'মকআপ দেখো', () => window.open(m.url, '_blank', 'noopener'), { className: 'primary' }));
   if (p) list.push(btn('কী বদলেছে', () => changes(p)));
   if (p?.preview) {
     list.push(btn('প্রিভিউ', () => {
@@ -886,7 +913,7 @@ function actions(p, inChat) {
   }
   if (p?.state === 'open') {
     if (p.verdict === 'fail' && !p.draft && !inChat) list.push(btn('Claude-কে ডাকো', act(`#${p.number} ঠিক করতে ডাকবেন? যে চ্যাট এই PR দেখছে শুধু সেটাই সাড়া দেবে।`, `/api/prs/${p.number}/fix`, { sha: p.sha }, true)));
-    list.push(btn('Merge', act(`${p.agy.status === 'skipped' ? 'Agy ছাড়া রিভিউ! ' : ''}#${p.number} "${p.base}"-এ merge করবেন? এতে লাইভ অ্যাপ বদলে যাবে।`, `/api/prs/${p.number}/merge`, { sha: p.sha }), { className: 'primary', disabled: p.verdict !== 'pass' || p.draft }));
+    list.push(btn('Merge', act(`${p.agy.status === 'skipped' ? 'Agy ছাড়া রিভিউ! ' : ''}#${p.number} "${p.base}"-এ merge করবেন? এতে লাইভ অ্যাপ বদলে যাবে।`, `/api/prs/${p.number}/merge`, { sha: p.sha }), { className: 'primary', disabled: p.verdict !== 'pass' || p.draft || p.mockupOnly }));
     list.push(btn('বাতিল', act(`#${p.number} বাতিল করবেন?${inChat ? ' Merge না হওয়া কোড বাতিল হবে, চ্যাট খোলা থাকবে।' : ''}`, `/api/prs/${p.number}/close`, {}, inChat)));
   }
   if (p?.state === 'merged') list.push(btn('আগের অবস্থায় ফেরাও', act(`#${p.number}-এর আগের অবস্থায় লাইভ অ্যাপ ফেরাবেন? ডেটাবেসের কোনো বদল ফিরবে না।`, `/api/prs/${p.number}/revert`, {})));
@@ -901,6 +928,7 @@ function room({ data, fetcher, messages, extraRows, placeholder, send, bar, pr, 
   const draw = (next) => {
     const stick = atBottom();
     const p = pr(next);
+    shots = p?.mockups || [];
     box.replaceChildren(
       ...[
         p && el('div', { className: 'day' }, `রিভিউ: ${label[p.verdict]} · Codex ${label[p.codex.status]} · Agy ${label[p.agy.status]} · টেস্ট ${label[p.tests]}`),
@@ -908,6 +936,7 @@ function room({ data, fetcher, messages, extraRows, placeholder, send, bar, pr, 
         p?.state === 'merged' && el('div', { className: 'day' }, mergedLabel(p.by)),
         p?.auto && p.hold && el('div', { className: 'day waiting' }, `অটো মার্জ হবে না, আপনার Merge লাগবে। ${p.hold}`),
         ...messages(next).map((m) => bubble(m, !!fix && m.fixable, fix)),
+        shots.length && el('div', { className: 'day' }, ...shots.map((m) => el('div', {}, shotLink(m, `মকআপ খুলুন${m.name ? `: ${m.name}` : ''}`)))),
         ...extraRows(next),
       ].filter(Boolean));
     barBox.replaceChildren(bar(next));

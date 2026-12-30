@@ -180,15 +180,26 @@ export function verdict(codex, agy, tests) {
   return all.every((s) => s === 'pass') ? 'pass' : 'waiting';
 }
 
+// A mockup is one self-contained page with made-up data under public/mockups.
+export const MOCKUP = /^public\/mockups\/[\w-]+(\/[\w-]+)*\.html$/;
+// GitHub lists at most 3000 files of a pull request, and a list of pull requests does not say how many there are.
+const listed = (files) => (files.length < 3000 ? files.length : Infinity);
+// A change that holds nothing else needs no review.
+export const onlyMockups = (files, total = listed(files)) =>
+  files.length > 0 && total <= files.length && files.every((f) => MOCKUP.test(f.filename) && (!f.previous_filename || MOCKUP.test(f.previous_filename)));
+
 export async function reviewPr(env, pr) {
   const sha = pr.head.sha;
-  const [comments, inline, runs] = await Promise.all([
+  const [files, comments, inline, runs] = await Promise.all([
+    ghAll(env, `/pulls/${pr.number}/files`),
     ghAll(env, `/issues/${pr.number}/comments`),
     ghAll(env, `/pulls/${pr.number}/comments`),
     ghJson(env, `/actions/runs?head_sha=${sha}&per_page=100`),
   ]);
-  const codex = codexReview(comments, inline, sha);
-  const agy = agyOrSkip(agyReview(comments, sha, env.TARGET_REPO.split('/')[0]), codex);
+  const mockupOnly = onlyMockups(files, pr.changed_files);
+  const skipped = { status: 'skipped', text: '', findings: [] };
+  const codex = mockupOnly ? skipped : codexReview(comments, inline, sha);
+  const agy = mockupOnly ? skipped : agyOrSkip(agyReview(comments, sha, env.TARGET_REPO.split('/')[0]), codex);
   const tests = testStatus(runs.workflow_runs, runs.total_count);
   return {
     number: pr.number,
@@ -203,7 +214,8 @@ export async function reviewPr(env, pr) {
     codex,
     agy,
     tests,
-    verdict: verdict(codex.status, agy.status, tests),
+    mockupOnly,
+    verdict: mockupOnly ? tests : verdict(codex.status, agy.status, tests),
   };
 }
 

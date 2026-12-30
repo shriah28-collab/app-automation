@@ -5,7 +5,7 @@ import { AREAS, listAudits, readAudit, createAudit, createFullAudit, running, ca
 import { autoMerge, autoFor, autoOn, setAuto, projectOn, setProject, prHold, markMerged, mergedBy, mergedIn } from './auto.js';
 import { readChat, sendChat } from './chat.js';
 import { createTask, findTask, readTask, sendTask, closeIssue, stopTask, listChats, taskPr, taskState } from './tasks.js';
-import { preview, revert } from './release.js';
+import { preview, revert, mockupPage } from './release.js';
 import { listHistory, searchTasks } from './history.js';
 import { publicKey, subscribe, unsubscribe } from './push.js';
 import { checkNews, readOff, saveOff } from './news.js';
@@ -301,7 +301,9 @@ async function api(env, request, url) {
     if ((await reviewPr(env, pr)).verdict !== 'fail') return json({ error: 'এই PR ফেল করেনি' }, 409);
     return (await callClaude(env, number, sha)) ? json({ ok: true }) : json({ error: 'এই কোডের জন্য আগেই ডাকা হয়েছে' }, 409);
   }
-  if ((await reviewPr(env, pr)).verdict !== 'pass') return json({ error: 'সব রিভিউ ও টেস্ট পাস করেনি' }, 409);
+  const checked = await reviewPr(env, pr);
+  if (checked.mockupOnly) return json({ error: 'মকআপ Merge হয় না' }, 409);
+  if (checked.verdict !== 'pass') return json({ error: 'সব রিভিউ ও টেস্ট পাস করেনি' }, 409);
   const res = await gh(env, `/pulls/${number}/merge`, { method: 'PUT', body: JSON.stringify({ sha }) });
   if (!res.ok) return json({ error: (await res.json()).message }, 409);
   await markMerged(env, repo, Number(number), 'you');
@@ -322,6 +324,12 @@ export default {
       } catch (e) {
         return json({ error: e.message }, 502);
       }
+    }
+    if (url.pathname === '/mockup') {
+      const repo = pickRepo(env, url.searchParams.get('repo'));
+      if (!(await loggedIn(env, request))) return new Response('<meta charset="utf-8"><meta name="viewport" content="width=device-width"><p>আগে স্টুডিওতে লগইন করুন, তারপর আবার "মকআপ দেখো" চাপুন।</p><a href="/">স্টুডিও খুলুন</a>', { status: 401, headers: { 'content-type': 'text/html; charset=utf-8' } });
+      const found = repo && (await mockupPage({ ...env, TARGET_REPO: repo }, url.searchParams.get('sha') || '', url.searchParams.get('path') || ''));
+      return found || new Response('Mockup not found.', { status: 404 });
     }
     if (url.pathname === '/sw.js') return new Response(sw, { headers: { 'content-type': 'text/javascript', 'cache-control': 'no-cache' } });
     if (url.pathname === '/manifest.json') return Response.json(manifest);

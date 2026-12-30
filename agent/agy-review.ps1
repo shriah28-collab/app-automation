@@ -34,6 +34,7 @@ if (-not $codex) { Write-Host 'codex CLI not found: audits will use agy only.' }
 $tried = @{}
 $seenTask = @{}
 $fixSeen = @{}
+$mockOnly = @{}
 $Studio = 'https://app-automation.sh-ri-ah28.workers.dev'
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
@@ -796,6 +797,11 @@ function Get-PendingReviews {
         $marker = "<!-- agy-review:$sha -->"
         $own = Get-OwnComments $n
         if ($null -eq $own -or (Test-Marker $own $marker)) { continue }
+        # A change that only holds mockup pages needs no review. The studio (src/github.js) skips it the same way.
+        if ($mockOnly["$Repo#$sha"]) { continue }
+        $files = @(gh api "repos/$Repo/pulls/$n/files?per_page=100" --paginate --jq '.[] | .filename, (.previous_filename // empty)')
+        # A failed or cut-off list is never read as "only mockups".
+        if ($LASTEXITCODE -eq 0 -and $files.Count -and $files.Count -lt 3000 -and -not @($files | Where-Object { $_ -cnotmatch '^public/mockups/[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*\.html$' }).Count) { $mockOnly["$Repo#$sha"] = $true; continue }
 
         $pr
     }

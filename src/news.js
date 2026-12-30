@@ -52,7 +52,7 @@ async function events(env, now) {
     const r = await reviewPr(p.at, pr);
     const task = taskOfBranch(r.ref);
     const url = task ? p.link('task', task) : p.link('pr', r.number);
-    if (r.verdict === 'pass') add(p, 'merge', `merge:${r.number}:${r.sha}`, `Merge লাগবে: ${r.title}`, url);
+    if (r.verdict === 'pass' && !r.mockupOnly) add(p, 'merge', `merge:${r.number}:${r.sha}`, `Merge লাগবে: ${r.title}`, url);
     const tests = r.tests === 'fail';
     if (r.verdict === 'fail') add(p, tests ? 'tests' : 'fail', `fail:${r.number}:${r.sha}`, `${tests ? 'টেস্ট' : 'রিভিউ'} ফেল: ${r.title}`, url);
   }
