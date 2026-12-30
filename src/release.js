@@ -9,16 +9,22 @@ export function previewLink(comments, sha) {
 }
 
 // A mockup is a plain page with made-up data, so it opens directly and needs no login.
-export function mockupLink(files, link) {
-  const file = files.find((f) => f.status !== 'removed' && /^public\/mockups\/[\w-]+(\/[\w-]+)*\.html$/.test(f.filename));
-  if (!file || !link) return { preview: link, mockup: '' };
+export function mockupLinks(files, link) {
+  const found = files.filter((f) => f.status !== 'removed' && /^public\/mockups\/[\w-]+(\/[\w-]+)*\.html$/.test(f.filename));
+  if (!found.length || !link) return { preview: link, mockups: [] };
   const onlyMockups = files.every((f) => f.filename.startsWith('public/mockups/'));
-  return { preview: onlyMockups ? '' : link, mockup: `${link}/${file.filename.slice('public/'.length)}` };
+  const mockups = found.map((f, i) => {
+    // The PC ends a mockup's file name with the AI that made it.
+    const ai = f.filename.match(/-(claude|codex|agy)\.html$/)?.[1];
+    const name = found.length === 1 ? '' : ai ? ai[0].toUpperCase() + ai.slice(1) : String(i + 1);
+    return { name, url: `${link}/${f.filename.slice('public/'.length)}` };
+  });
+  return { preview: onlyMockups ? '' : link, mockups };
 }
 
 export async function preview(env, pr) {
   const [comments, files] = await Promise.all([ghAll(env, `/issues/${pr.number}/comments`), ghAll(env, `/pulls/${pr.number}/files`)]);
-  return mockupLink(files, previewLink(comments, pr.head.sha));
+  return mockupLinks(files, previewLink(comments, pr.head.sha));
 }
 
 const post = (env, path, body, method = 'POST') => ghJson(env, path, { method, body: JSON.stringify(body) });

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { taskState, taskOfBranch } from '../src/tasks.js';
 import { readBeat } from '../src/status.js';
-import { previewLink, mockupLink, revert } from '../src/release.js';
+import { previewLink, mockupLinks, revert } from '../src/release.js';
 import { allowed, publicKey, subscribe, token, unsubscribe } from '../src/push.js';
 import { checkNews } from '../src/news.js';
 
@@ -132,9 +132,12 @@ test('a screenshot is stored privately and only this PC can fetch it', async () 
 test('a mockup opens directly', () => {
   const link = 'https://1-x.a.workers.dev';
   const mock = { filename: 'public/mockups/shop.html', status: 'added' };
-  assert.deepEqual(mockupLink([mock], link), { preview: '', mockup: `${link}/mockups/shop.html` });
-  assert.deepEqual(mockupLink([mock, { filename: 'src/a.tsx' }], link), { preview: link, mockup: `${link}/mockups/shop.html` });
-  assert.deepEqual(mockupLink([{ filename: 'src/a.tsx' }], link), { preview: link, mockup: '' });
-  assert.deepEqual(mockupLink([{ filename: 'public/mockups/../x.html' }], link), { preview: link, mockup: '' });
-  assert.deepEqual(mockupLink([mock], ''), { preview: '', mockup: '' });
+  const one = [{ name: '', url: `${link}/mockups/shop.html` }];
+  assert.deepEqual(mockupLinks([mock], link), { preview: '', mockups: one });
+  assert.deepEqual(mockupLinks([mock, { filename: 'src/a.tsx' }], link), { preview: link, mockups: one });
+  assert.deepEqual(mockupLinks([{ filename: 'src/a.tsx' }], link), { preview: link, mockups: [] });
+  assert.deepEqual(mockupLinks([{ filename: 'public/mockups/../x.html' }], link), { preview: link, mockups: [] });
+  assert.deepEqual(mockupLinks([mock], ''), { preview: '', mockups: [] });
+  const many = [{ filename: 'public/mockups/a-codex.html' }, { filename: 'public/mockups/a-agy.html' }];
+  assert.deepEqual(mockupLinks(many, link).mockups.map((m) => m.name), ['Codex', 'Agy']);
 });

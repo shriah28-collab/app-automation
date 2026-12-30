@@ -590,7 +590,7 @@ function actions(p, extra) {
     try { await call(path, body); if (!stay) { current = null; kind = null; } load(); } catch (err) { alert(err.message); load(); }
   };
   const list = [];
-  if (p?.mockup) list.push(btn('মকআপ দেখো', () => window.open(p.mockup, '_blank', 'noopener'), { className: 'primary' }));
+  for (const m of p?.mockups || []) list.push(btn(m.name ? `মকআপ: ${m.name}` : 'মকআপ দেখো', () => window.open(m.url, '_blank', 'noopener'), { className: 'primary' }));
   if (p?.preview) {
     list.push(btn('প্রিভিউ', () => {
       if (confirm('প্রিভিউ আসল ডেটাবেসেই চলে। সেখানে কিছু সেভ বা মুছলে সত্যি সত্যি হবে। খুলবেন?')) window.open(p.preview, '_blank', 'noopener');
