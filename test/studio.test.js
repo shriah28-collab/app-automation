@@ -12,6 +12,7 @@ import { readAreas, saveAreas } from '../src/audit.js';
 import { checkNews, saveOff } from '../src/news.js';
 import { searchTasks } from '../src/history.js';
 import { changedFiles } from '../src/github.js';
+import { Live, readLive, saveLive } from '../src/live.js';
 
 const at = '2026-01-01T00:00:00Z';
 const kv = (data = {}) => ({
@@ -192,6 +193,33 @@ test('the changed files are summed up, and a long one is cut', async (t) => {
   const got = await changedFiles({ TARGET_REPO: 'me/files' }, 1);
   assert.deepEqual([got.count, got.add, got.del], [2, 2, 1]);
   assert.deepEqual(got.files.map((f) => [f.patch.length, f.cut]), [[15000, true], [0, false]]);
+});
+
+test('a text that is being written is kept per chat, and an old one is left out', async (t) => {
+  const rooms = {};
+  const env = { LIVE: { idFromName: (name) => name, get: (id) => { rooms[id] ??= new Live(); return { fetch: (url, init) => rooms[id].fetch(new Request(url, init)) }; } } };
+  assert.equal(await saveLive(env, 'me/App', 5, { who: 'claude', req: 9, text: 'আমি দেখছি' }), true);
+  assert.deepEqual(await readLive(env, 'me/app', '5'), { claude: { req: 9, text: 'আমি দেখছি' } });
+  assert.deepEqual(await readLive(env, 'me/app', 6), {});
+  assert.equal(await saveLive(env, 'me/app', 5, { who: 'me', req: 9, text: 'x' }), false);
+  const now = Date.now();
+  t.mock.method(Date, 'now', () => now + 60000);
+  assert.deepEqual(await readLive(env, 'me/app', 5), {});
+  assert.deepEqual(await readLive({}, 'me/app', 5), {});
+});
+
+test('a button in a chat reads that chat again instead of opening the app anew', async () => {
+  const page = readFileSync(new URL('../src/index.html', import.meta.url), 'utf8');
+  const [code] = page.match(/async function reload\([\s\S]*?\n\}/);
+  const run = async (redraw) => {
+    let loads = 0;
+    await new Function('redraw', 'load', `const seq = 1; ${code}; return reload();`)(redraw, () => { loads++; });
+    return loads;
+  };
+  assert.equal(await run(async () => {}), 0);
+  assert.equal(await run(null), 0);
+  assert.equal(await run(async () => { throw new Error('offline'); }), 1);
+  assert.doesNotMatch(page.match(/function actions\([\s\S]*?\n\}/)[0], /current = null|\bload\(/);
 });
 
 // The room hands what `bar` gives to actionBar, which takes a list of buttons.

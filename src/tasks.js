@@ -109,13 +109,13 @@ export async function taskPr(env, number) {
 export async function readTask(env, issue) {
   const [comments, pr, pulls] = await Promise.all([ghAll(env, `/issues/${issue.number}/comments`), taskPr(env, issue.number), taskPulls(env, issue.number)]);
   const merges = pulls.filter((p) => p.merged_at).map((p) => ({ number: p.number, at: p.merged_at }));
-  const { messages, waiting, working } = taskState(issue, comments, owner(env));
+  const { messages, waiting, working, latest } = taskState(issue, comments, owner(env));
   if (pr) {
     // The PR's own first message repeats the task, so it is left out.
     messages.push(...(await readChat(env, pr)).slice(1).map((m) => ({ ...m, pr: true })));
     messages.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
   }
-  return { number: issue.number, title: issue.title.slice(7), open: issue.state === 'open', working, waiting, messages, merges, pr };
+  return { number: issue.number, title: issue.title.slice(7), open: issue.state === 'open', working, waiting, asked: latest, messages, merges, pr };
 }
 
 // The marker answers the request, so the PC ends that work and does not start it again.

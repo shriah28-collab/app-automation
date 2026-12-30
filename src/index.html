@@ -80,10 +80,10 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14.5px/1.55 inherit;font-fa
 .mark{margin:-3px 8px 10px;text-align:center;font-size:11.5px;font-weight:600;overflow-wrap:anywhere}
 .day{width:fit-content;max-width:100%;margin:6px auto 12px;background:var(--in);border:1px solid var(--line);color:var(--mute);font-size:12.5px;padding:4px 12px;border-radius:12px}
 .day.waiting{color:var(--wait)}.day.fail{color:var(--fail)}.day.pass{color:var(--pass)}
-.msg{max-width:92%;width:fit-content;margin:0 0 11px;padding:10px 12px 6px;border:1px solid var(--line);border-radius:4px 16px 16px 16px;background:var(--in);overflow-wrap:anywhere}
-.msg.me{margin-left:auto;max-width:86%;border-radius:16px 4px 16px 16px;background:var(--out)}
+.msg{max-width:100%;width:fit-content;margin:0 0 11px;padding:10px 12px 6px;border:1px solid var(--line);border-radius:4px 16px 16px 16px;background:var(--in);overflow-wrap:anywhere}
+.msg.me{margin-left:auto;border-radius:16px 4px 16px 16px;background:var(--out)}
 .who{font-size:12.5px;font-weight:700}.claude .who{color:var(--claude)}.codex .who{color:var(--codex)}.agy .who{color:var(--agy)}
-.msg.me .who{display:none}
+.me .who{color:var(--green)}
 .msg time{display:block;text-align:right;font-size:11px;color:var(--mute)}
 .msg .fix{margin:6px 0 4px;padding:5px 14px;font-size:13px;background:var(--soft);color:var(--green);border-color:var(--green)}
 .sev{font-size:12px;font-weight:700}
@@ -199,7 +199,7 @@ function setLang(next) {
 
 const label = { pass: t('পাস', 'passed'), fail: t('ফেল', 'failed'), waiting: t('অপেক্ষা', 'waiting'), error: t('ব্যর্থ', 'error'), skipped: t('বাদ', 'skipped') };
 const TABS = { open: t('হোম', 'Home'), audit: t('পুরনো অডিট', 'Old audits'), closed: t('ইতিহাস', 'History') };
-const WHO = { claude: 'Claude', codex: 'Codex', agy: 'Agy', me: t('আপনি', 'You') };
+const WHO = { claude: 'Claude', codex: 'Codex', agy: 'Agy', me: 'AhsaN' };
 const SEVERITY = { HIGH: ['fail', t('গুরুতর', 'High')], MEDIUM: ['waiting', t('মাঝারি', 'Medium')], LOW: ['pass', t('ছোট', 'Low')] };
 const LOADING = t('লোড হচ্ছে…', 'Loading…');
 let tab = 'open';
@@ -457,7 +457,17 @@ async function call(path, body, at = repo) {
   return data;
 }
 
+// Set while a chat is open: reads it again and changes only what is different.
+let redraw = null;
+// After a button in a chat. The chat stays on the screen, at the same place.
+async function reload() {
+  const mine = seq;
+  if (!redraw) return;
+  try { await redraw(); } catch { if (mine === seq) load(); }
+}
+
 function show(...nodes) {
+  redraw = null;
   document.querySelector('.bottom')?.remove();
   $('over')?.remove();
   shots = [];
@@ -775,7 +785,7 @@ function updatesRoom(data) {
   const flip = (stop) => async (e) => {
     if (!await ask(stop ? t('থামাতে বলবেন?', 'Ask Claude to stop?') : t('আবার চালু করবেন?', 'Let Claude go on?'), stop ? t('Claude পরের ধাপে থামবে, চলমান ধাপটা শেষ হয়ে যেতে পারে।', 'Claude stops at its next step; the running step may still finish.') : '', stop ? t('থামাও', 'Stop') : t('চালু করো', 'Go on'), stop)) return;
     e.target.disabled = true;
-    try { await call('/api/updates', { stop }); load(); } catch (err) { say(err.message, true); e.target.disabled = false; }
+    try { await call('/api/updates', { stop }); reload(); } catch (err) { say(err.message, true); e.target.disabled = false; }
   };
   // The studio's own Claude starts right away, on the last note with the latest updates for context.
   const hand = async (e) => {
@@ -947,7 +957,12 @@ function bubble(m, fixable, fix = fixBug) {
       el('time', {}, when(m.at))),
     bug && btn(t('ঠিক করো', 'Fix it'), (e) => fix(e.target, m.text), { className: 'fix' }));
 }
-const typing = (who, text, stop) => el('div', { className: `msg ${who}` }, el('div', { className: 'who' }, WHO[who]), el('div', { className: 'typing' }, text), stop && btn(t('থামাও', 'Stop'), stop, { className: 'fix' }));
+// words: what it has written so far.
+function typing(who, text, stop, words) {
+  const node = el('div', { className: `msg ${who}` }, el('div', { className: 'who' }, WHO[who]), el('div', { className: 'words' }, words && md(words)), el('div', { className: 'typing' }, text), stop && btn(t('থামাও', 'Stop'), stop, { className: 'fix' }));
+  node.dataset.writing = who;
+  return node;
+}
 
 const askFix = () => ask(t('Claude-কে কাজটা দেবেন?', 'Give this to Claude?'), t('আগে যাচাই করবে সমস্যাটা সত্যি কিনা, তারপর ঠিক করবে।', 'It first checks whether the problem is real, then fixes it.'), t('কাজ দাও', 'Give it'));
 async function fixBug(button, text) {
@@ -1173,16 +1188,17 @@ async function changes(p) {
 // The buttons of a pull request. inChat: they are in an open task chat, which stays open when its pull request is cancelled.
 function actions(p, inChat) {
   if (!p) return [];
-  const act = (question, path, body, done, stay) => async (e) => {
+  const act = (question, path, body, done) => async (e) => {
     if (!await ask(...question)) return;
     e.target.disabled = true;
-    try { await call(path, body); say(done); if (!stay) { current = null; kind = null; } load(); } catch (err) { say(err.message, true); load(); }
+    try { await call(path, body); say(done); } catch (err) { say(err.message, true); }
+    reload();
   };
   const open = p.state === 'open';
   const list = [];
   if (open && p.verdict === 'fail' && !p.draft && !inChat) {
     list.push(btn(t('Claude-কে ডাকো', 'Call Claude'), act([t(`#${p.number} ঠিক করতে ডাকবেন?`, `Call Claude to fix #${p.number}?`), t('যে চ্যাট এই PR দেখছে শুধু সেটাই সাড়া দেবে।', 'Only the chat that watches this PR will respond.'), t('ডাকো', 'Call')],
-      `/api/prs/${p.number}/fix`, { sha: p.sha }, t('Claude-কে ডাকা হয়েছে', 'Claude was called'), true), { className: 'primary' }));
+      `/api/prs/${p.number}/fix`, { sha: p.sha }, t('Claude-কে ডাকা হয়েছে', 'Claude was called')), { className: 'primary' }));
   }
   list.push(btn(t('কী বদলেছে', 'View changes'), () => changes(p)));
   if (open && !p.mockupOnly) {
@@ -1200,7 +1216,7 @@ function actions(p, inChat) {
   }
   if (open) {
     list.push(btn(t('কোড বাতিল', 'Discard code'), act([t(`#${p.number} বাতিল করবেন?`, `Discard #${p.number}?`), inChat ? t('Merge না হওয়া কোড বাতিল হবে, চ্যাট খোলা থাকবে।', 'The unmerged code is discarded. The chat stays open.') : '', t('বাতিল করো', 'Discard'), true],
-      `/api/prs/${p.number}/close`, {}, t('বাতিল হয়েছে', 'Discarded'), inChat), { className: 'danger' }));
+      `/api/prs/${p.number}/close`, {}, t('বাতিল হয়েছে', 'Discarded')), { className: 'danger' }));
   }
   if (p.state === 'merged') {
     list.push(btn(t('আগের অবস্থায় ফেরাও', 'Undo this change'), act([t('আগের অবস্থায় ফেরাবেন?', 'Undo this change?'), t(`লাইভ অ্যাপ #${p.number}-এর আগের অবস্থায় ফিরবে। ডেটাবেসের কোনো বদল ফিরবে না।`, `The live app goes back to how it was before #${p.number}. Database changes are not undone.`), t('ফেরাও', 'Undo'), true],
@@ -1272,6 +1288,11 @@ function room({ data, fetcher, messages, extraRows, placeholder, send, bar, pr, 
   document.body.append(footer);
   draw(data);
   toBottom();
+  const mine = seq;
+  redraw = async () => {
+    const next = await fetcher();
+    if (mine === seq) draw(next);
+  };
   live(fetcher, JSON.stringify(data), draw, 8000, old ? 0 : 8000);
 }
 
@@ -1288,20 +1309,26 @@ function taskRoom(data, old) {
       if (unmerged) await call(`/api/prs/${data.pr.number}/close`, {});
       await call(`${path}/close`, {});
       say(t('চ্যাট বন্ধ হয়েছে', 'Chat closed'));
-      if (mine === seq) { current = null; kind = null; }
-    } catch (err) { say(err.message, true); }
-    if (mine === seq) load();
+      // A closed chat is in History, so this one button does lead to Home.
+      if (mine === seq) { current = null; kind = null; load(); }
+    } catch (err) { say(err.message, true); reload(); }
   };
   const allow = async (e) => {
     if (!await ask(t('আসল ডেটা দেখতে দেবেন?', 'Allow reading live data?'), t('Claude একটা উত্তরের জন্য আসল ডেটাবেস শুধু পড়তে পারবে, ১৫ মিনিটের মধ্যে। উত্তর শুধু এই অ্যাপে থাকবে।', 'For one answer, within 15 minutes, Claude can only read the real database. The answer stays in this app.'), t('অনুমতি দাও', 'Allow'))) return;
     e.target.disabled = true;
-    try { await call(`${path}/data`, {}); load(); } catch (err) { say(err.message, true); load(); }
+    try { await call(`${path}/data`, {}); } catch (err) { say(err.message, true); }
+    reload();
   };
   const halt = (who) => async (e) => {
     if (!await ask(t(`${WHO[who]}-এর কাজ থামাবেন?`, `Stop ${WHO[who]}?`), '', t('থামাও', 'Stop'), true)) return;
     e.target.disabled = true;
-    try { await call(`${path}/stop`, { who }); load(); } catch (err) { say(err.message, true); load(); }
+    try { await call(`${path}/stop`, { who }); } catch (err) { say(err.message, true); }
+    reload();
   };
+  // What each AI has written so far of the message it is busy with. An answer to an earlier request does not count.
+  let texts = {};
+  const words = (d, who) => (texts[who] && texts[who].req === d.asked?.[who] ? texts[who].text.replace(NEXT, '').replaceAll(NEED_DATA, '').trim() : '');
+  const stateOf = (d, who) => (words(d, who) ? t('লিখছে…', 'Writing…') : stageText(d.stage?.[who], who));
   const asking = (d) => d.open && d.canData && !d.working && needsData(d.messages)
     ? [el('div', { className: 'msg claude' }, el('div', { className: 'who' }, t('অনুমতি দরকার', 'Permission needed')), el('pre', {}, t('উত্তর শেষ করতে আসল ডেটা দেখা দরকার।', 'Live data is needed to finish the answer.')), btn(t('অনুমতি দাও', 'Allow'), allow, { className: 'fix' }))]
     : [];
@@ -1310,14 +1337,14 @@ function taskRoom(data, old) {
     const coder = chosen().by.code[0];
     if (!await ask(t('এই প্ল্যানে কাজ শুরু করবেন?', 'Start work on this plan?'), t(`${WHO[who]}-এর প্ল্যান অনুযায়ী ${WHO[coder]} কোড লিখবে।`, `${WHO[coder]} will write the code for the plan of ${WHO[who]}.`), t('শুরু করো', 'Start'))) return;
     e.target.disabled = true;
-    try { await call(`${path}/chat`, { text: `${WHO[who]}-এর দেওয়া প্ল্যান অনুযায়ী কাজটা করো।`, mode: 'code', who: [coder] }); load(); }
+    try { await call(`${path}/chat`, { text: `${WHO[who]}-এর দেওয়া প্ল্যান অনুযায়ী কাজটা করো।`, mode: 'code', who: [coder] }); reload(); }
     catch (err) { say(err.message, true); e.target.disabled = false; }
   };
   // The whole message is shown before it is sent, because an AI wrote it.
   const follow = ({ mode, who, text }) => btn(text, async (e) => {
     if (!await ask(t(`${WHO[who]}-কে পাঠাবেন?`, `Send to ${WHO[who]}?`), `Mode: ${MODES[mode].name}\n\n${text}`, t('পাঠাও', 'Send'))) return;
     e.target.disabled = true;
-    try { await call(`${path}/chat`, { text, mode, who: [who] }); load(); }
+    try { await call(`${path}/chat`, { text, mode, who: [who] }); reload(); }
     catch (err) { say(err.message, true); e.target.disabled = false; }
   });
   const next = (d) => {
@@ -1337,14 +1364,14 @@ function taskRoom(data, old) {
     messages: (d) => d.messages,
     pr: (d) => d.pr,
     merges: (d) => d.merges || [],
-    extraRows: (d) => [...(d.open ? (d.waiting || []).map((who) => typing(who, stageText(d.stage?.[who], who), halt(who))) : []), ...asking(d), ...next(d)],
+    extraRows: (d) => [...(d.open ? (d.waiting || []).map((who) => typing(who, stateOf(d, who), halt(who), words(d, who))) : []), ...asking(d), ...next(d)],
     mentions: true,
     // The problem is fixed in this same chat, by Claude.
     fix: data.open && (async (button, text) => {
       if (!await askFix()) return;
       button.disabled = true;
       const quoted = text.replace(/@\u2060?(?=codex|agy)/gi, '');
-      try { await call(`${path}/chat`, { text: `অডিটে পাওয়া সমস্যা ঠিক করো। আগে যাচাই করো সমস্যাটা সত্যি কিনা।\n\n${quoted}`.slice(0, 4000) }); load(); }
+      try { await call(`${path}/chat`, { text: `অডিটে পাওয়া সমস্যা ঠিক করো। আগে যাচাই করো সমস্যাটা সত্যি কিনা।\n\n${quoted}`.slice(0, 4000) }); reload(); }
       catch (e) { say(e.message, true); button.disabled = false; }
     }),
     placeholder: (d) => d.open ? WRITE : '',
@@ -1360,7 +1387,7 @@ function taskRoom(data, old) {
         list.unshift(btn(t('Claude-কে ডাকো', 'Call Claude'), async (e) => {
           if (!await ask(t('Claude-কে ডাকবেন?', 'Call Claude?'), t('রিভিউয়ের সমস্যাগুলো যাচাই করে ঠিক করবে।', 'It checks the review findings and fixes the real ones.'), t('ডাকো', 'Call'))) return;
           e.target.disabled = true;
-          try { await call(`${path}/chat`, { text: 'রিভিউ ফেল করেছে। রিভিউয়ের মন্তব্যগুলো আগে যাচাই করো, তারপর সত্যি সমস্যাগুলো ঠিক করো।', mode: 'code', who: 'claude' }); load(); }
+          try { await call(`${path}/chat`, { text: 'রিভিউ ফেল করেছে। রিভিউয়ের মন্তব্যগুলো আগে যাচাই করো, তারপর সত্যি সমস্যাগুলো ঠিক করো।', mode: 'code', who: 'claude' }); reload(); }
           catch (err) { say(err.message, true); e.target.disabled = false; }
         }, { className: 'primary' }));
       }
@@ -1368,6 +1395,33 @@ function taskRoom(data, old) {
       return list;
     },
   });
+  // While an AI writes, its words are asked for often and only they are drawn again.
+  const mine = seq;
+  const watch = async () => {
+    if (mine !== seq) return;
+    if (data.open && data.working && !document.hidden) {
+      try {
+        const next = await call(`${path}/live`);
+        if (mine !== seq) return;
+        // A text that is gone or starts anew was finished: it is a message now, so the chat is read first.
+        const ended = Object.keys(texts).some((who) => !next[who]?.text.startsWith(texts[who].text));
+        texts = next;
+        if (ended) await redraw();
+        else {
+          const stick = atBottom();
+          for (const who of data.waiting) {
+            const node = document.querySelector(`[data-writing=${who}]`);
+            if (!node || !words(data, who)) continue;
+            node.querySelector('.words').replaceChildren(md(words(data, who)));
+            node.querySelector('.typing').textContent = stateOf(data, who);
+          }
+          if (stick) toBottom();
+        }
+      } catch { /* the next round tries again */ }
+    }
+    setTimeout(watch, 2000);
+  };
+  watch();
 }
 
 function prRoom(p, messages, old) {

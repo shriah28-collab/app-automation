@@ -6,5 +6,7 @@
   "rules": [{ "type": "Text", "globs": ["**/*.html", "**/*.txt"], "fallthrough": true }],
   "triggers": { "crons": ["*/2 * * * *", "1-59/2 * * * *"] },
   "kv_namespaces": [{ "binding": "NEWS", "id": "01cbfeea512d498db37cc46eba295860" }],
+  "durable_objects": { "bindings": [{ "name": "LIVE", "class_name": "Live" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Live"] }],
   "vars": { "TARGET_REPO": "shriah28-collab/finalshriah" }
 }
