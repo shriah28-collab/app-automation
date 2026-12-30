@@ -374,6 +374,7 @@ function bubble(m, fixable) {
     level && el('div', { className: `sev ${level[0]}` }, level[1]),
     m.img && el('img', { className: 'shot', src: `/api/img/${m.img}`, alt: 'ছবি', onclick: () => window.open(`/api/img/${m.img}`, '_blank', 'noopener') }),
     el('pre', {}, text),
+    m.secret && el('div', { className: 'mute' }, '🔒 গোপন উত্তর, শুধু এই অ্যাপে'),
     el('time', {}, when(m.at)),
     bug && btn('ঠিক করো', (e) => fixBug(e.target, m.text), { className: 'fix' }));
 }
@@ -514,7 +515,16 @@ function taskRoom(data) {
     placeholder: (d) => d.open ? 'মেসেজ লিখুন…' : '',
     send: (text, image) => call(`${path}/chat`, { text, image }),
     withImage: true,
-    bar: (d) => { data = d; return actions(d.pr, d.open && stop()); },
+    bar: (d) => {
+      data = d;
+      const row = actions(d.pr, d.open && stop());
+      if (d.open && d.canData && !d.working) row.prepend(btn('ডেটা দেখতে দাও', async (e) => {
+        if (!confirm('Claude একটা উত্তরের জন্য আসল ডেটাবেস শুধু পড়তে পারবে, ১৫ মিনিটের মধ্যে। উত্তর শুধু এই অ্যাপে থাকবে। অনুমতি দেবেন?')) return;
+        e.target.disabled = true;
+        try { await call(`${path}/data`, {}); load(); } catch (err) { alert(err.message); load(); }
+      }));
+      return row;
+    },
   });
 }
 

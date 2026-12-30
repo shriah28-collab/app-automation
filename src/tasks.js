@@ -3,8 +3,8 @@ import { owner, ownerIssues } from './settings.js';
 import { readChat, sendChat } from './chat.js';
 import { imageMark, imageOf } from './images.js';
 
-const MARK = /^<!-- task-(part|done|failed|nocli|noimage)(?::(\d+))? -->/;
-const FIXED = { failed: 'কাজটা শেষ করতে পারিনি। আবার বলতে পারেন।', nocli: 'PC-তে Claude Code পাওয়া যায়নি। ইনস্টল করে আবার লিখুন।', noimage: 'ছবিটা PC-তে নামাতে পারিনি, তাই কাজ করিনি। আবার ছবিসহ লিখুন।' };
+const MARK = /^<!-- task-(part|done|failed|nocli|noimage|noaccess)(?::(\d+))? -->/;
+const FIXED = { failed: 'কাজটা শেষ করতে পারিনি। আবার বলতে পারেন।', nocli: 'PC-তে Claude Code পাওয়া যায়নি। ইনস্টল করে আবার লিখুন।', noimage: 'ছবিটা PC-তে নামাতে পারিনি, তাই কাজ করিনি। আবার ছবিসহ লিখুন।', noaccess: 'ডেটা দেখার অনুমতি পাওয়া যায়নি বা সময় শেষ। আবার অনুমতি দিন।' };
 
 export const isTask = (i) => i.title.startsWith('[task] ');
 export const taskOfBranch = (ref = '') => Number(ref.match(/^claude\/task-(\d+)$/)?.[1]) || 0;

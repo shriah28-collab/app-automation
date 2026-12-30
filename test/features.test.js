@@ -23,7 +23,8 @@ test('a task is working until the newest request is answered', () => {
 
 test('pc status and preview link', () => {
   const now = Date.parse(at);
-  assert.deepEqual(readBeat(`${at} claude=1`, now + 60000), { online: true, claude: true, keyHash: '' });
+  assert.deepEqual(readBeat(`${at} claude=1`, now + 60000), { online: true, claude: true, keyHash: '', data: false });
+  assert.equal(readBeat(`${at} claude=1 key=${'a'.repeat(64)} data=1`, now).data, true);
   assert.equal(readBeat(`${at} claude=0`, now + 600000).online, false);
   assert.equal(readBeat('', now).online, false);
   const bot = (login) => [{ user: { login }, body: 'abcdef1 <a href="https://1-x.a.workers.dev">Preview</a>' }];
