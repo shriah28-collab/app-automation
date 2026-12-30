@@ -253,7 +253,7 @@ async function load() {
       if (mine === seq) kind === 'task' ? taskRoom(data) : prRoom(data, messages);
     } else {
       const data = await call(tab === 'open' ? '/api/chats' : `/api/prs?state=closed&page=${page}`);
-      if (mine === seq && tab === 'open') { chatList(data.chats); $('heading').textContent = data.project; }
+      if (mine === seq && tab === 'open') { chatList(data.chats); $('heading').textContent = $('heading').dataset.project = data.project; }
       else if (mine === seq) closedList(data);
     }
   } catch (e) {
@@ -286,6 +286,23 @@ const chatRow = (letter, title, line, at, onclick, tone = '') => el('button', { 
     el('span', { className: 'line1' }, el('b', {}, title), el('time', {}, when(at))),
     el('div', { className: 'line2' }, line)));
 
+// Pasted into an AI that already knows the owner; its answer goes into the box.
+const askPrompt = (project) => `আমি "${project}" প্রজেক্টের জন্য নির্দেশনা (Project Instructions) বানাতে চাই। আরেকটা AI প্রতিটা কাজের আগে এটা পড়বে।
+
+তুমি আমার আর এই প্রজেক্টের সম্পর্কে যা জানো (আগের কথা, মেমরি, দেওয়া ফাইল), শুধু সেখান থেকে লেখো:
+১. প্রজেক্টটা কী, কে ব্যবহার করে
+২. আমাকে কোন ভাষায় ও কীভাবে উত্তর দিতে হবে
+৩. ডিজাইন ও মোবাইলে ব্যবহারের নিয়ম
+৪. টাকার হিসাব, স্টক, ডেটাবেস ও পারমিশনের নিয়ম
+৫. কী কখনো করা যাবে না
+৬. কোন কাজের আগে আমাকে জিজ্ঞেস করতে হবে
+
+শর্ত:
+- অনুমান করবে না। যা জানো না তা বাদ দেবে।
+- পাসওয়ার্ড, টোকেন, ফোন নম্বর, কাস্টমার বা কর্মচারীর তথ্য দেবে না।
+- সহজ বাংলায়, ছোট ছোট পয়েন্টে, ৬০০০ অক্ষরের মধ্যে।
+- শুধু নির্দেশনাটা দেবে, আগে-পরে কোনো কথা লিখবে না।`;
+
 function instructions(text) {
   const input = el('textarea', { rows: 14, maxLength: 8000, value: text, placeholder: 'যেমন: সবসময় সহজ বাংলায় উত্তর দেবে। মোবাইলে আগে ঠিক দেখাতে হবে।' });
   const save = btn('সেভ করো', async () => {
@@ -293,7 +310,15 @@ function instructions(text) {
     try { await call('/api/instructions', { text: input.value }); current = null; kind = null; load(); }
     catch (e) { alert(e.message); save.disabled = false; }
   }, { className: 'primary' });
+  const prompt = askPrompt($('heading').dataset.project || 'এই');
+  const copy = btn('প্রম্পট কপি করো', async () => {
+    try { await navigator.clipboard.writeText(prompt); copy.textContent = 'কপি হয়েছে'; }
+    catch { alert('কপি হলো না। নিচের লেখাটা চেপে ধরে কপি করুন।'); }
+  });
   show(el('div', { className: 'pad' },
+    el('p', { className: 'mute' }, 'প্রম্পট কপি করে Claude বা অন্য AI-কে দিন, যে উত্তর পাবেন সেটা নিচের ঘরে বসিয়ে সেভ করুন।'),
+    el('div', { className: 'row' }, copy),
+    el('details', {}, el('summary', { className: 'mute' }, 'প্রম্পটটা দেখুন'), el('pre', {}, prompt)),
     el('p', { className: 'mute' }, 'এই প্রজেক্টের সব চ্যাটে Claude এটা পড়ে উত্তর দেবে।'),
     input, el('div', { className: 'row' }, save)));
 }
