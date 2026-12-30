@@ -106,7 +106,7 @@ body.in .bottom{left:var(--side)}
 <script>try { document.documentElement.dataset.theme = localStorage.getItem('theme') || 'dark'; } catch {}</script>
 </head>
 <body>
-<header><button id="menu" class="icon" aria-label="মেনু" hidden></button><button id="back" class="icon" aria-label="পেছনে" hidden></button><div class="head"><h1 id="heading">App Automation</h1><div id="sub"></div></div><button id="refresh" class="icon" aria-label="রিফ্রেশ" hidden></button></header>
+<header><button id="menu" class="icon" aria-label="মেনু" hidden></button><button id="back" class="icon" aria-label="পেছনে" hidden></button><div class="head"><h1 id="heading">App Automation</h1><div id="sub"></div></div><button id="home" class="icon" aria-label="হোম" hidden></button><button id="refresh" class="icon" aria-label="রিফ্রেশ" hidden></button></header>
 <aside id="side" hidden></aside>
 <div id="shade" hidden></div>
 <main id="main"></main>
@@ -114,7 +114,7 @@ body.in .bottom{left:var(--side)}
 <script>
 const $ = (id) => document.getElementById(id);
 const label = { pass: 'পাস', fail: 'ফেল', waiting: 'অপেক্ষা', error: 'ব্যর্থ', skipped: 'বাদ' };
-const TABS = { open: 'চ্যাট', audit: 'পুরনো অডিট', closed: 'শেষ হওয়া' };
+const TABS = { open: 'হোম', audit: 'পুরনো অডিট', closed: 'শেষ হওয়া' };
 const WHO = { claude: 'Claude', codex: 'Codex', agy: 'Agy', me: 'আপনি' };
 const SEVERITY = { HIGH: ['fail', 'গুরুতর'], MEDIUM: ['waiting', 'মাঝারি'], LOW: ['pass', 'ছোট'] };
 let tab = 'open';
@@ -127,7 +127,7 @@ let pc = null;
 
 const PATHS = {
   menu: 'M4 6h16M4 12h16M4 18h16', back: 'M15 5l-7 7 7 7', refresh: 'M20 11a8 8 0 10-2 6M20 5v6h-6',
-  open: 'M4 5h16v11H9l-5 4z', closed: 'M5 12l4 4 10-10', audit: 'M11 4a7 7 0 100 14 7 7 0 000-14zM16 16l4 4',
+  open: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z', closed: 'M5 12l4 4 10-10', audit: 'M11 4a7 7 0 100 14 7 7 0 000-14zM16 16l4 4',
   out: 'M10 5H5v14h5M14 8l4 4-4 4M9 12h9', send: 'M4 12l16-8-6 16-3-6z', plus: 'M12 5v14M5 12h14',
   repo: 'M6 4h13v16H6a2 2 0 01-2-2V6a2 2 0 012-2zM4 17a2 2 0 012-2h13',
   settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5a2 2 0 100 4 2 2 0 000-4zM9 15a2 2 0 100 4 2 2 0 000-4z',
@@ -181,7 +181,9 @@ async function call(path, body) {
   // Anything sent may change what the screens show.
   if (body !== undefined) seenData.clear();
   const headers = repo ? { 'x-repo': repo } : {};
-  const res = await fetch(path, body === undefined ? { headers } : { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const text = JSON.stringify(body);
+  // keepalive finishes sending even if the app is closed right away. Browsers allow it only up to 64 KB, so not for pictures.
+  const res = await fetch(path, body === undefined ? { headers } : { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: text, keepalive: text.length < 20000 });
   const data = await res.json().catch(() => ({ error: 'সার্ভারে সমস্যা' }));
   if (res.status === 401 && path !== '/api/login') { seenData.clear(); showLogin(); throw new Error(''); }
   if (!res.ok) throw new Error(data.error);
@@ -230,18 +232,6 @@ function openChat(type, id) {
   kind = type; current = id; load();
 }
 
-// The last screen is kept on this phone, so reopening the app returns to it.
-function remember() {
-  try { localStorage.setItem('screen', JSON.stringify({ tab, current, kind })); } catch {}
-}
-function restore() {
-  try {
-    const last = JSON.parse(localStorage.getItem('screen'));
-    if (TABS[last.tab]) ({ tab, current, kind } = last);
-    if (kind === 'repos') { current = null; kind = null; }
-  } catch {}
-}
-
 function status() {
   if (!pc) return [];
   return [el('span', { className: `dot ${pc.online ? 'on' : ''}` }), pc.online ? (pc.claude ? 'PC চালু' : 'PC চালু · Claude Code নেই') : 'PC বন্ধ'];
@@ -261,7 +251,7 @@ function chrome(signedIn) {
   document.body.classList.toggle('chat', inside);
   $('nav').hidden = $('side').hidden = $('refresh').hidden = !signedIn;
   $('menu').hidden = !signedIn || inside;
-  $('back').hidden = !signedIn || (!inside && tab === 'open');
+  $('back').hidden = $('home').hidden = !signedIn || (!inside && tab === 'open');
   heading(!signedIn ? 'App Automation' : inside ? (kind === 'instr' ? 'প্রজেক্টের নির্দেশনা' : kind === 'new' ? 'নতুন কাজ' : kind === 'settings' ? 'সেটিংস' : `#${current}`) : tab === 'open' ? repoName() || 'App Automation' : TABS[tab]);
   for (const b of document.querySelectorAll('[data-tab]')) b.toggleAttribute('aria-current', b.dataset.tab === tab);
   queueMicrotask(syncBack);
@@ -286,7 +276,6 @@ const note = (text, className = 'mute') => el('div', { className: 'pad' }, el('p
 
 async function load() {
   const mine = ++seq;
-  remember();
   chrome(true);
   const paths = tab === 'audit' ? [`/api/audits${current ? `/${current}` : ''}`]
     : current ? (kind === 'task' ? [`/api/tasks/${current}`] : [`/api/prs/${current}`, `/api/prs/${current}/chat`])
@@ -781,6 +770,8 @@ function settings() {
 
 $('menu').append(svg('menu'));
 $('back').append(svg('back'));
+$('home').append(svg('open'));
+$('home').onclick = () => go('open');
 $('refresh').append(svg('refresh'));
 $('menu').onclick = () => drawer(true);
 $('shade').onclick = () => drawer(false);
@@ -828,7 +819,7 @@ $('side').append(el('div', { className: 'brand' }, 'App Automation'), ...menuTab
   menuItem('out', 'লগআউট', async () => { await call('/api/logout', {}).catch(() => {}); showLogin(); }, 'end'));
 $('nav').append(...menuTabs());
 paintBar();
-restore();
+// The app always opens on Home.
 load();
 checkPc();
 setInterval(() => { if (!document.hidden && document.body.classList.contains('in')) checkPc(); }, 60000);
