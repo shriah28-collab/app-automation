@@ -527,10 +527,12 @@ function Invoke-Mentions($n, $task, $own, $asked, $history) {
 }
 
 # What each choice of the Mode button asks for.
+# The studio turns each such line into a button for the owner.
+$followUp = ' After your answer you may offer up to 3 follow-up messages the owner could send next, each on its own last line, exactly as NEXT[plan]: or NEXT[mockup]: or NEXT[code]: followed by a short message in Bangla. plan explains or sums up, mockup changes the sample page, code builds it for real.'
 $modeNotes = @{
-    plan   = 'MODE: PLAN. Give a short, clear plan in simple Bangla. Do not change any file.'
+    plan   = 'MODE: PLAN. Give a short, clear plan in simple Bangla. Do not change any file.' + $followUp
     audit  = 'MODE: AUDIT. Check what the owner names for real bugs and do not change any file. Start every bug message with HIGH:, MEDIUM: or LOW: and give file and line.'
-    mockup = 'MODE: MOCKUP. Make only one self-contained HTML page with made-up data under public/mockups/ (English file name), made for a phone screen. Label the new parts with the Bangla word for new. Change no other file.'
+    mockup = 'MODE: MOCKUP. Make only one self-contained HTML page with made-up data under public/mockups/ (English file name), made for a phone screen. Label the new parts with the Bangla word for new. Change no other file.' + $followUp
     code   = ''
 }
 
