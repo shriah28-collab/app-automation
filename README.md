@@ -12,6 +12,8 @@ The app always opens on Home (the chat list), and the Home button leads there fr
 The settings screen (in the menu) switches auto merge and notifications, and picks one of six themes. Notifications and the theme are per device.
 
 ## Tasks, notifications and the PC light
+- The PC runs up to four pieces of work side by side (Agy one at a time). Each working AI has a Stop button in the chat.
+- History lists every task and pull request and whether it went live.
 - A task is an issue `[task] ...`. The PC agent runs Claude Code on it (file tools only, no commands) and opens a pull request on `claude/task-<issue>`.
 - Live data: with the secret `STUDIO_DB_URL` (pooler address of a read-only role) the owner can allow one answer to read the database. The answer is kept in KV, never on GitHub.
 - Screenshots are kept in KV for 30 days, never in the repository. The PC downloads them with a key whose hash it publishes in the pc-status issue.
