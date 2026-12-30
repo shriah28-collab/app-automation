@@ -402,7 +402,7 @@ const refreshMode = () => {
   document.querySelectorAll('.start').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === my.mode));
 };
 
-const page = () => PAGES[location.hash.slice(1)] ? location.hash.slice(1) : 'home';
+const page = () => Object.hasOwn(PAGES, location.hash.slice(1)) ?location.hash.slice(1) : 'home';
 function go(name) {
   if (name === page()) draw(); else location.hash = name;
 }
@@ -489,7 +489,12 @@ $('jump').innerHTML = Object.entries(PAGES).map(([k, [n]]) => `<option value="${
 $('jump').onchange = () => go($('jump').value);
 $('marks').onclick = () => { $('marks').textContent = document.body.classList.toggle('plain') ? 'চিহ্ন দেখাও' : 'চিহ্ন লুকাও'; };
 document.addEventListener('click', (e) => {
-  if (e.target === $('sheet')) return $('sheet').close();
+  // Only a tap above or beside the sheet closes it, not one on its own empty space.
+  if (e.target === $('sheet')) {
+    const r = $('sheet').getBoundingClientRect();
+    if (e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right) $('sheet').close();
+    return;
+  }
   const b = e.target.closest('[data-do]');
   if (b) DO[b.dataset.do](b.dataset.v, b);
 });

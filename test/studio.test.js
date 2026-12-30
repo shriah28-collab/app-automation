@@ -24,6 +24,8 @@ const kv = (data = {}) => ({
 test('the page script and the PC script have no syntax error', () => {
   const page = readFileSync(new URL('../src/index.html', import.meta.url), 'utf8');
   for (const [, code] of page.matchAll(/<script>([\s\S]*?)<\/script>/g)) new Function(code);
+  // Questions and messages use the app's own sheet and toast, not the browser's boxes.
+  assert.doesNotMatch(page, /\b(confirm|alert)\(/);
   new Function(readFileSync(new URL('../src/sw.txt', import.meta.url), 'utf8'));
   const file = fileURLToPath(new URL('../agent/agy-review.ps1', import.meta.url));
   const check = `$e = $null; [void][System.Management.Automation.Language.Parser]::ParseFile('${file}', [ref]$null, [ref]$e); if ($e) { $e | Out-String; exit 1 }`;

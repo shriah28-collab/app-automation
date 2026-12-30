@@ -1138,7 +1138,7 @@ svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
 
     for (const m of state.extraMsgs[state.chatScenario]) addMsg(m);
 
-    sc.replaceChildren(stateBar, prCard, wall);
+    sc.replaceChildren(...[stateBar, prCard, wall].filter(Boolean));
   }
 
   // Render Chat Dock (Actions + Composer)
@@ -1258,7 +1258,8 @@ svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
       nodes.push(acts);
     }
 
-    const input = el('textarea', { rows: 1, placeholder: MODES[state.mode].hint });
+    // What is being typed stays when the mode or the AI changes.
+    const input = el('textarea', { rows: 1, placeholder: MODES[state.mode].hint, value: dock.querySelector('textarea')?.value || '' });
     input.addEventListener('input', () => {
       input.style.height = 'auto';
       input.style.height = `${Math.min(input.scrollHeight, 92)}px`;
@@ -1273,6 +1274,7 @@ svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
       if (state.page === 'new') {
         state.chatScenario = 'merge';
         state.extraMsgs.merge.push({ who: 'me', text: txt, time: 'এইমাত্র' });
+        input.value = '';
         go('chat');
         showToast(`নতুন কাজ পাঠানো হয়েছে (${MODES[state.mode].name})`);
       } else {
@@ -1560,7 +1562,6 @@ svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
     const passInput = el('input', {
       type: state.showPass ? 'text' : 'password',
       className: 'field',
-      value: 'studio-secret-2026',
       placeholder: 'পাসওয়ার্ড লিখুন',
     });
     const form = el('form', {
