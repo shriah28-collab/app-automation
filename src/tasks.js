@@ -3,11 +3,11 @@ import { owner, ownerIssues } from './settings.js';
 import { readChat, sendChat } from './chat.js';
 import { imageMark, imageOf } from './images.js';
 
-const MARK = /^<!-- task-(part|done|failed|nocli|noimage|noaccess)(?::(\d+))? -->/;
-const FIXED = { failed: 'কাজটা শেষ করতে পারিনি। আবার বলতে পারেন।', nocli: 'PC-তে Claude Code পাওয়া যায়নি। ইনস্টল করে আবার লিখুন।', noimage: 'ছবিটা PC-তে নামাতে পারিনি, তাই কাজ করিনি। আবার ছবিসহ লিখুন।', noaccess: 'ডেটা দেখার অনুমতি পাওয়া যায়নি বা সময় শেষ। আবার অনুমতি দিন।' };
+const MARK = /^<!-- task-(part|done|failed|nocli|noimage|noaccess|stopped)(?::(\d+))? -->/;
+const FIXED = { failed: 'কাজটা শেষ করতে পারিনি। আবার বলতে পারেন।', nocli: 'PC-তে Claude Code পাওয়া যায়নি। ইনস্টল করে আবার লিখুন।', noimage: 'ছবিটা PC-তে নামাতে পারিনি, তাই কাজ করিনি। আবার ছবিসহ লিখুন।', noaccess: 'ডেটা দেখার অনুমতি পাওয়া যায়নি বা সময় শেষ। আবার অনুমতি দিন।', stopped: 'থামানো হয়েছে।' };
 
-const AGENT_MARK = /^<!-- (codex|agy)-chat-(part|done|failed|nocli):(\d+) -->/;
-const AGENT_FIXED = { failed: 'উত্তর দিতে পারিনি। আবার বলতে পারেন।', nocli: 'PC-তে এই AI পাওয়া যায়নি।' };
+const AGENT_MARK = /^<!-- (codex|agy)-chat-(part|done|failed|nocli|stopped):(\d+) -->/;
+const AGENT_FIXED = { failed: 'উত্তর দিতে পারিনি। আবার বলতে পারেন।', nocli: 'PC-তে এই AI পাওয়া যায়নি।', stopped: 'থামানো হয়েছে।' };
 // agent/agy-review.ps1 reads mentions the same way.
 const MENTION = /(?<![A-Za-z0-9_.])@\u2060?(codex|agy|claude)(?![A-Za-z0-9_-])/gi;
 
@@ -52,7 +52,7 @@ export function taskState(issue, comments, login) {
     if (text) messages.push({ who: 'claude', text, at: c.created_at });
   }
   const waiting = Object.keys(latest).filter((who) => !handled[who].has(latest[who]));
-  return { messages, waiting, working: waiting.length > 0 };
+  return { messages, waiting, working: waiting.length > 0, latest };
 }
 
 export async function createTask(env, text, image) {
@@ -80,6 +80,15 @@ export async function readTask(env, issue) {
     messages.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
   }
   return { number: issue.number, title: issue.title.slice(7), open: issue.state === 'open', working, waiting, messages, pr };
+}
+
+// The marker answers the request, so the PC ends that work and does not start it again.
+export async function stopTask(env, number, issue, who) {
+  const { waiting, latest } = taskState(issue, await ghAll(env, `/issues/${number}/comments`), owner(env));
+  if (!waiting.includes(who)) return false;
+  const mark = who === 'claude' ? 'task-stopped' : `${who}-chat-stopped`;
+  await ghJson(env, `/issues/${number}/comments`, { method: 'POST', body: JSON.stringify({ body: `<!-- ${mark}:${latest[who]} -->` }) });
+  return true;
 }
 
 export const sendTask = (env, number, text, image) => sendChat(env, number, quiet(text) + imageMark(image));

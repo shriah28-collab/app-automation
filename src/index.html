@@ -114,14 +114,13 @@ body.in .bottom{left:var(--side)}
 <script>
 const $ = (id) => document.getElementById(id);
 const label = { pass: 'পাস', fail: 'ফেল', waiting: 'অপেক্ষা', error: 'ব্যর্থ', skipped: 'বাদ' };
-const TABS = { open: 'হোম', audit: 'পুরনো অডিট', closed: 'শেষ হওয়া' };
+const TABS = { open: 'হোম', audit: 'পুরনো অডিট', closed: 'ইতিহাস' };
 const WHO = { claude: 'Claude', codex: 'Codex', agy: 'Agy', me: 'আপনি' };
 const SEVERITY = { HIGH: ['fail', 'গুরুতর'], MEDIUM: ['waiting', 'মাঝারি'], LOW: ['pass', 'ছোট'] };
 let tab = 'open';
 let current = null;
 let kind = null;
 let auditView = 'chat';
-let page = 1;
 let seq = 0;
 let pc = null;
 
@@ -226,7 +225,7 @@ addEventListener('popstate', () => {
 });
 
 function go(next) {
-  tab = next; current = null; kind = null; page = 1; drawer(false); load();
+  tab = next; current = null; kind = null; drawer(false); load();
 }
 function openChat(type, id) {
   kind = type; current = id; load();
@@ -279,12 +278,12 @@ async function load() {
   chrome(true);
   const paths = tab === 'audit' ? [`/api/audits${current ? `/${current}` : ''}`]
     : current ? (kind === 'task' ? [`/api/tasks/${current}`] : [`/api/prs/${current}`, `/api/prs/${current}/chat`])
-    : [tab === 'open' ? '/api/chats' : `/api/prs?state=closed&page=${page}`];
+    : [tab === 'open' ? '/api/chats' : '/api/history'];
   const draw = ([data, chat], old) => {
     if (tab === 'audit') current ? report(data, old) : audits(data);
     else if (current) kind === 'task' ? taskRoom(data, old) : prRoom(data, chat.messages, old);
     else if (tab === 'open') { chatList(data.chats, old); $('heading').textContent = $('heading').dataset.project = data.project; nameProject(data.project); }
-    else closedList(data);
+    else historyList(data);
   };
   const form = kind === 'instr' || kind === 'new' || kind === 'settings' || (tab === 'audit' && !current);
   // A screen seen before is shown at once, and then brought up to date.
@@ -396,13 +395,12 @@ function pickRepo(full) {
   go('open');
 }
 
-function closedList(prs) {
-  const turn = (text, step) => btn(text, () => { page += step; load(); });
-  show(
-    ...(prs.length ? prs.map((p) => chatRow(p.state === 'merged' ? '✓' : '✕', p.title,
-      p.state === 'merged' ? 'মার্জ হয়েছে' : 'বাতিল', p.at, () => openChat('pr', p.number), p.state === 'merged' ? 'pass' : 'fail')) : [note('কিছু নেই।')]),
-    el('div', { className: 'row pad' }, page > 1 && turn('← নতুনগুলো', -1), prs.length === 10 && turn('আরো পুরনো →', 1)),
-  );
+const DONE = { live: ['pass', '✓', 'লাইভ হয়েছে'], merge: ['waiting', '…', 'Merge বাকি'], cancelled: ['fail', '✕', 'বাতিল'], chat: ['', 'C', 'চ্যাট খোলা, কোড বদলায়নি'], closed: ['', 'C', 'কোড না বদলে শেষ'] };
+function historyList(rows) {
+  show(...(rows.length ? rows.map((r) => {
+    const [tone, mark, text] = DONE[r.state];
+    return chatRow(mark, r.title, r.pr ? `${text} · PR #${r.pr}` : text, r.at, () => openChat(r.type, r.id), tone);
+  }) : [note('কিছু নেই।')]));
 }
 
 function severity(text) {
@@ -424,7 +422,7 @@ function bubble(m, fixable, fix = fixBug) {
     el('time', {}, when(m.at)),
     bug && btn('ঠিক করো', (e) => fix(e.target, m.text), { className: 'fix' }));
 }
-const typing = (who, text) => el('div', { className: `msg ${who}` }, el('div', { className: 'who' }, WHO[who]), el('div', { className: 'typing' }, text));
+const typing = (who, text, stop) => el('div', { className: `msg ${who}` }, el('div', { className: 'who' }, WHO[who]), el('div', { className: 'typing' }, text), stop && btn('থামাও', stop, { className: 'fix' }));
 
 async function fixBug(button, text) {
   if (!confirm('এই সমস্যা ঠিক করতে Claude-কে কাজ দেবেন?')) return;
@@ -574,6 +572,11 @@ function taskRoom(data, old) {
     e.target.disabled = true;
     try { await call(`${path}/data`, {}); load(); } catch (err) { alert(err.message); load(); }
   };
+  const halt = (who) => async (e) => {
+    if (!confirm(`${WHO[who]}-এর কাজ থামাবেন?`)) return;
+    e.target.disabled = true;
+    try { await call(`${path}/stop`, { who }); load(); } catch (err) { alert(err.message); load(); }
+  };
   const asking = (d) => d.open && d.canData && !d.working && needsData(d.messages)
     ? [el('div', { className: 'msg claude' }, el('div', { className: 'who' }, 'অনুমতি দরকার'), el('pre', {}, 'উত্তর শেষ করতে আসল ডেটা দেখা দরকার।'), btn('অনুমতি দাও', allow, { className: 'fix' }))]
     : [];
@@ -583,7 +586,7 @@ function taskRoom(data, old) {
     fetcher: () => read(path),
     messages: (d) => d.messages,
     pr: (d) => d.pr,
-    extraRows: (d) => [...(d.open ? (d.waiting || []).map((who) => typing(who, pc?.online ? 'কাজ করছে…' : 'PC চালু হলে শুরু করবে…')) : []), ...asking(d)],
+    extraRows: (d) => [...(d.open ? (d.waiting || []).map((who) => typing(who, pc?.online ? 'কাজ করছে…' : 'PC চালু হলে শুরু করবে…', halt(who))) : []), ...asking(d)],
     mentions: true,
     // The problem is fixed in this same chat, by Claude.
     fix: data.open && (async (button, text) => {

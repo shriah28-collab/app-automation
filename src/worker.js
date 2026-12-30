@@ -4,8 +4,9 @@ import { login, loggedIn } from './auth.js';
 import { AREAS, listAudits, readAudit, createAudit, createFullAudit, running, cancelAudits } from './audit.js';
 import { autoMerge, autoOn, setAuto, prHold } from './auto.js';
 import { readChat, sendChat } from './chat.js';
-import { createTask, findTask, readTask, sendTask, closeIssue, listChats, taskPr, taskState } from './tasks.js';
+import { createTask, findTask, readTask, sendTask, closeIssue, stopTask, listChats, taskPr, taskState } from './tasks.js';
 import { preview, revert } from './release.js';
+import { listHistory } from './history.js';
 import { publicKey, subscribe, unsubscribe } from './push.js';
 import { checkNews } from './news.js';
 import { pcStatus } from './status.js';
@@ -147,13 +148,10 @@ async function api(env, request, url) {
 
   if (!post && url.pathname === '/api/chats') return json({ project: repo.split('/')[1], chats: await listChats(env) });
 
+  if (!post && url.pathname === '/api/history') return json(await listHistory(env));
+
   if (!post && url.pathname === '/api/prs') {
-    const closed = url.searchParams.get('state') === 'closed';
-    const page = Math.max(1, Math.trunc(Number(url.searchParams.get('page'))) || 1);
-    const list = await ghJson(env, `/pulls?state=${closed ? 'closed' : 'open'}&sort=updated&direction=desc&per_page=10&page=${page}`);
-    if (closed) {
-      return json(list.map((p) => ({ number: p.number, title: p.title, state: p.merged_at ? 'merged' : 'closed', at: p.merged_at || p.closed_at })));
-    }
+    const list = await ghJson(env, '/pulls?state=open&sort=updated&direction=desc&per_page=10');
     // Ten PRs x three calls stays under the Workers subrequest limit.
     return json(await Promise.all(list.map((p) => reviewPr(env, p))));
   }
@@ -162,7 +160,7 @@ async function api(env, request, url) {
     const { message, id, error } = await taskMessage(env, request);
     return error ? json({ error }, 400) : json(await createTask(env, message, id));
   }
-  const task = url.pathname.match(/^\/api\/tasks\/(\d+)(\/chat|\/close|\/data)?$/);
+  const task = url.pathname.match(/^\/api\/tasks\/(\d+)(\/chat|\/close|\/data|\/stop)?$/);
   if (task) {
     const quick = !post && !task[2] && url.searchParams.has('quick');
     if (!post && !task[2] && !quick) warm(env, main, task[1]);
@@ -192,6 +190,10 @@ async function api(env, request, url) {
     if (task[2] === '/close') {
       await closeIssue(env, issue.number);
       return json({ ok: true });
+    }
+    if (task[2] === '/stop') {
+      const { who } = await request.json().catch(() => ({}));
+      return (await stopTask(env, issue.number, issue, who)) ? json({ ok: true }) : json({ error: 'কাজটা আগেই শেষ হয়েছে' }, 409);
     }
     if (task[2] === '/data') {
       if (repo !== main.TARGET_REPO || !env.STUDIO_DB_URL || !env.NEWS) return json({ error: 'ডেটাবেস যুক্ত করা হয়নি' }, 409);
