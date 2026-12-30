@@ -885,8 +885,6 @@ function Find-Fixes {
         if ($task.state -ne 'open' -or -not $task.title.StartsWith('[task] ') -or $null -eq $own) { continue }
         # Something still waits for an answer, so that goes first.
         if (@(Get-Pending $task $own).Count) { continue }
-        $fixSeen["$Repo#$sha"] = $true
-        if (@($own | Where-Object { $_.body.Contains("<!-- studio-autofix:$sha -->") }).Count) { continue }
         $tries = 0
         $told = $false
         foreach ($c in $own) {
@@ -894,10 +892,16 @@ function Find-Fixes {
             elseif ($c.body.Contains('<!-- studio-autofix-stop -->')) { $told = $true }
             elseif ($c.body.StartsWith('<!-- studio-msg -->')) { $tries = 0; $told = $false }
         }
+        # An attempt that changed nothing leaves the same commit, so attempts are counted, not commits.
         if ($tries -lt 2) {
-            Send-Comment $n "<!-- studio-msg -->`n<!-- studio-autofix:$sha -->`nThe automatic tests failed. Check the log, find the real cause and fix it."
-        } elseif (-not $told) {
-            Send-Comment $n "<!-- task-part -->`n<!-- studio-autofix-stop -->`nThe automatic tests still fail after two tries."
+            # A change that only holds mockups stays a mockup.
+            $files = @(gh api "repos/$Repo/pulls/$($pr.number)/files?per_page=100" --jq '.[].filename')
+            $mode = ''
+            if ($files.Count -and -not @($files | Where-Object { -not $_.StartsWith('public/mockups/') }).Count) { $mode = "`n<!-- studio-mode:mockup -->" }
+            Send-Comment $n "<!-- studio-msg -->`n<!-- studio-autofix:$sha -->$mode`nThe automatic tests failed. Check the log, find the real cause and fix it."
+        } else {
+            $fixSeen["$Repo#$sha"] = $true
+            if (-not $told) { Send-Comment $n "<!-- task-part -->`n<!-- studio-autofix-stop -->`nThe automatic tests still fail after two tries." }
         }
     }
 }

@@ -58,6 +58,10 @@ export function taskState(issue, comments, login) {
       messages.push({ who: 'me', text, at: c.created_at, img: imageOf(c.body), mode: modeOf(c.body) });
       continue;
     }
+    if (c.body.includes('<!-- studio-autofix-stop -->')) {
+      messages.push({ who: 'claude', text: AUTOSTOP, at: c.created_at });
+      continue;
+    }
     const agent = c.body.match(AGENT_MARK);
     if (agent) {
       const [, who, kind, id] = agent;
@@ -70,7 +74,7 @@ export function taskState(issue, comments, login) {
     if (!m) continue;
     const [, kind, id] = m;
     if (kind !== 'part') handled.claude.add(Number(id));
-    const text = c.body.includes('<!-- studio-autofix-stop -->') ? AUTOSTOP : FIXED[kind] || clean(c.body);
+    const text = FIXED[kind] || clean(c.body);
     if (text) messages.push({ who: 'claude', text, at: c.created_at });
   }
   const waiting = Object.keys(latest).filter((who) => !handled[who].has(latest[who]));
