@@ -4,12 +4,25 @@ const MINUTES = 15;
 const QUERIES = 8;
 export const DATA_MARK = '<!-- studio-data -->';
 
+// Each project has its own database or none. STUDIO_DB_URL is the main one's;
+// STUDIO_DB_URLS holds the others as JSON: {"owner/repo": "postgres://..."}.
+export function forRepo(env, repo) {
+  if (repo === env.TARGET_REPO) return env;
+  let url = '';
+  try { url = JSON.parse(env.STUDIO_DB_URLS || '{}')[repo] || ''; } catch { /* a broken secret means no database */ }
+  return { ...env, TARGET_REPO: repo, STUDIO_DB_URL: url, dataKey: `${repo}:` };
+}
+
+// Main repository keys stay as they were.
+const grantKey = (env, number) => `grant:${env.dataKey || ''}${number}`;
+const answersKey = (env, number) => `answers:${env.dataKey || ''}${number}`;
+
 export async function giveGrant(env, number, req) {
-  await env.NEWS.put(`grant:${number}`, JSON.stringify({ req, left: QUERIES, until: Date.now() + MINUTES * 60000 }), { expirationTtl: MINUTES * 60 });
+  await env.NEWS.put(grantKey(env, number),JSON.stringify({ req, left: QUERIES, until: Date.now() + MINUTES * 60000 }), { expirationTtl: MINUTES * 60 });
 }
 
 export async function readGrant(env, number) {
-  const grant = await env.NEWS?.get(`grant:${number}`, 'json');
+  const grant = await env.NEWS?.get(grantKey(env, number), 'json');
   return grant && grant.until > Date.now() ? grant : null;
 }
 
@@ -24,7 +37,7 @@ export async function runQuery(env, number, text, db) {
   if (!grant || grant.left < 1) return null;
   const q = cleanQuery(text);
   if (!q) return { error: 'Only one SELECT statement is allowed.' };
-  await env.NEWS.put(`grant:${number}`, JSON.stringify({ ...grant, left: grant.left - 1 }), { expirationTtl: MINUTES * 60 });
+  await env.NEWS.put(grantKey(env, number), JSON.stringify({ ...grant, left: grant.left - 1 }), { expirationTtl: MINUTES * 60 });
   try {
     const rows = JSON.stringify(await db(env, `select * from (\n${q}\n) as studio_q limit 200`));
     return { rows: rows.slice(0, 20000), cut: rows.length > 20000 };
@@ -39,13 +52,13 @@ export const SCHEMA = `select table_name || ': ' || string_agg(column_name, ', '
   group by table_name order by table_name`;
 
 export async function readAnswers(env, number) {
-  return (await env.NEWS?.get(`answers:${number}`, 'json')) || [];
+  return (await env.NEWS?.get(answersKey(env, number), 'json')) || [];
 }
 
 export async function saveAnswer(env, number, text) {
   if (!(await readGrant(env, number))) return false;
   const list = [...(await readAnswers(env, number)), { text: String(text || '').slice(0, 20000), at: new Date().toISOString() }];
-  await env.NEWS.put(`answers:${number}`, JSON.stringify(list.slice(-20)), { expirationTtl: 30 * 86400 });
-  await env.NEWS.delete(`grant:${number}`);
+  await env.NEWS.put(answersKey(env, number), JSON.stringify(list.slice(-20)), { expirationTtl: 30 * 86400 });
+  await env.NEWS.delete(grantKey(env, number));
   return true;
 }

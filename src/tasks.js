@@ -46,10 +46,12 @@ const AUTOSTOP = 'দুবার চেষ্টার পরও টেস্�
 
 // A request is the issue itself (id 0) or a typed message. It is open until every AI it names answers that id.
 export function taskState(issue, comments, login) {
-  const messages = [{ who: 'me', text: clean(issue.body || ''), at: issue.created_at, img: imageOf(issue.body), mode: modeOf(issue.body) }];
+  // GitHub gives null for an empty issue.
+  const body = issue.body || '';
+  const messages = [{ who: 'me', text: clean(body), at: issue.created_at, img: imageOf(body), mode: modeOf(body) }];
   const latest = {};
   const handled = { claude: new Set(), codex: new Set(), agy: new Set() };
-  for (const who of targets(issue.body || '')) latest[who] = 0;
+  for (const who of targets(body)) latest[who] = 0;
   for (const c of comments) {
     if (c.user.login !== login) continue;
     if (c.body.startsWith('<!-- studio-msg -->')) {
@@ -67,7 +69,7 @@ export function taskState(issue, comments, login) {
       const [, who, kind, id] = agent;
       if (kind !== 'part') handled[who].add(Number(id));
       const text = AGENT_FIXED[kind] || clean(c.body);
-      if (text) messages.push({ who, text, at: c.created_at, fixable: kind === 'part' });
+      if (text) messages.push({ who, text, at: c.created_at, fixable: kind === 'part', note: !!AGENT_FIXED[kind] });
       continue;
     }
     const m = c.body.match(MARK);
@@ -75,11 +77,15 @@ export function taskState(issue, comments, login) {
     const [, kind, id] = m;
     if (kind !== 'part') handled.claude.add(Number(id));
     const text = FIXED[kind] || clean(c.body);
-    if (text) messages.push({ who: 'claude', text, at: c.created_at });
+    if (text) messages.push({ who: 'claude', text, at: c.created_at, note: !!FIXED[kind] });
   }
   const waiting = Object.keys(latest).filter((who) => !handled[who].has(latest[who]));
   return { messages, waiting, working: waiting.length > 0, latest };
 }
+
+// An AI asked for live data and the owner has not written since. The app (index.html) looks at it the same way.
+export const needsData = (messages) =>
+  messages.slice(messages.findLastIndex((m) => m.who === 'me') + 1).some((m) => m.text.includes('[[NEED-DATA]]'));
 
 export async function createTask(env, text, image, mode, who) {
   const title = `[task] ${quiet(text.split('\n')[0].slice(0, 80))}`;
@@ -102,7 +108,7 @@ export async function readTask(env, issue) {
   const { messages, waiting, working } = taskState(issue, comments, owner(env));
   if (pr) {
     // The PR's own first message repeats the task, so it is left out.
-    messages.push(...(await readChat(env, pr)).slice(1));
+    messages.push(...(await readChat(env, pr)).slice(1).map((m) => ({ ...m, pr: true })));
     messages.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
   }
   return { number: issue.number, title: issue.title.slice(7), open: issue.state === 'open', working, waiting, messages, pr };
@@ -122,15 +128,35 @@ export const sendTask = (env, number, text, image, mode, who) => sendChat(env, n
 export const closeIssue = (env, number) =>
   ghJson(env, `/issues/${number}`, { method: 'PATCH', body: JSON.stringify({ state: 'closed' }) });
 
+// What Home tells about a chat: who still works, who spoke last, and whether the owner has to allow something.
+async function chatState(env, issue) {
+  const comments = issue.comments ? await ghAll(env, `/issues/${issue.number}/comments`) : [];
+  const { messages, waiting, latest } = taskState(issue, comments, owner(env));
+  const last = messages.at(-1);
+  return {
+    waiting,
+    who: Object.keys(latest),
+    last: last.who,
+    note: !!last.note,
+    ask: !waiting.length && !!env.STUDIO_DB_URL && !!env.NEWS && needsData(messages),
+  };
+}
+
 // The group list: open tasks and open pull requests, a task and its PR as one row.
 export async function listChats(env) {
   const [issues, pulls] = await Promise.all([
     ownerIssues(env),
     ghJson(env, '/pulls?state=open&sort=updated&direction=desc&per_page=8'),
   ]);
-  const prs = await Promise.all(pulls.map((p) => reviewPr(env, p)));
-  const rows = issues.filter((i) => isTask(i) && i.state === 'open').map((i) => ({
+  const open = issues.filter((i) => isTask(i) && i.state === 'open').sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at));
+  // Twelve chats and eight pull requests stay under the Workers subrequest limit.
+  const [prs, chats] = await Promise.all([
+    Promise.all(pulls.map((p) => reviewPr(env, p))),
+    Promise.all(open.slice(0, 12).map((i) => chatState(env, i).catch(() => null))),
+  ]);
+  const rows = open.map((i, at) => ({
     type: 'task', id: i.number, title: i.title.slice(7), at: i.updated_at,
+    chat: chats[at] || null,
     pr: prs.find((p) => taskOfBranch(p.ref) === i.number) || null,
   }));
   const used = new Set(rows.map((r) => r.pr?.number));

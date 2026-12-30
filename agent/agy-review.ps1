@@ -51,11 +51,35 @@ $claude = [bool](Get-Command claude -ErrorAction SilentlyContinue)
 if (-not $claude) { Write-Host 'Claude Code not found: tasks from the app cannot run.' }
 $script:beatAt = [datetime]::MinValue
 $script:beatIssue = $null
+$script:beatRun = ''
 
-# The app shows the PC as on while this time is fresh.
+# A running job is published only as a short hash. The studio (src/status.js) makes the same one.
+function Get-JobTag($key) {
+    $hash = [System.Security.Cryptography.SHA256]::Create().ComputeHash($utf8.GetBytes($key.ToLowerInvariant()))
+    return -join ($hash[0..5] | ForEach-Object { $_.ToString('x2') })
+}
+
+# Work folders are removed right after the work. This takes what a crash or a stopped job left behind.
+function Remove-Folder($path) {
+    if ($path -and (Test-Path -LiteralPath $path)) { Remove-Item -LiteralPath $path -Recurse -Force -ErrorAction SilentlyContinue }
+}
+
+function Clear-Temp {
+    # No job lives longer than 45 minutes, so two hours is safe. Only this script's own names match.
+    $old = (Get-Date).AddHours(-2)
+    $names = '^((task-\d+|chat-(claude|codex|agy)-\d+|audit-\d+)-\d{14}|audit-\d+-comment-\d+\.md|studio-(instructions|reply)-\d+\.(txt|json))$'
+    foreach ($item in @(Get-ChildItem -LiteralPath $env:TEMP -Force -ErrorAction SilentlyContinue)) {
+        if ($item.Name -match $names -and $item.LastWriteTime -lt $old -and $item.CreationTime -lt $old) { Remove-Folder $item.FullName }
+    }
+}
+
+# The app shows the PC as on while this time is fresh. A change in the running jobs is told sooner.
 function Send-Beat {
-    if (((Get-Date) - $script:beatAt).TotalSeconds -lt 60) { return }
-    $text = "$([datetime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')) claude=$([int]$claude) key=$pcHash data=1"
+    $age = ((Get-Date) - $script:beatAt).TotalSeconds
+    if ($age -lt 10) { return }
+    $run = @($running.Keys | ForEach-Object { Get-JobTag $_ } | Sort-Object) -join ','
+    if ($age -lt 60 -and $run -eq $script:beatRun) { return }
+    $text = "$([datetime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')) claude=$([int]$claude) key=$pcHash data=1 jobs=$($running.Count)/$MaxJobs run=$run"
     if (-not $script:beatIssue) {
         $found = @(gh api "repos/$Main/issues?state=all&creator=$me&per_page=100" --paginate --jq '.[] | select(.title == \"[setting] pc-status\") | .number')
         if ($LASTEXITCODE -ne 0) { return }
@@ -63,7 +87,7 @@ function Send-Beat {
         if (-not $script:beatIssue) { $script:beatIssue = gh api "repos/$Main/issues" -f 'title=[setting] pc-status' -f "body=$text" --jq .number }
     }
     gh api -X PATCH "repos/$Main/issues/$($script:beatIssue)" -f "body=$text" --silent
-    if ($LASTEXITCODE -eq 0) { $script:beatAt = Get-Date }
+    if ($LASTEXITCODE -eq 0) { $script:beatAt = Get-Date; $script:beatRun = $run }
 }
 
 # Claude may only read and edit files inside the fresh clone. It cannot run commands.
@@ -238,7 +262,10 @@ $notes
         }
         Send-Comment $n "<!-- $mark-done:$request -->`nPR #$open"
         return $true
-    } finally { Pop-Location }
+    } finally {
+        Pop-Location
+        Remove-Folder $dir
+    }
 }
 
 # The owner's instructions for this project. $null means they could not be read.
@@ -337,7 +364,7 @@ function Invoke-DataTask($n, $title, $body, $request, $said, $history) {
     $grant = $null
     # The permission can take up to a minute to reach the studio's store.
     foreach ($try in 1..13) {
-        $grant = Call-Studio "/api/pc/data/$n"
+        $grant = Call-Studio "/api/pc/data/$($n)?repo=$Repo"
         if ($grant -and "$($grant.req)" -eq "$request") { break }
         $grant = $null
         if ($try -lt 13) { Send-Beat; Start-Sleep -Seconds 5 }
@@ -374,14 +401,14 @@ $rows
         if ($step -lt 8 -and $used -lt 8 -and $queries.Count) {
             # The studio allows eight queries for one permission.
             foreach ($query in @($queries | Select-Object -First (8 - $used))) {
-                $result = Call-Studio "/api/pc/data/$n/query" @{ sql = $query }
+                $result = Call-Studio "/api/pc/data/$n/query?repo=$Repo" @{ sql = $query }
                 if (-not $result) { return $false }
                 $used++
                 $rows += "`nQUERY:`n$query`nRESULT:`n$($result | ConvertTo-Json -Compress)`n"
             }
             continue
         }
-        if (-not (Call-Studio "/api/pc/data/$n/answer" @{ text = $out })) { return $false }
+        if (-not (Call-Studio "/api/pc/data/$n/answer?repo=$Repo" @{ text = $out })) { return $false }
         Send-Comment $n "<!-- task-done:$request -->"
         return $true
     }
@@ -444,7 +471,7 @@ $history
 NEWEST MESSAGE:
 $message
 "@
-        if ($Repo -eq $Main) { $text = "$text`n`nIf the answer needs live database data, do not guess and do not ask him to type anything: end your answer with a line that starts with [[NEED-DATA]] and says what must be checked. The app then shows him a button to allow it." }
+        $text = "$text`n`nIf the answer needs live database data, do not guess and do not ask him to type anything: end your answer with a line that starts with [[NEED-DATA]] and says what must be checked. The app then shows him a button to allow it."
         [IO.File]::WriteAllText((Join-Path $dir 'studio-request.md'), $text, $utf8Marked)
         $ask = 'Read the file studio-request.md in this folder and do what it says.'
         if ($who -eq 'agy') { $ask = "$ask Never run shell or terminal commands, they are denied. Open files only with your file reading tool. Send each bug as its own message and end every message with a line that has only @@@." }
@@ -456,6 +483,7 @@ $message
     } finally {
         $script:chatId = $null
         Pop-Location
+        Remove-Folder $dir
     }
 }
 
@@ -508,7 +536,7 @@ function Get-Pending($task, $own) {
         $kinds = if ($who -eq 'claude') { $claudeDone | ForEach-Object { "task-$_" } } else { $chatDone | ForEach-Object { "$who-chat-$_" } }
         if ($kinds | Where-Object { Test-Marker $bodies "<!-- $($_):$request -->" }) { continue }
         $said = ($mine | ForEach-Object { $_.body.Replace('<!-- studio-msg -->', '').Trim() }) -join "`n---`n"
-        $data = $who -eq 'claude' -and $Repo -eq $Main -and $mine.Count -and $mine[-1].body.Contains('<!-- studio-data -->')
+        $data = $who -eq 'claude' -and $mine.Count -and $mine[-1].body.Contains('<!-- studio-data -->')
         $raw = if ($request -eq 0) { "$($task.body)" } else { $mine[-1].body }
         $mode = ''
         if ($raw -match '<!-- studio-mode:(code|plan|mockup|audit) -->') { $mode = $Matches[1] }
@@ -716,6 +744,7 @@ function Invoke-Audit($n) {
     if ($needCodex) { $jobs += Start-Agent 'codex' $dir $ask }
     Watch-Agents $n $jobs
     Pop-Location
+    Remove-Folder $dir
 }
 
 # Codex or Agy edits the files in $dir. What it says is posted in the chat as it comes.
@@ -918,8 +947,10 @@ function Find-Audits {
 # Messages are looked for often. Audits and reviews wait longer, to stay under GitHub's limit.
 $slowAt = [datetime]::MinValue
 $stopAt = [datetime]::MinValue
+$cleanAt = [datetime]::MinValue
 while ($true) {
     Send-Beat
+    if (((Get-Date) - $cleanAt).TotalHours -ge 1) { $cleanAt = Get-Date; Clear-Temp }
     $check = ((Get-Date) - $stopAt).TotalSeconds -ge 10
     if ($check) { $stopAt = Get-Date }
     Update-Workers $check

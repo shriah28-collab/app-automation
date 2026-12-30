@@ -1,6 +1,18 @@
-import { ghAll } from './github.js';
+import { ghAll, searchOwn } from './github.js';
 import { owner, ownerIssues } from './settings.js';
-import { isTask, taskOfBranch } from './tasks.js';
+import { isTask, targets, taskOfBranch } from './tasks.js';
+
+// Finds a task by its name in every project. An empty repo means the main one.
+export async function searchTasks(env, text) {
+  // Without quotes and colons the text cannot change the search itself.
+  const q = String(text || '').replace(/["\\:]/g, ' ').trim().slice(0, 80);
+  if (!q) return [];
+  const found = await searchOwn(env, `is:issue in:title "${q}"`);
+  return found.filter(isTask).map((i) => ({
+    id: i.number, title: i.title.slice(7), at: i.updated_at, open: i.state === 'open',
+    repo: i.repo === env.TARGET_REPO ? '' : i.repo, name: i.repo.split('/')[1],
+  }));
+}
 
 // One row per task or pull request: what was asked and whether it went live.
 export function history(issues, pulls, login) {
@@ -15,12 +27,13 @@ export function history(issues, pulls, login) {
       type: 'task', id: i.number, title: i.title.slice(7), at: i.updated_at,
       state: prs.length ? stateOf(prs[0]) : i.state === 'open' ? 'chat' : 'closed',
       pr: prs[0]?.number || null,
+      who: targets(i.body || ''),
     };
   });
   for (const p of own.filter((x) => !used.has(x.number))) {
-    rows.push({ type: 'pr', id: p.number, title: p.title, at: p.merged_at || p.closed_at || p.updated_at, state: stateOf(p), pr: p.number });
+    rows.push({ type: 'pr', id: p.number, title: p.title, at: p.merged_at || p.closed_at || p.updated_at, state: stateOf(p), pr: p.number, who: ['claude'] });
   }
-  return rows.sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, 60);
+  return rows.sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, 1000);
 }
 
 export async function listHistory(env) {
