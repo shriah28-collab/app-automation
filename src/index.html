@@ -114,13 +114,12 @@ body.in .bottom{left:var(--side)}
 <script>
 const $ = (id) => document.getElementById(id);
 const label = { pass: 'পাস', fail: 'ফেল', waiting: 'অপেক্ষা', error: 'ব্যর্থ', skipped: 'বাদ' };
-const TABS = { open: 'চ্যাট', audit: 'অডিট', closed: 'শেষ হওয়া' };
+const TABS = { open: 'চ্যাট', audit: 'পুরনো অডিট', closed: 'শেষ হওয়া' };
 const WHO = { claude: 'Claude', codex: 'Codex', agy: 'Agy', me: 'আপনি' };
 const SEVERITY = { HIGH: ['fail', 'গুরুতর'], MEDIUM: ['waiting', 'মাঝারি'], LOW: ['pass', 'ছোট'] };
 let tab = 'open';
 let current = null;
 let kind = null;
-let shelf = 'saved';
 let auditView = 'chat';
 let page = 1;
 let seq = 0;
@@ -222,12 +221,12 @@ function openChat(type, id) {
 
 // The last screen is kept on this phone, so reopening the app returns to it.
 function remember() {
-  try { localStorage.setItem('screen', JSON.stringify({ tab, current, kind, shelf })); } catch {}
+  try { localStorage.setItem('screen', JSON.stringify({ tab, current, kind })); } catch {}
 }
 function restore() {
   try {
     const last = JSON.parse(localStorage.getItem('screen'));
-    if (TABS[last.tab]) ({ tab, current, kind, shelf } = last);
+    if (TABS[last.tab]) ({ tab, current, kind } = last);
     if (kind === 'repos') { current = null; kind = null; }
   } catch {}
 }
@@ -398,7 +397,7 @@ function closedList(prs) {
 function severity(text) {
   return SEVERITY[text.match(/^\W*(HIGH|MEDIUM|LOW)\b/)?.[1]];
 }
-function bubble(m, fixable) {
+function bubble(m, fixable, fix = fixBug) {
   const level = m.who !== 'me' && severity(m.text);
   const text = level ? m.text.replace(/^\W*(HIGH|MEDIUM|LOW)\b\W*/, '') : m.text;
   const bug = fixable && m.who !== 'me' && (level || /[\w-]+\.\w+:\d+/.test(m.text));
@@ -409,7 +408,7 @@ function bubble(m, fixable) {
     el('pre', {}, text),
     m.secret && el('div', { className: 'mute' }, '🔒 গোপন উত্তর, শুধু এই অ্যাপে'),
     el('time', {}, when(m.at)),
-    bug && btn('ঠিক করো', (e) => fixBug(e.target, m.text), { className: 'fix' }));
+    bug && btn('ঠিক করো', (e) => fix(e.target, m.text), { className: 'fix' }));
 }
 const typing = (who, text) => el('div', { className: `msg ${who}` }, el('div', { className: 'who' }, WHO[who]), el('div', { className: 'typing' }, text));
 
@@ -440,9 +439,26 @@ async function shrink(file) {
   return { canvas, data: canvas.toDataURL('image/jpeg', 0.85).split(',')[1] };
 }
 
-function composer(placeholder, submit, withImage) {
+function composer(placeholder, submit, withImage, mentions) {
   const input = el('textarea', { rows: 1, maxLength: 4000, placeholder });
-  input.oninput = () => { input.style.height = 'auto'; input.style.height = `${input.scrollHeight}px`; };
+  const names = el('div', { className: 'acts', hidden: true });
+  const grow = () => { input.style.height = 'auto'; input.style.height = `${input.scrollHeight}px`; };
+  // Typing @ offers the AI names, so the whole name never has to be typed.
+  const beforeCursor = () => input.value.slice(0, input.selectionStart).match(/(^|\s)@([a-z]*)$/i);
+  const suggest = () => {
+    const typed = mentions && beforeCursor();
+    const found = typed ? ['codex', 'agy', 'claude'].filter((n) => n.startsWith(typed[2].toLowerCase())) : [];
+    names.hidden = !found.length;
+    names.replaceChildren(...found.map((n) => btn(`@${n}`, () => {
+      // The cursor may have moved since the buttons were drawn.
+      const now = beforeCursor();
+      if (!now) return suggest();
+      const at = input.selectionStart;
+      input.setRangeText(`@${n} `, at - now[2].length - 1, at, 'end');
+      input.focus(); grow(); suggest();
+    })));
+  };
+  input.oninput = () => { grow(); suggest(); };
   let image = null;
   const picked = el('div', { className: 'picked', hidden: true });
   const file = el('input', { type: 'file', accept: 'image/*', hidden: true });
@@ -461,11 +477,11 @@ function composer(placeholder, submit, withImage) {
     const text = input.value.trim();
     if (!text) return image && alert('ছবির সাথে কী করতে হবে সেটাও লিখুন।');
     send.disabled = true;
-    try { await submit(text, image); input.value = ''; input.style.height = 'auto'; drop(); } catch (e) { alert(e.message); }
+    try { await submit(text, image); input.value = ''; input.style.height = 'auto'; names.hidden = true; drop(); } catch (e) { alert(e.message); }
     send.disabled = false;
   }, { className: 'primary', ariaLabel: 'পাঠান' });
   const clip = withImage && btn(svg('image'), () => file.click(), { className: 'clip', ariaLabel: 'ছবি দিন' });
-  return el('div', {}, picked, el('div', { className: 'compose' }, clip, input, file, send));
+  return el('div', {}, names, picked, el('div', { className: 'compose' }, clip, input, file, send));
 }
 
 function newTask() {
@@ -477,7 +493,7 @@ function newTask() {
     const mine = seq;
     const { number } = await call('/api/tasks', { text, image });
     if (mine === seq) openChat('task', number);
-  }, true)));
+  }, true, true)));
 }
 
 function actions(p, extra) {
@@ -503,7 +519,7 @@ function actions(p, extra) {
 }
 
 // A group chat: the messages refresh by themselves, and the buttons stay at the bottom.
-function room({ data, fetcher, messages, extraRows, placeholder, send, bar, pr, withImage }) {
+function room({ data, fetcher, messages, extraRows, placeholder, send, bar, pr, withImage, mentions, fix }) {
   const box = el('div', { className: 'wall' });
   const footer = el('div', { className: 'bottom' });
   const barBox = el('div');
@@ -514,14 +530,14 @@ function room({ data, fetcher, messages, extraRows, placeholder, send, bar, pr, 
       ...[
         p && el('div', { className: 'day' }, `রিভিউ: ${label[p.verdict]} · Codex ${label[p.codex.status]} · Agy ${label[p.agy.status]} · টেস্ট ${label[p.tests]}`),
         p?.auto && p.hold && el('div', { className: 'day waiting' }, `অটো মার্জ হবে না, আপনার Merge লাগবে। ${p.hold}`),
-        ...messages(next).map((m) => bubble(m, false)),
+        ...messages(next).map((m) => bubble(m, !!fix && m.fixable, fix)),
         ...extraRows(next),
       ].filter(Boolean));
     barBox.replaceChildren(bar(next));
     if (stick) toBottom();
   };
   show(box);
-  footer.append(barBox, ...(placeholder(data) ? [composer(placeholder(data), async (text, image) => { await send(text, image); draw(await fetcher()); toBottom(); }, withImage)] : []));
+  footer.append(barBox, ...(placeholder(data) ? [composer(placeholder(data), async (text, image) => { await send(text, image); draw(await fetcher()); toBottom(); }, withImage, mentions)] : []));
   document.body.append(footer);
   draw(data);
   toBottom();
@@ -544,7 +560,16 @@ function taskRoom(data) {
     fetcher: () => call(path),
     messages: (d) => d.messages,
     pr: (d) => d.pr,
-    extraRows: (d) => d.open && d.working ? [typing('claude', pc?.online ? 'কাজ করছে…' : 'PC চালু হলে শুরু করবে…')] : [],
+    extraRows: (d) => d.open ? (d.waiting || []).map((who) => typing(who, pc?.online ? 'কাজ করছে…' : 'PC চালু হলে শুরু করবে…')) : [],
+    mentions: true,
+    // The problem is fixed in this same chat, by Claude.
+    fix: data.open && (async (button, text) => {
+      if (!confirm('এই সমস্যা ঠিক করতে Claude-কে কাজ দেবেন?')) return;
+      button.disabled = true;
+      const quoted = text.replace(/@\u2060?(?=codex|agy)/gi, '');
+      try { await call(`${path}/chat`, { text: `অডিটে পাওয়া সমস্যা ঠিক করো। আগে যাচাই করো সমস্যাটা সত্যি কিনা।\n\n${quoted}`.slice(0, 4000) }); load(); }
+      catch (e) { alert(e.message); button.disabled = false; }
+    }),
     placeholder: (d) => d.open ? 'মেসেজ লিখুন…' : '',
     send: (text, image) => call(`${path}/chat`, { text, image }),
     withImage: true,
@@ -577,30 +602,9 @@ function prRoom(p, messages) {
 }
 
 function audits({ areas, audits: past, running }) {
-  const busy = running.length > 0;
-  const start = Object.entries(areas).map(([area, name]) => {
-    const b = btn(`${name} অডিট করুন`, async () => {
-      if (!confirm(`"${name}" অডিট শুরু করবেন? কোড বদলাবে না। PC চালু থাকতে হবে।`)) return;
-      b.disabled = true;
-      const mine = seq;
-      try {
-        const { number } = await call('/api/audits', { area });
-        if (mine !== seq) return;
-        current = number; load();
-      } catch (e) { alert(e.message); if (mine === seq) load(); }
-    }, { className: 'card', disabled: busy });
-    return b;
-  });
-  const full = btn('পুরো অ্যাপ চেক করুন', async () => {
-    if (!confirm(`পুরো অ্যাপ ${Object.keys(areas).length} ভাগে চেক হবে। অনেক সময় ও কোটা লাগবে। শুরু করবেন?`)) return;
-    full.disabled = true;
-    const mine = seq;
-    try { await call('/api/audits', { area: 'all' }); } catch (e) { alert(e.message); }
-    if (mine === seq) load();
-  }, { className: 'card', disabled: busy });
   const old = past.map((a) => chatRow(a.area[0], a.area, `#${a.number}${a.open ? ' · চলছে' : ''}`, a.date, () => { current = a.number; load(); }));
   let banner = null;
-  if (busy) {
+  if (running.length) {
     const stop = btn('অডিট বন্ধ করো', async () => {
       if (!confirm('চলমান অডিট বন্ধ করবেন?')) return;
       stop.disabled = true;
@@ -609,15 +613,10 @@ function audits({ areas, audits: past, running }) {
     });
     banner = el('section', { className: 'card' },
       el('div', { className: 'waiting' }, running.length > 1 ? `${running.length}টা অডিট বাকি আছে` : `"${running[0].area}" অডিট চলছে`),
-      el('div', { className: 'mute' }, 'এটা শেষ না হওয়া পর্যন্ত নতুন অডিট দেওয়া যাবে না।'),
       el('div', { className: 'row' }, btn('দেখুন', () => { current = running.at(-1).number; load(); }, { className: 'primary' }), stop));
-    // The finished state unlocks the buttons without a refresh.
     live(() => call('/api/audits'), JSON.stringify({ areas, audits: past, running }), (data) => { seq++; audits(data); return false; });
   }
-  const bar = tabsBar([['saved', `সেভ করা (${old.length})`], ['new', 'নতুন অডিট']], shelf,
-    (key) => { shelf = key; remember(); seq++; audits({ areas, audits: past, running }); });
-  const body = shelf === 'new' ? el('div', {}, full, ...start) : el('div', {}, ...(old.length ? old : [note('এখনো কোনো অডিট নেই।')]));
-  show(el('div', { className: 'pad' }, bar, banner, body));
+  show(el('div', { className: 'pad' }, note('নতুন অডিট দিতে যেকোনো চ্যাটে @codex বা @agy লিখে বলুন।'), banner, ...(old.length ? old : [note('কোনো পুরনো রিপোর্ট নেই।')])));
 }
 
 function report(a) {
@@ -741,6 +740,7 @@ function settings() {
   show(el('div', { className: 'pad' },
     toggle('অটো মার্জ', 'রিভিউ ও টেস্ট পাস করলে নিজে থেকে লাইভে যাবে। সব প্রজেক্টের জন্য।', async () => (await call('/api/auto')).on, setAutoMerge),
     toggle('নোটিফিকেশন', 'কাজের খবর এই ফোন বা ব্রাউজারে আসবে।', async () => !!(await subscription()), setNotifications),
+    btn('পুরনো অডিট রিপোর্ট', () => go('audit'), { className: 'card' }),
     themePicker()));
 }
 
@@ -786,11 +786,12 @@ async function fold(open) {
   } catch (e) { folder.replaceChildren(el('p', { className: 'fail' }, e.message)); }
 }
 
-$('side').append(el('div', { className: 'brand' }, 'App Automation'), ...Object.entries(TABS).map(([k, v]) => link(k, v)),
+const menuTabs = () => Object.entries(TABS).filter(([k]) => k !== 'audit').map(([k, v]) => link(k, v));
+$('side').append(el('div', { className: 'brand' }, 'App Automation'), ...menuTabs(),
   projects, folder,
   menuItem('settings', 'সেটিংস', () => { drawer(false); openChat('settings', 0); }),
   menuItem('out', 'লগআউট', async () => { await call('/api/logout', {}).catch(() => {}); showLogin(); }, 'end'));
-$('nav').append(...Object.entries(TABS).map(([k, v]) => link(k, v)));
+$('nav').append(...menuTabs());
 paintBar();
 restore();
 load();
