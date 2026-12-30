@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { taskState, taskOfBranch } from '../src/tasks.js';
 import { readBeat } from '../src/status.js';
-import { previewLink, revert } from '../src/release.js';
+import { previewLink, mockupLink, revert } from '../src/release.js';
 import { allowed, publicKey, token } from '../src/push.js';
 import { checkNews } from '../src/news.js';
 
@@ -111,4 +111,14 @@ test('a screenshot is stored privately and only this PC can fetch it', async () 
   } finally {
     globalThis.fetch = real;
   }
+});
+
+test('a mockup opens directly', () => {
+  const link = 'https://1-x.a.workers.dev';
+  const mock = { filename: 'public/mockups/shop.html', status: 'added' };
+  assert.deepEqual(mockupLink([mock], link), { preview: '', mockup: `${link}/mockups/shop.html` });
+  assert.deepEqual(mockupLink([mock, { filename: 'src/a.tsx' }], link), { preview: link, mockup: `${link}/mockups/shop.html` });
+  assert.deepEqual(mockupLink([{ filename: 'src/a.tsx' }], link), { preview: link, mockup: '' });
+  assert.deepEqual(mockupLink([{ filename: 'public/mockups/../x.html' }], link), { preview: link, mockup: '' });
+  assert.deepEqual(mockupLink([mock], ''), { preview: '', mockup: '' });
 });

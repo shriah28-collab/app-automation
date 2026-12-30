@@ -8,7 +8,18 @@ export function previewLink(comments, sha) {
   return c?.body.match(/<a href="(https:\/\/[a-z0-9.-]+\.workers\.dev)">Preview<\/a>/)?.[1] || '';
 }
 
-export const preview = async (env, pr) => previewLink(await ghAll(env, `/issues/${pr.number}/comments`), pr.head.sha);
+// A mockup is a plain page with made-up data, so it opens directly and needs no login.
+export function mockupLink(files, link) {
+  const file = files.find((f) => f.status !== 'removed' && /^public\/mockups\/[\w-]+(\/[\w-]+)*\.html$/.test(f.filename));
+  if (!file || !link) return { preview: link, mockup: '' };
+  const onlyMockups = files.every((f) => f.filename.startsWith('public/mockups/'));
+  return { preview: onlyMockups ? '' : link, mockup: `${link}/${file.filename.slice('public/'.length)}` };
+}
+
+export async function preview(env, pr) {
+  const [comments, files] = await Promise.all([ghAll(env, `/issues/${pr.number}/comments`), ghAll(env, `/pulls/${pr.number}/files`)]);
+  return mockupLink(files, previewLink(comments, pr.head.sha));
+}
 
 const post = (env, path, body, method = 'POST') => ghJson(env, path, { method, body: JSON.stringify(body) });
 

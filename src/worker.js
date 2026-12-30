@@ -110,7 +110,7 @@ async function api(env, request, url) {
       if (!pr) return json({ ...data, pr: null });
       const [review, link, auto] = await Promise.all([reviewPr(env, pr), preview(env, pr), autoOn(env)]);
       const hold = auto && review.state === 'open' ? await prHold(env, pr) : '';
-      return json({ ...data, pr: { ...review, preview: link, auto, hold } });
+      return json({ ...data, pr: { ...review, ...link, auto, hold } });
     }
     if (!post || issue.state !== 'open') return json({ error: 'এই কাজ আর খোলা নেই' }, 409);
     if (task[2] === '/close') {
@@ -153,7 +153,7 @@ async function api(env, request, url) {
 
   if (!post && !action) {
     const [review, on, link] = await Promise.all([reviewPr(env, pr), autoOn(env), preview(env, pr)]);
-    return json({ ...review, preview: link, auto: on, hold: on && review.state === 'open' ? await prHold(env, pr) : '' });
+    return json({ ...review, ...link, auto: on, hold: on && review.state === 'open' ? await prHold(env, pr) : '' });
   }
   if (action === '/chat') {
     if (!post) return json({ messages: await readChat(env, pr) });
