@@ -28,7 +28,8 @@ export function updateState(comments, login) {
 
 export async function readUpdates(env) {
   const lists = await Promise.all((await find(env)).filter((i) => i.comments).map((i) => ghAll(env, `/issues/${i.number}/comments`)));
-  const comments = lists.flat().sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
+  // Times are whole seconds, so the comment id settles which of a stop and a go came last.
+  const comments = lists.flat().sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || a.id - b.id);
   return updateState(comments, owner(env));
 }
 

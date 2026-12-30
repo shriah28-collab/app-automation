@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { updateState, sendUpdate, TITLE } from '../src/updates.js';
+import { updateState, readUpdates, sendUpdate, TITLE } from '../src/updates.js';
 import { isTask } from '../src/tasks.js';
 
 const c = (body, login = 'me') => ({ body, user: { login }, created_at: '2026-01-01T00:00:00Z' });
@@ -33,4 +33,17 @@ test('the PC never takes the update chat for a task, and a note wakes no bot', a
   } finally { globalThis.fetch = real; }
   assert.equal(sent[0].title, TITLE);
   assert.match(sent[1].body, /^<!-- update:me -->\n@\u2060codex/);
+});
+
+test('a stop and a go in the same second keep the order they were written in', async () => {
+  const at = '2026-01-01T00:00:00Z';
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const issue = String(url).match(/issues\/(\d+)\/comments/)?.[1];
+    if (issue) return Response.json([{ id: issue === '1' ? 20 : 10, body: `<!-- update:${issue === '1' ? 'stop' : 'go'} -->`, user: { login: 'me' }, created_at: at }]);
+    return Response.json(String(url).includes('page=2') ? [] : [1, 2].map((number) => ({ number, title: TITLE, comments: 1, user: { login: 'me' } })));
+  };
+  try {
+    assert.equal((await readUpdates({ TARGET_REPO: 'me/two' })).stopped, true);
+  } finally { globalThis.fetch = real; }
 });
