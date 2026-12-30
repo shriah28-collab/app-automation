@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { agyOrSkip, agyReview, callClaude, codexReview, ghAll, testStatus, verdict } from '../src/github.js';
+import { agyOrSkip, agyReview, callClaude, canMerge, codexReview, ghAll, testStatus, verdict } from '../src/github.js';
+import { mergeRule, setMergeRule } from '../src/auto.js';
 import { login, loggedIn } from '../src/auth.js';
 
 const SHA = 'abc';
@@ -35,7 +36,31 @@ test('overall verdict needs every check to pass', () => {
   assert.equal(verdict('pass', 'fail', 'waiting'), 'fail');
 });
 
-test('login and session', async () => {
+test('the merge rule can leave out reviews, but never the tests', () => {
+  const can = (rule, codex, agy, tests, more) =>
+    canMerge({ state: 'open', codex: { status: codex }, agy: { status: agy }, tests, verdict: verdict(codex, agy, tests), ...more }, rule);
+  assert.equal(can('all', 'pass', 'pass', 'pass'), true);
+  assert.equal(can('all', 'pass', 'waiting', 'pass'), false);
+  assert.equal(can('one', 'waiting', 'pass', 'pass'), true);
+  assert.equal(can('one', 'waiting', 'waiting', 'pass'), false);
+  assert.equal(can('code', 'waiting', 'waiting', 'pass'), true);
+  for (const tests of ['waiting', 'fail']) assert.equal(can('code', 'pass', 'pass', tests), false);
+  for (const more of [{ draft: true }, { mockupOnly: true }, { state: 'closed' }]) assert.equal(can('code', 'pass', 'pass', 'pass', more), false);
+});
+
+test('each project keeps its own merge rule, and every review is the default', async () => {
+  const data = {};
+  const NEWS = { get: async (k) => data[k] ?? null, put: async (k, v) => { data[k] = v; } };
+  const a = { TARGET_REPO: 'me/a', NEWS };
+  assert.equal(await mergeRule(a), 'all');
+  assert.equal(await setMergeRule(a, 'code'), true);
+  assert.equal(await setMergeRule(a, 'none'), false);
+  assert.equal(await mergeRule(a), 'code');
+  assert.equal(await mergeRule({ TARGET_REPO: 'me/b', NEWS }), 'all');
+  assert.equal(await mergeRule({ TARGET_REPO: 'me/a' }), 'all');
+});
+
+test('login and session',async () => {
   const env = { APP_PASSWORD: 'a-long-password-1', GITHUB_TOKEN: 't' };
   assert.equal(await login(env, 'wrong'), null);
   assert.equal(await login({ ...env, APP_PASSWORD: 'short' }, 'short'), null);

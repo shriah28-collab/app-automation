@@ -1,8 +1,8 @@
 import page from './index.html';
-import { gh, ghJson, ghAll, reviewPr, callClaude, changedFiles, isOwn, pickRepo, listRepos } from './github.js';
+import { gh, ghJson, ghAll, reviewPr, canMerge, callClaude, changedFiles, isOwn, pickRepo, listRepos } from './github.js';
 import { login, loggedIn, logoutAll, takeTry, clearTries } from './auth.js';
 import { AREAS, listAudits, readAudit, createAudit, createFullAudit, running, cancelAudits, readAreas, saveAreas } from './audit.js';
-import { autoMerge, autoFor, autoOn, setAuto, projectOn, setProject, prHold, markMerged, mergedBy, mergedIn } from './auto.js';
+import { autoMerge, autoFor, autoOn, setAuto, projectOn, setProject, mergeRule, setMergeRule, prHold, markMerged, mergedBy, mergedIn } from './auto.js';
 import { readChat, sendChat } from './chat.js';
 import { createTask, findTask, readTask, sendTask, closeIssue, stopTask, listChats, taskPr, taskState } from './tasks.js';
 import { preview, revert, mockupPage } from './release.js';
@@ -167,7 +167,15 @@ async function api(env, request, url) {
     return (await saveInstructions(env, text)) ? json({ ok: true }) : json({ error: 'সেভ করা গেল না (বেশি লম্বা হতে পারে)' }, 400);
   }
 
-  if (!post && url.pathname === '/api/chats') return json({ project: repo.split('/')[1], chats: await listChats(env) });
+  if (url.pathname === '/api/merge-rule') {
+    if (post && !(await setMergeRule(env, (await request.json().catch(() => ({}))).rule))) return json({ error: 'সেভ করা গেল না' }, 400);
+    return post ? json({ ok: true }) : json({ rule: await mergeRule(env) });
+  }
+
+  if (!post && url.pathname === '/api/chats') {
+    const [chats, rule] = await Promise.all([listChats(env), mergeRule(env)]);
+    return json({ project: repo.split('/')[1], chats: chats.map((c) => (c.pr ? { ...c, pr: { ...c.pr, ready: canMerge(c.pr, rule) } } : c)) });
+  }
 
   if (!post && url.pathname === '/api/history') {
     const [rows, by] = await Promise.all([listHistory(env), mergedIn(env, repo)]);
@@ -207,11 +215,11 @@ async function api(env, request, url) {
       data.canData = !!env.STUDIO_DB_URL && !!env.NEWS && pc.data && (repo === main.TARGET_REPO || !!pc.jobs);
       data.stage = Object.fromEntries(await Promise.all(data.waiting.map(async (who) => [who, await stage(pc, repo, issue.number, who)])));
       if (!pr) return json({ ...data, pr: null });
-      const [review, link, auto, reviewer] = await Promise.all([reviewPr(env, pr), preview(env, pr), autoFor(main, env), stage(pc, repo, pr.number, 'review')]);
+      const [review, link, auto, reviewer, rule] = await Promise.all([reviewPr(env, pr), preview(env, pr), autoFor(main, env), stage(pc, repo, pr.number, 'review'), mergeRule(env)]);
       const hold = auto && review.state === 'open' ? await prHold(env, pr) : '';
       const by = data.merges.length ? await mergedIn(env, repo) : {};
       data.merges = data.merges.map((m) => ({ ...m, by: by[m.number] }));
-      return json({ ...data, pr: { ...review, ...link, auto, hold, reviewer } });
+      return json({ ...data, pr: { ...review, ...link, auto, hold, reviewer, ready: canMerge(review, rule) } });
     }
     if (!post || issue.state !== 'open') return json({ error: 'এই কাজ আর খোলা নেই' }, 409);
     if (task[2] === '/close') {
@@ -269,9 +277,9 @@ async function api(env, request, url) {
   const pr = await ghJson(env, `/pulls/${number}`);
 
   if (!post && !action) {
-    const [review, on, link, reviewer] = await Promise.all([reviewPr(env, pr), autoFor(main, env), preview(env, pr), pcStatus(main).then((pc) => stage(pc, repo, pr.number, 'review'))]);
+    const [review, on, link, reviewer, rule] = await Promise.all([reviewPr(env, pr), autoFor(main, env), preview(env, pr), pcStatus(main).then((pc) => stage(pc, repo, pr.number, 'review')), mergeRule(env)]);
     const by = review.state === 'merged' ? await mergedBy(env, repo, pr.number) : undefined;
-    return json({ ...review, ...link, reviewer, by, auto: on, hold: on && review.state === 'open' ? await prHold(env, pr) : '' });
+    return json({ ...review, ...link, reviewer, by, ready: canMerge(review, rule), auto: on, hold: on && review.state === 'open' ? await prHold(env, pr) : '' });
   }
   if (action === '/chat') {
     if (!post) return json({ messages: await readChat(env, pr) });
@@ -304,7 +312,7 @@ async function api(env, request, url) {
   }
   const checked = await reviewPr(env, pr);
   if (checked.mockupOnly) return json({ error: 'মকআপ Merge হয় না' }, 409);
-  if (checked.verdict !== 'pass') return json({ error: 'সব রিভিউ ও টেস্ট পাস করেনি' }, 409);
+  if (!canMerge(checked, await mergeRule(env))) return json({ error: 'দরকারি রিভিউ বা টেস্ট এখনো পাস করেনি' }, 409);
   const res = await gh(env, `/pulls/${number}/merge`, { method: 'PUT', body: JSON.stringify({ sha }) });
   if (!res.ok) return json({ error: (await res.json()).message }, 409);
   await markMerged(env, repo, Number(number), 'you');

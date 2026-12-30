@@ -2,6 +2,9 @@
 
 Mobile dashboard for pull requests of `TARGET_REPO` (or any other repository of the same owner, picked in the app): Codex review, Agy review, tests, then Merge or close.
 
+## Merge rule
+Each project chooses in the settings what its Merge button waits for: every review (the default), one passed review, or only the code. The tests must always pass. The choice is kept in KV (`merge-rule:<repo>`) and is checked again by the server. Auto merge ignores it and always waits for every review.
+
 ## Auto merge
 Off by default; switched in the app (stored as the open/closed state of the issue `[setting] auto-merge`). The one switch covers every repository of the owner; a project can stay out with its own switch (an open issue `[setting] auto-merge-off` in that repository). A cron runs every 2 minutes and merges at most one passing pull request into its default branch. Changes that look like money, database or permission code are left for the owner.
 

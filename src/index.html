@@ -117,7 +117,8 @@ body.chat nav{display:none}
 .quicks{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
 .quicks button{margin:0;display:grid;gap:6px;align-content:start}
 .quicks button[aria-pressed=true]{border-color:var(--green);background:var(--soft)}
-.quicks .mute{font-weight:400}
+.quicks .mute,.rules .mute{font-weight:400}
+.rules .card{margin:8px 0;padding:11px 14px;box-shadow:none}.rules [aria-pressed=true]{border-color:var(--green);background:var(--soft)}.rules p{margin:0}
 form.login{max-width:380px;margin:10vh auto 0;padding:14px}
 .login h2{font-size:22px;margin:12px 0 2px}.login label{display:block;margin:14px 0 6px;font-weight:600}.login .row button{flex:1}
 .set{display:flex;gap:12px;align-items:center;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);border-radius:0;padding:12px 0;font-weight:400}
@@ -545,10 +546,12 @@ function why(p) {
   if (p.draft) return t('এটা এখনো ড্রাফট।', 'Still a draft.');
   if (p.mockupOnly && p.verdict === 'pass') return t('শুধু মকআপ: লিংকে চাপলে খুলবে। Merge বন্ধ।', 'Mockup only: tap the link to open it. It cannot be merged.');
   const bad = [p.tests === 'fail' && t('টেস্ট ফেল করেছে', 'Tests failed'), p.codex.status === 'fail' && t('Codex সমস্যা পেয়েছে', 'Codex found problems'), p.codex.status === 'error' && t('Codex রিভিউ চালাতে পারেনি', 'Codex could not review'), p.agy.status === 'fail' && t('Agy সমস্যা পেয়েছে', 'Agy found problems')].filter(Boolean);
-  if (bad.length) return `${bad.join(', ')}${t('।', '.')}`;
+  // The merge rule of the project can allow it before every review has passed.
+  const early = p.ready && p.verdict !== 'pass' ? t(' তবু এখনই Merge করা যায়।', ' You can still merge it now.') : '';
+  if (bad.length) return `${bad.join(', ')}${t('।', '.')}${early}`;
   const wait = [p.tests === 'waiting' && t('টেস্ট', 'tests'), p.codex.status === 'waiting' && t('Codex-এর রিভিউ', 'Codex review')].filter(Boolean);
   if (p.agy.status === 'waiting') wait.push(p.reviewer === 'run' ? t('Agy-র রিভিউ (PC-তে চলছে)', 'Agy review (running on the PC)') : pc && !pc.online ? t('Agy-র রিভিউ (PC বন্ধ)', 'Agy review (the PC is off)') : t('Agy-র রিভিউ', 'Agy review'));
-  return wait.length ? t(`বাকি: ${wait.join(', ')}।`, `Waiting for: ${wait.join(', ')}.`) : t('সব পাস, Merge করা যায়।', 'All passed, ready to merge.');
+  return wait.length ? t(`বাকি: ${wait.join(', ')}।`, `Waiting for: ${wait.join(', ')}.`) + early : t('সব পাস, Merge করা যায়।', 'All passed, ready to merge.');
 }
 function heading(title, sub) {
   $('heading').textContent = title;
@@ -743,6 +746,7 @@ function chatStateOf(c) {
   if (c.chat?.waiting.length) return 'working';
   if (c.chat?.ask) return 'ask';
   if (c.pr?.mockupOnly && c.pr.verdict === 'pass' && !c.pr.draft) return 'answered';
+  if (c.pr?.ready && c.pr.verdict !== 'fail') return 'merge';
   if (c.pr) return c.pr.verdict === 'waiting' || c.pr.draft ? 'review' : c.pr.verdict === 'pass' ? 'merge' : 'fail';
   if (!c.chat || c.chat.last === 'me') return 'chat';
   return c.chat.note ? 'stopped' : 'answered';
@@ -1115,8 +1119,11 @@ function actions(p, inChat) {
   }
   list.push(btn(t('কী বদলেছে', 'View changes'), () => changes(p)));
   if (open && !p.mockupOnly) {
-    list.push(btn('Merge', act([t(`#${p.number} লাইভে Merge করবেন?`, `Merge #${p.number}?`), `${p.agy.status === 'skipped' ? t('Agy ছাড়া রিভিউ! ', 'Reviewed without Agy! ') : ''}${t(`কোড "${p.base}"-এ যাবে, এতে লাইভ অ্যাপ বদলে যাবে।`, `The code goes into "${p.base}" and the live app changes.`)}`, t('Merge করুন', 'Merge')],
-      `/api/prs/${p.number}/merge`, { sha: p.sha }, t('Merge হয়েছে', 'Merged')), { className: 'primary', disabled: p.verdict !== 'pass' || p.draft }));
+    // The button says so when it does not wait for every review.
+    const early = p.ready && p.verdict !== 'pass';
+    const name = !early ? 'Merge' : [p.codex.status, p.agy.status].includes('pass') ? t('১ রিভিউতেই Merge', 'Merge after 1 review') : t('রিভিউ ছাড়াই Merge', 'Merge after code');
+    list.push(btn(name, act([t(`#${p.number} লাইভে Merge করবেন?`, `Merge #${p.number}?`), `${early ? `${why(p)} ` : ''}${p.agy.status === 'skipped' ? t('Agy ছাড়া রিভিউ! ', 'Reviewed without Agy! ') : ''}${t(`কোড "${p.base}"-এ যাবে, এতে লাইভ অ্যাপ বদলে যাবে।`, `The code goes into "${p.base}" and the live app changes.`)}`, t('Merge করুন', 'Merge'), early && p.verdict === 'fail'],
+      `/api/prs/${p.number}/merge`, { sha: p.sha }, t('Merge হয়েছে', 'Merged')), { className: 'primary', disabled: !p.ready }));
   }
   if (p.mockups?.length) list.push(btn(p.mockups.length > 1 ? t('সব মকআপ দেখো', 'See all mockups') : t('মকআপ দেখো', 'See the mockup'), () => viewShots(p.mockups), { className: p.mockupOnly ? 'primary' : 'keep' }));
   if (p.preview) {
@@ -1427,6 +1434,33 @@ async function setAutoMerge(on) {
   if (yes) await call('/api/auto', { on });
 }
 
+// What the Merge button of this project waits for. Until the saved rule has loaded nothing can be chosen.
+const MERGE_RULES = {
+  all: [t('সব রিভিউর পর', 'After every review'), t('Codex, Agy ও টেস্ট পাস করলে', 'When Codex, Agy and the tests pass')],
+  one: [t('১টা রিভিউর পর', 'After 1 review'), t('যেকোনো একটা AI ও টেস্ট পাস করলে', 'When any one AI and the tests pass')],
+  code: [t('কোড লেখার পর', 'After code'), t('রিভিউ লাগবে না, শুধু টেস্ট পাস করলে', 'No review, only the tests have to pass')],
+};
+function rulePicker() {
+  const info = el('p', { className: 'mute' }, LOADING);
+  const all = Object.entries(MERGE_RULES).map(([key, [name, hint]]) => {
+    const b = btn(name, async () => {
+      all.forEach((x) => { x.disabled = true; });
+      try { await call('/api/merge-rule', { rule: key }); mark(key); say(t('সেভ হয়েছে', 'Saved')); } catch (e) { say(e.message, true); }
+      all.forEach((x) => { x.disabled = false; });
+    }, { className: 'card', disabled: true });
+    b.append(el('div', { className: 'mute' }, hint));
+    b.dataset.rule = key;
+    return b;
+  });
+  const mark = (rule) => all.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.rule === rule)));
+  call('/api/merge-rule').then(({ rule }) => {
+    mark(rule);
+    all.forEach((b) => { b.disabled = false; });
+    info.textContent = t('শুধু আপনার নিজের চাপা Merge বোতামের জন্য। অটো মার্জ আগের মতোই সব রিভিউর অপেক্ষা করে।', 'Only for the Merge button you press yourself. Auto merge still waits for every review.');
+  }).catch((e) => { info.textContent = e.message; });
+  return el('div', { className: 'rules' }, ...all, info);
+}
+
 const canPush = () => 'serviceWorker' in navigator && !!window.PushManager;
 async function subscription() {
   if (!canPush() || Notification.permission !== 'granted') return null;
@@ -1453,7 +1487,7 @@ async function setNotifications(on) {
 }
 
 const NEWS = {
-  answer: [t('উত্তর এসেছে', 'New answer'), t('কোনো AI উত্তর দিলে', 'When an AI answers')], data: [t('অনুমতি লাগবে', 'Needs permission'), t('ডেটা দেখার অনুমতি চাইলে', 'When an AI asks to read data')], merge: [t('Merge লাগবে', 'Ready to merge'), t('রিভিউ ও টেস্ট পাস করলে', 'When reviews and tests pass')],
+  answer: [t('উত্তর এসেছে', 'New answer'), t('কোনো AI উত্তর দিলে', 'When an AI answers')], data: [t('অনুমতি লাগবে', 'Needs permission'), t('ডেটা দেখার অনুমতি চাইলে', 'When an AI asks to read data')], merge: [t('Merge লাগবে', 'Ready to merge'), t('কোনো কাজ Merge করার মতো হলে', 'When a change can be merged')],
   tests: [t('টেস্ট ফেল', 'Tests failed'), t('টেস্ট পাস না করলে', 'When tests do not pass')], fail: [t('রিভিউ ফেল', 'Review failed'), t('রিভিউতে সমস্যা পেলে', 'When a review finds problems')], audit: [t('অডিট শেষ', 'Audit finished'), t('পুরনো অডিট শেষ হলে', 'When an old audit finishes')],
 };
 // One list for all devices: the server decides what is sent.
@@ -1515,6 +1549,7 @@ async function logoutEverywhere() {
 
 function settings() {
   show(el('div', { className: 'pad' },
+    section(`${t('Merge কখন করা যাবে', 'When you can merge')}: ${repoName() || $('heading').dataset.project || t('মূল প্রজেক্ট', 'Main project')}`, rulePicker()),
     section(t('অটোমেশন', 'Automation'),
       toggle(t('অটো মার্জ', 'Auto merge'), t('রিভিউ ও টেস্ট পাস করলে নিজে থেকে লাইভে যাবে। এটা মূল সুইচ, সব প্রজেক্টের জন্য।', 'Goes live by itself when reviews and tests pass. This is the main switch for every project.'), async () => (await call('/api/auto')).on, setAutoMerge),
       toggle(t('এই প্রজেক্টে অটো মার্জ', 'Auto merge in this project'), `${repoName() || $('heading').dataset.project || t('মূল প্রজেক্ট', 'Main project')}: ${t('মূল সুইচ চালু থাকলেই এটা কাজ করে।', 'works only while the main switch is on.')}`, async () => (await call('/api/auto')).project, (on) => call('/api/auto', { project: on }))),

@@ -182,6 +182,14 @@ export function verdict(codex, agy, tests) {
   return all.every((s) => s === 'pass') ? 'pass' : 'waiting';
 }
 
+// Whether the owner may press Merge now. His rule for the project can leave out reviews, but never the tests.
+export function canMerge(review, rule) {
+  if (review.mockupOnly || review.draft || review.state !== 'open') return false;
+  if (review.verdict === 'pass') return true;
+  if (review.tests !== 'pass') return false;
+  return rule === 'code' || (rule === 'one' && [review.codex.status, review.agy.status].includes('pass'));
+}
+
 // A mockup is one self-contained page with made-up data under public/mockups.
 export const MOCKUP = /^public\/mockups\/[\w-]+(\/[\w-]+)*\.html$/;
 // GitHub lists at most 3000 files of a pull request, and a list of pull requests does not say how many there are.
