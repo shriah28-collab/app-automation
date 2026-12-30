@@ -117,7 +117,7 @@ code,.code{font-family:ui-monospace,monospace;font-size:13px;background:color-mi
 .foot{display:flex;gap:8px;align-items:center;justify-content:flex-end}.msg .copy{background:none;border:0;padding:6px 8px;margin:-2px auto -2px -8px;font-size:12px;color:var(--mute)}
 #over{position:fixed;inset:0;z-index:5;background:var(--bg);overflow-y:auto;overscroll-behavior:contain}#over>.pad{max-width:760px;margin:auto}#over h2{font-size:17px;margin:0;overflow-wrap:anywhere}
 #over.view{display:flex;flex-direction:column}#over.view>.pad{flex:1;max-width:none;width:100%;padding:0;display:flex;flex-direction:column}#over.view iframe{flex:1;border:0;background:#fff}#over.view iframe[hidden]{display:none}
-.follow{flex-wrap:wrap}.follow button{max-width:100%;height:auto;white-space:normal;text-align:left;line-height:1.4;padding:8px 14px}
+.follow{flex-wrap:wrap}.follow button{max-width:100%;overflow-wrap:anywhere;height:auto;white-space:normal;text-align:left;line-height:1.4;padding:8px 14px}
 .md a,.day a{color:var(--codex);text-decoration:underline;overflow-wrap:anywhere}.day>div>a{display:inline-block;padding:11px 8px}
 summary{cursor:pointer;padding:6px 0;overflow-wrap:anywhere}
 .diff{font:12px/1.5 ui-monospace,monospace;overflow-x:auto;white-space:pre;overflow-wrap:normal}.diff div{width:max-content;min-width:100%}
@@ -210,7 +210,7 @@ function viewShots(list, at = 0) {
 const shotLink = (m, ...text) => el('a', { href: m.url, onclick: (e) => { e.preventDefault(); viewShots([m]); } }, ...text);
 
 // An AI may end an answer with lines like "NEXT[plan]: ...". Each becomes a button that sends the message.
-const NEXT = /^[ \t>*-]*NEXT(?:\[(code|plan|mockup)\])?:\s*(.+?)\**[ \t]*$/gm;
+const NEXT = /^[ \t>*-]*NEXT\[(code|plan|mockup)\]:\s*(.+?)\**[ \t]*$/gm;
 function followUps(messages, open) {
   const at = messages.findLastIndex(isAsk);
   const asked = messages[at]?.mode;
@@ -218,8 +218,8 @@ function followUps(messages, open) {
   const list = [];
   for (const [who, answers] of Object.entries(answersTo(messages, at))) {
     for (const m of answers) {
-      for (const [, mode = 'plan', line] of [...m.text.matchAll(NEXT)].slice(0, 3)) {
-        list.push({ mode, who: mode === 'code' ? chosen().by.code[0] : who, text: line.replace(/@\u2060?(?=codex|agy|claude)/gi, '').slice(0, 500) });
+      for (const [, mode, line] of [...m.text.matchAll(NEXT)].slice(0, 3)) {
+        list.push({ mode, who: mode === 'code' ? chosen().by.code[0] : who, text: line.replace(/@[@\u2060]*(?=codex|agy|claude)/gi, '').slice(0, 500) });
       }
     }
   }
@@ -975,8 +975,9 @@ function room({ data, fetcher, messages, extraRows, placeholder, send, bar, pr, 
         p?.auto && p.hold && el('div', { className: 'day waiting' }, `অটো মার্জ হবে না, আপনার Merge লাগবে। ${p.hold}`),
         ...messages(next).map((m, i, all) => {
           const node = bubble(m, !!fix && m.fixable, fix);
-          const own = shots.find((s) => s.name === WHO[m.who]);
-          if (own && !all.some((x, n) => n > i && x.who === m.who) && !m.text.includes(shotPath(own))) node.querySelector('.foot').before(el('div', { className: 'day' }, el('div', {}, shotLink(own, 'মকআপ খুলুন'))));
+          const last = !all.some((x, n) => n > i && x.who === m.who);
+          const own = last ? shots.filter((s) => s.name === WHO[m.who] && !m.text.includes(shotPath(s))) : [];
+          if (own.length) node.querySelector('.foot').before(el('div', { className: 'day' }, ...own.map((s) => el('div', {}, shotLink(s, 'মকআপ খুলুন')))));
           return node;
         }),
         ...extraRows(next),
