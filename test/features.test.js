@@ -1,9 +1,10 @@
+import { onlyMockups } from '../src/github.js';
 import { markMerged, mergedBy, mergedIn } from '../src/auto.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { taskState, taskOfBranch } from '../src/tasks.js';
 import { readBeat } from '../src/status.js';
-import { previewLink, mockupLinks, revert } from '../src/release.js';
+import { previewLink, mockupLinks, mockupPage, revert } from '../src/release.js';
 import { allowed, publicKey, subscribe, token, unsubscribe } from '../src/push.js';
 import { checkNews } from '../src/news.js';
 
@@ -133,14 +134,34 @@ test('a screenshot is stored privately and only this PC can fetch it', async () 
 test('a mockup opens directly', () => {
   const link = 'https://1-x.a.workers.dev';
   const mock = { filename: 'public/mockups/shop.html', status: 'added' };
-  const one = [{ name: '', url: `${link}/mockups/shop.html` }];
-  assert.deepEqual(mockupLinks([mock], link), { preview: '', mockups: one });
-  assert.deepEqual(mockupLinks([mock, { filename: 'src/a.tsx' }], link), { preview: link, mockups: one });
-  assert.deepEqual(mockupLinks([{ filename: 'src/a.tsx' }], link), { preview: link, mockups: [] });
-  assert.deepEqual(mockupLinks([{ filename: 'public/mockups/../x.html' }], link), { preview: link, mockups: [] });
-  assert.deepEqual(mockupLinks([mock], ''), { preview: '', mockups: [] });
+  const one = [{ name: '', url: '/mockup?repo=me%2Fa&sha=abc&path=public%2Fmockups%2Fshop.html' }];
+  const links = (files, preview = link) => mockupLinks(files, preview, 'me/a', 'abc');
+  assert.deepEqual(links([mock]), { preview: '', mockups: one });
+  assert.deepEqual(links([mock, { filename: 'src/a.tsx' }]), { preview: link, mockups: one });
+  assert.deepEqual(links([{ filename: 'src/a.tsx' }]), { preview: link, mockups: [] });
+  assert.deepEqual(links([{ filename: 'public/mockups/../x.html' }]), { preview: link, mockups: [] });
+  assert.deepEqual(links([mock], ''), { preview: '', mockups: one });
   const many = [{ filename: 'public/mockups/a-codex.html' }, { filename: 'public/mockups/a-agy.html' }];
-  assert.deepEqual(mockupLinks(many, link).mockups.map((m) => m.name), ['Codex', 'Agy']);
+  assert.deepEqual(links(many).mockups.map((m) => m.name), ['Codex', 'Agy']);
+  assert.equal(onlyMockups(many), true);
+  assert.equal(onlyMockups([...many, { filename: 'src/a.js' }]), false);
+  assert.equal(onlyMockups([{ filename: 'public/mockups/x.js' }]), false);
+  assert.equal(onlyMockups([{ filename: 'public/mockups/a.html', previous_filename: 'src/a.html' }]), false);
+  assert.equal(onlyMockups(many, 3), false);
+});
+
+test('a mockup is served sandboxed, and nothing else is served', async () => {
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => new Response('<p>hi</p>');
+  try {
+    const env = { TARGET_REPO: 'me/a' };
+    const res = await mockupPage(env, 'a'.repeat(40), 'public/mockups/shop.html');
+    assert.match(res.headers.get('content-security-policy'), /^sandbox allow-scripts allow-modals allow-forms;/);
+    assert.doesNotMatch(res.headers.get('content-security-policy'), /allow-same-origin/);
+    assert.equal(await res.text(), '<p>hi</p>');
+    assert.equal(await mockupPage(env, 'a'.repeat(40), 'src/auth.js'), null);
+    assert.equal(await mockupPage(env, 'main', 'public/mockups/shop.html'), null);
+  } finally { globalThis.fetch = real; }
 });
 
 test('the studio remembers who merged', async () => {

@@ -361,6 +361,7 @@ function stageText(at, who) {
 function why(p) {
   if (p.state !== 'open') return '';
   if (p.draft) return 'এটা এখনো ড্রাফট।';
+  if (p.mockupOnly && p.verdict === 'pass') return 'শুধু মকআপ, তাই রিভিউ লাগে না। দেখতে Merge করতে হয় না।';
   const bad = [p.tests === 'fail' && 'টেস্ট ফেল করেছে', p.codex.status === 'fail' && 'Codex সমস্যা পেয়েছে', p.codex.status === 'error' && 'Codex রিভিউ চালাতে পারেনি', p.agy.status === 'fail' && 'Agy সমস্যা পেয়েছে'].filter(Boolean);
   if (bad.length) return `${bad.join(', ')}।`;
   const wait = [p.tests === 'waiting' && 'টেস্ট', p.codex.status === 'waiting' && 'Codex-এর রিভিউ'].filter(Boolean);
@@ -886,7 +887,7 @@ function actions(p, inChat) {
   }
   if (p?.state === 'open') {
     if (p.verdict === 'fail' && !p.draft && !inChat) list.push(btn('Claude-কে ডাকো', act(`#${p.number} ঠিক করতে ডাকবেন? যে চ্যাট এই PR দেখছে শুধু সেটাই সাড়া দেবে।`, `/api/prs/${p.number}/fix`, { sha: p.sha }, true)));
-    list.push(btn('Merge', act(`${p.agy.status === 'skipped' ? 'Agy ছাড়া রিভিউ! ' : ''}#${p.number} "${p.base}"-এ merge করবেন? এতে লাইভ অ্যাপ বদলে যাবে।`, `/api/prs/${p.number}/merge`, { sha: p.sha }), { className: 'primary', disabled: p.verdict !== 'pass' || p.draft }));
+    list.push(btn('Merge', act(`${p.agy.status === 'skipped' && !p.mockupOnly ? 'Agy ছাড়া রিভিউ! ' : ''}#${p.number} "${p.base}"-এ merge করবেন? এতে লাইভ অ্যাপ বদলে যাবে।`, `/api/prs/${p.number}/merge`, { sha: p.sha }), { className: 'primary', disabled: p.verdict !== 'pass' || p.draft }));
     list.push(btn('বাতিল', act(`#${p.number} বাতিল করবেন?${inChat ? ' Merge না হওয়া কোড বাতিল হবে, চ্যাট খোলা থাকবে।' : ''}`, `/api/prs/${p.number}/close`, {}, inChat)));
   }
   if (p?.state === 'merged') list.push(btn('আগের অবস্থায় ফেরাও', act(`#${p.number}-এর আগের অবস্থায় লাইভ অ্যাপ ফেরাবেন? ডেটাবেসের কোনো বদল ফিরবে না।`, `/api/prs/${p.number}/revert`, {})));

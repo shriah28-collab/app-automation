@@ -5,7 +5,7 @@ import { AREAS, listAudits, readAudit, createAudit, createFullAudit, running, ca
 import { autoMerge, autoFor, autoOn, setAuto, projectOn, setProject, prHold, markMerged, mergedBy, mergedIn } from './auto.js';
 import { readChat, sendChat } from './chat.js';
 import { createTask, findTask, readTask, sendTask, closeIssue, stopTask, listChats, taskPr, taskState } from './tasks.js';
-import { preview, revert } from './release.js';
+import { preview, revert, mockupPage } from './release.js';
 import { listHistory, searchTasks } from './history.js';
 import { publicKey, subscribe, unsubscribe } from './push.js';
 import { checkNews, readOff, saveOff } from './news.js';
@@ -322,6 +322,12 @@ export default {
       } catch (e) {
         return json({ error: e.message }, 502);
       }
+    }
+    if (url.pathname === '/mockup') {
+      const repo = pickRepo(env, url.searchParams.get('repo'));
+      if (!(await loggedIn(env, request))) return new Response('Log in to the studio first.', { status: 401 });
+      const found = repo && (await mockupPage({ ...env, TARGET_REPO: repo }, url.searchParams.get('sha') || '', url.searchParams.get('path') || ''));
+      return found || new Response('Mockup not found.', { status: 404 });
     }
     if (url.pathname === '/sw.js') return new Response(sw, { headers: { 'content-type': 'text/javascript', 'cache-control': 'no-cache' } });
     if (url.pathname === '/manifest.json') return Response.json(manifest);
