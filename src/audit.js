@@ -14,6 +14,23 @@ export const AREAS = {
   other: 'রিপোর্ট, প্রিন্ট, সেটিংস ও বাকি সব',
 };
 
+// The parts offered in audit mode. Each project can have its own list, kept in KV.
+const COMMON = ['নিরাপত্তা ও অনুমতি', 'মোবাইলে ব্যবহার', 'ডেটা সেভ ও মোছা', 'গতি ও ভুল দেখানো'];
+const areasKey = (env) => `areas:${env.TARGET_REPO}`;
+
+export async function readAreas(env, main) {
+  const saved = await env.NEWS?.get(areasKey(env), 'json');
+  return saved?.length ? saved : main ? Object.values(AREAS) : COMMON;
+}
+
+// An empty list brings the usual one back.
+export async function saveAreas(env, list) {
+  if (!env.NEWS || !Array.isArray(list)) return false;
+  const areas = list.map((a) => String(a).trim().slice(0, 80)).filter(Boolean).slice(0, 20);
+  await env.NEWS.put(areasKey(env), JSON.stringify(areas));
+  return true;
+}
+
 const owner = (env) => env.TARGET_REPO.split('/')[0];
 const areaOf = (title) => title.match(/^\[audit:(\w+)\]/)?.[1];
 const isAudit = (env, i) => !i.pull_request && i.user.login === owner(env) && Object.hasOwn(AREAS, areaOf(i.title) ?? '');

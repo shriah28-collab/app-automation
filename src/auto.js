@@ -30,15 +30,30 @@ export const prHold = async (env, pr) => holdReason(await ghAll(env, `/pulls/${p
 const owner = (env) => env.TARGET_REPO.split('/')[0];
 
 // There can be more than one switch issue, so all of them count.
-async function switches(env) {
+async function switches(env, title) {
   const issues = await ghAll(env, '/issues', `state=all&creator=${owner(env)}`);
-  return issues.filter((i) => !i.pull_request && i.user.login === owner(env) && i.title === TITLE);
+  return issues.filter((i) => !i.pull_request && i.user.login === owner(env) && i.title === title);
 }
 
-export const autoOn = async (env) => (await switches(env)).some((i) => i.state === 'open');
+const isOpen = async (env, title) => (await switches(env, title)).some((i) => i.state === 'open');
 
-export async function setAuto(env, on) {
-  const all = await switches(env);
+export const autoOn = (env) => isOpen(env, TITLE);
+
+// One project can stay out. That issue lives in the project itself, so no private name shows up elsewhere.
+const OFF = '[setting] auto-merge-off';
+export const projectOn = async (env) => !(await isOpen(env, OFF));
+export const setProject = (env, on) => setSwitch(env, OFF, !on, 'App Automation: while this issue is open, auto merge skips this repository.');
+
+// Whether auto merge really works for a project: the main switch and its own.
+export async function autoFor(main, env) {
+  const [all, own] = await Promise.all([autoOn(main), projectOn(env)]);
+  return all && own;
+}
+
+export const setAuto = (env, on) => setSwitch(env, TITLE, on, 'App Automation: while this issue is open, auto merge is on.');
+
+async function setSwitch(env, title, on, body) {
+  const all = await switches(env, title);
   const set = (i, state) => ghJson(env, `/issues/${i.number}`, { method: 'PATCH', body: JSON.stringify({ state }) });
   if (!on) {
     await Promise.all(all.filter((i) => i.state === 'open').map((i) => set(i, 'closed')));
@@ -47,7 +62,7 @@ export async function setAuto(env, on) {
   } else {
     await ghJson(env, '/issues', {
       method: 'POST',
-      body: JSON.stringify({ title: TITLE, body: 'App Automation: while this issue is open, auto merge is on.' }),
+      body: JSON.stringify({ title, body }),
     });
   }
 }
@@ -71,6 +86,7 @@ export async function autoMerge(env, now = Date.now()) {
     if (!isOwn(at, pr) || pr.draft || pr.state !== 'open' || pr.base.ref !== pr.base.repo.default_branch) continue;
     if ((await reviewPr(at, pr)).verdict !== 'pass') continue;
     if (await prHold(at, pr)) continue;
+    if (!(await projectOn(at))) continue;
     const res = await gh(at, `/pulls/${pr.number}/merge`, { method: 'PUT', body: JSON.stringify({ sha: pr.head.sha }) });
     if (!res.ok) continue;
     return pr.number;

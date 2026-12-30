@@ -1,10 +1,18 @@
+// A new version takes over at once, without waiting for the app to be closed.
+self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('push', (event) => {
   event.waitUntil(fetch('/api/news', { credentials: 'same-origin' })
     .then((res) => res.json())
     .catch(() => ({}))
-    .then((news) => self.registration.showNotification('App Automation', { body: news.text || 'নতুন খবর আছে', icon: '/icon.svg' })));
+    .then((news) => {
+      // One notification per piece of news, so that each opens its own chat.
+      const items = news.items?.length ? news.items : [{ text: news.text || 'নতুন খবর আছে', url: '/' }];
+      return Promise.all(items.map((n) => self.registration.showNotification('App Automation', {
+        body: n.text, icon: '/icon.svg', tag: n.url, renotify: true, data: { url: n.url },
+      })));
+    }));
 });
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  event.waitUntil(clients.openWindow('/'));
+  event.waitUntil(clients.openWindow(event.notification.data?.url || '/'));
 });

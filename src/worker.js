@@ -1,18 +1,18 @@
 import page from './index.html';
-import { gh, ghJson, ghAll, reviewPr, callClaude, isOwn, pickRepo, listRepos } from './github.js';
-import { login, loggedIn } from './auth.js';
-import { AREAS, listAudits, readAudit, createAudit, createFullAudit, running, cancelAudits } from './audit.js';
-import { autoMerge, autoOn, setAuto, prHold } from './auto.js';
+import { gh, ghJson, ghAll, reviewPr, callClaude, changedFiles, isOwn, pickRepo, listRepos } from './github.js';
+import { login, loggedIn, logoutAll, takeTry, clearTries } from './auth.js';
+import { AREAS, listAudits, readAudit, createAudit, createFullAudit, running, cancelAudits, readAreas, saveAreas } from './audit.js';
+import { autoMerge, autoFor, autoOn, setAuto, projectOn, setProject, prHold } from './auto.js';
 import { readChat, sendChat } from './chat.js';
 import { createTask, findTask, readTask, sendTask, closeIssue, stopTask, listChats, taskPr, taskState } from './tasks.js';
 import { preview, revert } from './release.js';
-import { listHistory } from './history.js';
+import { listHistory, searchTasks } from './history.js';
 import { publicKey, subscribe, unsubscribe } from './push.js';
-import { checkNews } from './news.js';
-import { pcStatus } from './status.js';
+import { checkNews, readOff, saveOff } from './news.js';
+import { pcStatus, stage } from './status.js';
 import { validImage, saveImage, readImage, isPc } from './images.js';
 import { readInstructions, saveInstructions } from './instructions.js';
-import { DATA_MARK, SCHEMA, giveGrant, readGrant, runQuery, readAnswers, saveAnswer } from './data.js';
+import { DATA_MARK, SCHEMA, forRepo, giveGrant, readGrant, runQuery, readAnswers, saveAnswer } from './data.js';
 import { db } from './db.js';
 import sw from './sw.txt';
 
@@ -44,7 +44,7 @@ const json = (data, status = 200, headers = {}) =>
 function warm(env, main, number) {
   const jobs = [
     ghAll(env, `/issues/${number}/comments`),
-    autoOn(main),
+    autoFor(main, env),
     pcStatus(main),
     taskPr(env, number).then((pr) => pr && Promise.all([reviewPr(env, pr), preview(env, pr), prHold(env, pr)])),
   ];
@@ -70,7 +70,12 @@ async function sendImage(env, id) {
 
 // The PC asks for data with its own key, and gets it only while the owner's permission lasts.
 async function pcData(env, request, url, number, action) {
-  if (!env.STUDIO_DB_URL || !(await isPc(env, request.headers.get('x-pc-key')))) return json({ error: 'Not allowed' }, 403);
+  if (!(await isPc(env, request.headers.get('x-pc-key')))) return json({ error: 'Not allowed' }, 403);
+  // An older PC script sends no repository and means the main one.
+  const repo = pickRepo(env, url.searchParams.get('repo'));
+  if (!repo) return json({ error: 'Not found' }, 404);
+  env = forRepo(env, repo);
+  if (!env.STUDIO_DB_URL) return json({ error: 'Not allowed' }, 403);
   const grant = await readGrant(env, number);
   if (!grant) return json({ error: 'No permission' }, 403);
   if (request.method !== 'POST' && !action) {
@@ -94,8 +99,12 @@ async function api(env, request, url) {
 
   if (post && url.pathname === '/api/login') {
     const { password } = await request.json().catch(() => ({}));
+    const ip = request.headers.get('cf-connecting-ip') || 'unknown';
+    const wait = await takeTry(env, ip);
+    if (wait) return json({ error: `অনেকবার ভুল হয়েছে। ${wait} মিনিট পরে আবার চেষ্টা করুন।` }, 429);
     const cookie = await login(env, String(password || ''));
-    return cookie ? json({ ok: true }, 200, { 'set-cookie': cookie }) : json({ error: 'পাসওয়ার্ড ঠিক নয়' }, 401);
+    if (cookie) await clearTries(env, ip);
+    return cookie ?json({ ok: true }, 200, { 'set-cookie': cookie }) : json({ error: 'পাসওয়ার্ড ঠিক নয়' }, 401);
   }
   const forPc = url.pathname.match(/^\/api\/pc\/img\/([0-9a-f]{32})$/);
   if (forPc && !post) {
@@ -110,19 +119,26 @@ async function api(env, request, url) {
   }
   if (!(await loggedIn(env, request))) return json({ error: 'লগইন করুন' }, 401);
 
-  if (post && url.pathname === '/api/logout') {
+  if (post && (url.pathname === '/api/logout' || url.pathname === '/api/logout-all')) {
+    if (url.pathname === '/api/logout-all' && !(await logoutAll(env))) return json({ error: 'এটা চালু করা যায়নি' }, 503);
     return json({ ok: true }, 200, { 'set-cookie': 'session=; Path=/; HttpOnly; Secure; Max-Age=0' });
   }
 
   if (!post && url.pathname === '/api/repos') return json({ main: env.TARGET_REPO, repos: await listRepos(env) });
   // The PC light, pictures and notifications belong to the main repository, so they come first.
   if (!post && url.pathname === '/api/status') {
-    const { keyHash, ...status } = await pcStatus(env);
+    const { keyHash, run, ...status } = await pcStatus(env);
     return json({ ...status, img: !!keyHash });
   }
   const image = url.pathname.match(/^\/api\/img\/([0-9a-f]{32})$/);
   if (image && !post) return sendImage(env, image[1]);
   if (!post && url.pathname === '/api/news') return json((await env.NEWS?.get('news', 'json')) || {});
+  if (!post && url.pathname === '/api/search') return json(await searchTasks(env, url.searchParams.get('q')));
+  if (url.pathname === '/api/news/off') {
+    if (!post) return json({ off: await readOff(env) });
+    const off = await saveOff(env, (await request.json().catch(() => ({}))).off);
+    return off ? json({ off }) : json({ error: 'সেভ করা গেল না' }, 400);
+  }
   if (url.pathname === '/api/push') {
     if (!env.NEWS) return json({ error: 'নোটিফিকেশন চালু করা যায়নি' }, 503);
     if (!post) return json({ key: await publicKey(env) });
@@ -136,9 +152,14 @@ async function api(env, request, url) {
 
   const repo = pickRepo(env, request.headers.get('x-repo'));
   if (!repo) return json({ error: 'এই রিপো নেওয়া যাবে না' }, 400);
-  // The auto merge switch stays in the main repository and covers all of them.
+  // The main auto merge switch stays in the main repository and covers all of them.
   const main = env;
-  env = { ...env, TARGET_REPO: repo };
+  env = forRepo(env, repo);
+
+  if (url.pathname === '/api/areas') {
+    if (post && !(await saveAreas(env, (await request.json().catch(() => ({}))).areas))) return json({ error: 'সেভ করা গেল না' }, 400);
+    return json({ areas: await readAreas(env, repo === main.TARGET_REPO) });
+  }
 
   if (url.pathname === '/api/instructions') {
     if (!post) return json({ text: await readInstructions(env) });
@@ -174,17 +195,18 @@ async function api(env, request, url) {
     }
     if (!post && !task[2]) {
       const { pr, ...data } = await readTask(env, issue);
-      // Data belongs to the main repository only; private answers join the chat here.
-      if (repo === main.TARGET_REPO) {
-        const answers = await readAnswers(env, issue.number);
-        data.messages.push(...answers.map((a) => ({ who: 'claude', text: a.text, at: a.at, secret: true })));
-        data.messages.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
-        data.canData = !!env.STUDIO_DB_URL && !!env.NEWS && (await pcStatus(main)).data;
-      }
+      // Private answers join the chat here.
+      const answers = await readAnswers(env, issue.number);
+      data.messages.push(...answers.map((a) => ({ who: 'claude', text: a.text, at: a.at, secret: true })));
+      data.messages.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+      const pc = await pcStatus(main);
+      // A script that tells its jobs can also read the data of other projects.
+      data.canData = !!env.STUDIO_DB_URL && !!env.NEWS && pc.data && (repo === main.TARGET_REPO || !!pc.jobs);
+      data.stage = Object.fromEntries(await Promise.all(data.waiting.map(async (who) => [who, await stage(pc, repo, issue.number, who)])));
       if (!pr) return json({ ...data, pr: null });
-      const [review, link, auto] = await Promise.all([reviewPr(env, pr), preview(env, pr), autoOn(main)]);
+      const [review, link, auto, reviewer] = await Promise.all([reviewPr(env, pr), preview(env, pr), autoFor(main, env), stage(pc, repo, pr.number, 'review')]);
       const hold = auto && review.state === 'open' ? await prHold(env, pr) : '';
-      return json({ ...data, pr: { ...review, ...link, auto, hold } });
+      return json({ ...data, pr: { ...review, ...link, auto, hold, reviewer } });
     }
     if (!post || issue.state !== 'open') return json({ error: 'এই কাজ আর খোলা নেই' }, 409);
     if (task[2] === '/close') {
@@ -196,7 +218,7 @@ async function api(env, request, url) {
       return (await stopTask(env, issue.number, issue, who)) ? json({ ok: true }) : json({ error: 'কাজটা আগেই শেষ হয়েছে' }, 409);
     }
     if (task[2] === '/data') {
-      if (repo !== main.TARGET_REPO || !env.STUDIO_DB_URL || !env.NEWS) return json({ error: 'ডেটাবেস যুক্ত করা হয়নি' }, 409);
+      if (!env.STUDIO_DB_URL || !env.NEWS) return json({ error: 'ডেটাবেস যুক্ত করা হয়নি' }, 409);
       const body = `<!-- studio-msg -->\n${DATA_MARK}\nডেটাবেস দেখার অনুমতি দিলাম।`;
       const made = await ghJson(env, `/issues/${issue.number}/comments`, { method: 'POST', body: JSON.stringify({ body }) });
       await giveGrant(env, issue.number, made.id);
@@ -209,10 +231,14 @@ async function api(env, request, url) {
   }
 
   if (url.pathname === '/api/auto') {
-    if (!post) return json({ on: await autoOn(main) });
-    const { on } = await request.json().catch(() => ({}));
-    await setAuto(main, on === true);
-    return json({ on: on === true });
+    if (!post) {
+      const [on, project] = await Promise.all([autoOn(main), projectOn(env)]);
+      return json({ on, project });
+    }
+    const { on, project } = await request.json().catch(() => ({}));
+    if (typeof project === 'boolean') await setProject(env, project);
+    else await setAuto(main, on === true);
+    return json({ ok: true });
   }
 
   if (url.pathname === '/api/audits') {
@@ -231,14 +257,15 @@ async function api(env, request, url) {
     return found ? json(found) : json({ error: 'Not found' }, 404);
   }
 
-  const match = url.pathname.match(/^\/api\/prs\/(\d+)(\/merge|\/close|\/fix|\/chat|\/revert)?$/);
+  const match = url.pathname.match(/^\/api\/prs\/(\d+)(\/merge|\/close|\/fix|\/chat|\/revert|\/files)?$/);
   if (!match) return json({ error: 'Not found' }, 404);
   const [, number, action] = match;
+  if (action === '/files') return post ? json({ error: 'Not found' }, 404) : json(await changedFiles(env, number));
   const pr = await ghJson(env, `/pulls/${number}`);
 
   if (!post && !action) {
-    const [review, on, link] = await Promise.all([reviewPr(env, pr), autoOn(main), preview(env, pr)]);
-    return json({ ...review, ...link, auto: on, hold: on && review.state === 'open' ? await prHold(env, pr) : '' });
+    const [review, on, link, reviewer] = await Promise.all([reviewPr(env, pr), autoFor(main, env), preview(env, pr), pcStatus(main).then((pc) => stage(pc, repo, pr.number, 'review'))]);
+    return json({ ...review, ...link, reviewer, auto: on, hold: on && review.state === 'open' ? await prHold(env, pr) : '' });
   }
   if (action === '/chat') {
     if (!post) return json({ messages: await readChat(env, pr) });

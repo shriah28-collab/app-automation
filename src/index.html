@@ -110,6 +110,16 @@ body.in{padding-left:var(--side)}
 body.in .bottom{left:var(--side)}
 #menu,#shade,body.in nav{display:none}
 }
+.md{white-space:pre-wrap;font-size:14.5px;line-height:1.55}.md h3{font-size:15.5px;margin:8px 0 3px}.md hr{border:0;border-top:1px solid var(--line);margin:8px 0}.md .gap{height:7px}
+.md .li{display:flex;gap:7px;margin:2px 0}.md .li>span{min-width:0}.md .li>span:first-child{flex:none;color:var(--mute)}
+code,.code{font-family:ui-monospace,monospace;font-size:13px;background:color-mix(in srgb,var(--text) 9%,transparent);border-radius:5px}code{padding:1px 4px}.code{padding:8px;margin:5px 0}
+.foot{display:flex;gap:8px;align-items:center;justify-content:flex-end}.msg .copy{background:none;border:0;padding:6px 8px;margin:-2px auto -2px -8px;font-size:12px;color:var(--mute)}
+#over{position:fixed;inset:0;z-index:5;background:var(--bg);overflow-y:auto;overscroll-behavior:contain}#over>.pad{max-width:760px;margin:auto}#over h2{font-size:17px;margin:0;overflow-wrap:anywhere}
+summary{cursor:pointer;padding:6px 0;overflow-wrap:anywhere}
+.diff{font:12px/1.5 ui-monospace,monospace;overflow-x:auto;white-space:pre;overflow-wrap:normal}.diff div{width:max-content;min-width:100%}
+.find{padding:10px 12px 4px;display:grid;gap:8px}.find>div:first-child{display:flex;gap:8px}.find input{flex:1;min-width:0}
+.find select{font:inherit;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:0 6px}
+.find .acts button{flex:none;font-size:13px}.acts [aria-pressed=true]{border-color:var(--green);color:var(--green)}
 [hidden]{display:none!important}
 </style>
 <script>try { document.documentElement.dataset.theme = localStorage.getItem('theme') || 'dark'; } catch {}</script>
@@ -164,6 +174,61 @@ function el(tag, props = {}, ...kids) {
 function btn(text, onclick, props = {}) {
   return el('button', { type: 'button', onclick, ...props }, text);
 }
+const num = (n) => Number(n).toLocaleString('bn-BD');
+
+// Bold and code inside one line. A lone ** is dropped.
+function inline(text) {
+  return text.split(/(\*\*.+?\*\*|`[^`]+`)/).map((part) => {
+    if (/^\*\*.+\*\*$/.test(part)) return el('b', {}, ...inline(part.slice(2, -2).trim()));
+    if (/^`.+`$/.test(part)) return el('code', {}, part.slice(1, -1));
+    return part.replaceAll('**', '');
+  });
+}
+// The little Markdown the AIs use: headings, lists, bold and code.
+function md(text) {
+  const out = [];
+  let code = null;
+  for (const line of text.split('\n')) {
+    if (/^\s*```/.test(line)) {
+      if (code) out.push(el('pre', { className: 'code' }, code.join('\n')));
+      code = code ? null : [];
+      continue;
+    }
+    if (code) { code.push(line); continue; }
+    const head = line.match(/^\s{0,3}#{1,6}\s+(.*)$/);
+    const item = line.match(/^(\s*)([-*•]|[\d০-৯]{1,3}[.)।])\s+(.*)$/);
+    if (head) out.push(el('h3', {}, ...inline(head[1])));
+    else if (/^\s*([-*_])\1{2,}\s*$/.test(line)) out.push(el('hr'));
+    else if (item) {
+      const row = el('div', { className: 'li' }, el('span', {}, /\d|[০-৯]/.test(item[2]) ? item[2] : '•'), el('span', {}, ...inline(item[3])));
+      row.style.paddingLeft = `${Math.min(item[1].length, 8) * 6}px`;
+      out.push(row);
+    } else out.push(line.trim() ? el('div', {}, ...inline(line)) : el('div', { className: 'gap' }));
+  }
+  if (code) out.push(el('pre', { className: 'code' }, code.join('\n')));
+  return el('div', { className: 'md' }, ...out);
+}
+
+async function copyText(button, text) {
+  const name = button.textContent;
+  try { await navigator.clipboard.writeText(text); button.textContent = 'কপি হয়েছে'; }
+  catch { return alert('কপি হলো না। লেখাটা চেপে ধরে কপি করুন।'); }
+  setTimeout(() => { button.textContent = name; }, 2000);
+}
+
+// A page on top of the screen. The back button closes it.
+function overlay(title, ...nodes) {
+  $('over')?.remove();
+  const box = el('div', { className: 'pad' }, ...nodes);
+  document.body.append(el('div', { id: 'over' },
+    el('header', {}, btn(svg('back'), closeOver, { className: 'icon', ariaLabel: 'পেছনে' }), el('div', { className: 'head' }, el('h2', {}, title))), box));
+  queueMicrotask(syncBack);
+  return box;
+}
+function closeOver() {
+  $('over')?.remove();
+  queueMicrotask(syncBack);
+}
 const when = (iso) => iso ? new Date(iso).toLocaleString('bn-BD', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '';
 const chip = (name, status) => el('span', { className: `chip ${status}` }, `${name}: ${label[status]}`);
 const chips = (p) => el('div', { className: 'row' }, chip('Codex', p.codex.status), chip('Agy', p.agy.status), chip('টেস্ট', p.tests));
@@ -176,6 +241,21 @@ const tabsBar = (entries, active, pick) => el('div', { className: 'tabs' }, ...e
 // Empty means the main repository.
 let repo = '';
 try { repo = localStorage.getItem('repo') || ''; } catch {}
+function setRepo(full) {
+  repo = full;
+  try { localStorage.setItem('repo', full); } catch {}
+}
+// A notification opens the app with the chat it is about: /?open=task-35&repo=owner/name
+let wanted = null;
+{
+  const query = new URLSearchParams(location.search);
+  const found = (query.get('open') || '').match(/^(task|pr|audit)-(\d+)$/);
+  if (found) {
+    wanted = { type: found[1], id: Number(found[2]) };
+    setRepo(query.get('repo') || '');
+    history.replaceState(history.state, '', '/');
+  }
+}
 const repoName = () => repo.split('/')[1] || '';
 
 // What was last seen on each screen, kept only while the app is open.
@@ -203,6 +283,7 @@ async function call(path, body) {
 function show(...nodes) {
   document.querySelector('.bottom')?.remove();
   document.querySelector('.fab')?.remove();
+  $('over')?.remove();
   $('main').replaceChildren(...nodes.filter(Boolean));
 }
 
@@ -216,7 +297,7 @@ function drawer(open) {
 // History holds one entry per level: another tab, an open screen, the open menu.
 let skipBack = false;
 const depth = () => document.body.classList.contains('in')
-  ? (tab !== 'open') + (current !== null) + $('side').classList.contains('open') : 0;
+  ? (tab !== 'open') + (current !== null) + $('side').classList.contains('open') + !!$('over') : 0;
 function syncBack() {
   if (skipBack) return;
   let have = history.state?.d || 0;
@@ -225,6 +306,7 @@ function syncBack() {
   else while (have < want) history.pushState({ d: ++have }, '');
 }
 function up() {
+  if ($('over')) return closeOver();
   if ($('side').classList.contains('open')) return drawer(false);
   if (current !== null) { current = null; kind = null; return load(); }
   if (tab !== 'open') go('open');
@@ -235,7 +317,17 @@ addEventListener('popstate', () => {
   queueMicrotask(syncBack);
 });
 
+// The first screen: Home, or the chat of the notification that was tapped (also after a login).
+function start() {
+  if (wanted) {
+    tab = wanted.type === 'audit' ? 'audit' : 'open';
+    kind = wanted.type === 'audit' ? null : wanted.type;
+    current = wanted.id;
+  }
+  load();
+}
 function go(next) {
+  wanted = null;
   tab = next; current = null; kind = null; drawer(false); load();
 }
 function openChat(type, id) {
@@ -244,7 +336,27 @@ function openChat(type, id) {
 
 function status() {
   if (!pc) return [];
-  return [el('span', { className: `dot ${pc.online ? 'on' : ''}` }), pc.online ? (pc.claude ? 'PC চালু' : 'PC চালু · Claude Code নেই') : 'PC বন্ধ'];
+  return [el('span', { className: `dot ${pc.online ? 'on' : ''}` }), pc.online ? `PC চালু${pc.claude ? '' : ' · Claude Code নেই'}${pc.jobs ? ` · ${num(pc.jobs.busy)}/${num(pc.jobs.max)} কাজ চলছে` : ''}` : 'PC বন্ধ'];
+}
+
+// What an AI is doing now, or why it has not started.
+function stageText(at, who) {
+  if (at === 'off' || (pc && !pc.online)) return 'PC বন্ধ। চালু হলে শুরু করবে…';
+  if (at !== 'queue') return 'কাজ করছে…';
+  if (who === 'claude' && pc && !pc.claude) return 'আটকে আছে: PC-তে Claude Code নেই';
+  if (pc?.jobs && pc.jobs.busy >= pc.jobs.max) return `অপেক্ষায়: PC-তে একসাথে ${num(pc.jobs.max)}টা কাজ চলছে`;
+  return who === 'agy' ? 'অপেক্ষায়: Agy একবারে একটাই কাজ করে' : 'অপেক্ষায়, একটু পরে শুরু করবে…';
+}
+
+// Why a pull request cannot be merged yet.
+function why(p) {
+  if (p.state !== 'open') return '';
+  if (p.draft) return 'এটা এখনো ড্রাফট।';
+  const bad = [p.tests === 'fail' && 'টেস্ট ফেল করেছে', p.codex.status === 'fail' && 'Codex সমস্যা পেয়েছে', p.codex.status === 'error' && 'Codex রিভিউ চালাতে পারেনি', p.agy.status === 'fail' && 'Agy সমস্যা পেয়েছে'].filter(Boolean);
+  if (bad.length) return `${bad.join(', ')}।`;
+  const wait = [p.tests === 'waiting' && 'টেস্ট', p.codex.status === 'waiting' && 'Codex-এর রিভিউ'].filter(Boolean);
+  if (p.agy.status === 'waiting') wait.push(p.reviewer === 'run' ? 'Agy-র রিভিউ (PC-তে চলছে)' : pc && !pc.online ? 'Agy-র রিভিউ (PC বন্ধ)' : 'Agy-র রিভিউ');
+  return wait.length ? `বাকি: ${wait.join(', ')}।` : 'সব পাস, Merge করা যায়।';
 }
 function heading(title, sub) {
   $('heading').textContent = title;
@@ -270,6 +382,7 @@ function chrome(signedIn) {
 function showLogin(message = '') {
   seq++;
   current = null;
+  kind = null;
   drawer(false);
   chrome(false);
   $('sub').replaceChildren();
@@ -277,7 +390,7 @@ function showLogin(message = '') {
   const form = el('form', { className: 'login' }, input, el('div', { className: 'row' }, el('button', { className: 'primary' }, 'ঢুকুন')), el('p', { className: 'fail' }, message));
   form.onsubmit = async (e) => {
     e.preventDefault();
-    try { await call('/api/login', { password: input.value }); load(); checkPc(); } catch (err) { showLogin(err.message); }
+    try { await call('/api/login', { password: input.value }); start(); checkPc(); } catch (err) { showLogin(err.message); }
   };
   show(form);
 }
@@ -386,52 +499,155 @@ function instructions(text) {
     input, el('div', { className: 'row' }, save)));
 }
 
+// The search box, the AI filter and one button per state with its count. What was chosen stays while the app is open.
+const finds = {};
+function finder(key, names, draw) {
+  const pick = finds[key] ??= { text: '', state: '', ai: '' };
+  const input = el('input', { type: 'search', value: pick.text, placeholder: 'নাম বা নম্বর লিখে খুঁজুন' });
+  input.oninput = () => { pick.text = input.value; draw(); };
+  const ai = el('select', { ariaLabel: 'কোন AI' }, el('option', { value: '' }, 'সব AI'), ...['claude', 'codex', 'agy'].map((n) => el('option', { value: n }, WHO[n])));
+  ai.value = pick.ai;
+  ai.onchange = () => { pick.ai = ai.value; draw(); };
+  const bar = el('div', { className: 'acts' });
+  const filter = (rows) => {
+    const count = {};
+    for (const r of rows) count[r.state] = (count[r.state] || 0) + 1;
+    if (!count[pick.state]) pick.state = '';
+    bar.replaceChildren(...Object.keys(names).filter((k) => count[k]).map((k) => btn(`${names[k]}: ${num(count[k])}`,
+      () => { pick.state = pick.state === k ? '' : k; draw(); }, { ariaPressed: String(pick.state === k) })));
+    const text = pick.text.trim().toLowerCase();
+    return rows.filter((r) => (!text || `${r.title} #${r.id}`.toLowerCase().includes(text))
+      && (!pick.state || r.state === pick.state) && (!pick.ai || r.who.includes(pick.ai)));
+  };
+  return { node: el('div', { className: 'find' }, el('div', {}, input, ai), bar), pick, filter };
+}
+
+const STATES = { ask: 'অনুমতি লাগবে', merge: 'Merge-এর জন্য তৈরি', fail: 'ফেল', working: 'কাজ চলছে', review: 'রিভিউ চলছে', answered: 'উত্তর এসেছে', stopped: 'কাজ শেষ হয়নি', chat: 'চ্যাট খোলা' };
+function chatStateOf(c) {
+  if (c.chat?.waiting.length) return 'working';
+  if (c.chat?.ask) return 'ask';
+  if (c.pr) return c.pr.verdict === 'waiting' || c.pr.draft ? 'review' : c.pr.verdict === 'pass' ? 'merge' : 'fail';
+  if (!c.chat || c.chat.last === 'me') return 'chat';
+  return c.chat.note ? 'stopped' : 'answered';
+}
+function chatLine(c) {
+  const names = (list) => list.map((n) => WHO[n]).join(', ');
+  if (c.state === 'working') return `${names(c.chat.waiting)}: ${pc && !pc.online ? 'PC চালু হলে শুরু করবে' : 'কাজ করছে…'}`;
+  if (c.state === 'ask') return 'আপনার অনুমতি লাগবে';
+  if (c.pr) return `${STATES[c.state]} · ${why(c.pr)}`;
+  if (c.state === 'answered') return `${WHO[c.chat.last]} উত্তর দিয়েছে`;
+  return c.state === 'stopped' ? `${WHO[c.chat.last]} কাজটা শেষ করেনি` : STATES[c.state];
+}
+const TONES = { ask: 'waiting', working: 'waiting', merge: 'pass', fail: 'fail', stopped: 'fail' };
+
 function chatList(chats, old) {
-  const line = (c) => c.pr
-    ? `${label[c.pr.verdict]} · Codex ${label[c.pr.codex.status]} · Agy ${label[c.pr.agy.status]} · টেস্ট ${label[c.pr.tests]}`
-    : 'Claude চ্যাট';
-  const rows = () => chats.length
-    ? chats.map((c) => chatRow(c.type === 'task' ? 'C' : 'PR', c.title, line(c), c.at, () => openChat(c.type, c.id), c.pr?.verdict || ''))
-    : [note('কোনো চ্যাট নেই। নিচের + চেপে কাজ দিন।')];
+  const box = el('div');
+  const draw = () => {
+    const rows = chats.map((c) => ({ ...c, state: chatStateOf(c), who: c.chat?.who || ['claude'] }));
+    const found = find.filter(rows);
+    box.replaceChildren(...(found.length
+      ? found.map((c) => chatRow(c.type === 'task' ? 'C' : 'PR', c.title, chatLine(c), c.at, () => openChat(c.type, c.id), TONES[c.state]))
+      : [note(rows.length ? 'এই নামে কিছু পাওয়া গেল না।' : 'কোনো চ্যাট নেই। নিচের + চেপে কাজ দিন।')]));
+  };
+  const find = finder('open', STATES, draw);
   const rules = chatRow('✎', 'প্রজেক্টের নির্দেশনা', 'Claude কীভাবে কাজ করবে', null, () => openChat('instr', 0));
-  show(rules, ...rows());
+  show(find.node, rules, box);
+  draw();
   const add = btn(svg('plus'), () => openChat('new', 0), { className: 'primary fab', ariaLabel: 'নতুন কাজ' });
   document.body.append(add);
-  live(() => read('/api/chats'), JSON.stringify({ project: $('heading').dataset.project, chats }), (data) => { seq++; chatList(data.chats); return false; }, 30000, old ? 0 : 30000);
+  // Only the rows are drawn again, so the search box keeps what is being typed.
+  live(() => read('/api/chats'), JSON.stringify({ project: $('heading').dataset.project, chats }), (data) => { chats = data.chats; draw(); }, 30000, old ? 0 : 30000);
 }
 
 function pickRepo(full) {
-  repo = full;
-  try { localStorage.setItem('repo', full); } catch {}
+  setRepo(full);
+  for (const key in finds) delete finds[key];
   go('open');
 }
 
 const DONE = { live: ['pass', '✓', 'লাইভ হয়েছে'], merge: ['waiting', '…', 'Merge বাকি'], cancelled: ['fail', '✕', 'বাতিল'], chat: ['', 'C', 'চ্যাট খোলা, কোড বদলায়নি'], closed: ['', 'C', 'কোড না বদলে শেষ'] };
 function historyList(rows) {
-  show(...(rows.length ? rows.map((r) => {
-    const [tone, mark, text] = DONE[r.state];
-    return chatRow(mark, r.title, r.pr ? `${text} · PR #${r.pr}` : text, r.at, () => openChat(r.type, r.id), tone);
-  }) : [note('কিছু নেই।')]));
+  const box = el('div');
+  let limit = 60;
+  const draw = () => {
+    const found = find.filter(rows);
+    box.replaceChildren(...found.slice(0, limit).map((r) => {
+      const [tone, mark, text] = DONE[r.state];
+      return chatRow(mark, r.title, r.pr ? `${text} · PR #${r.pr}` : text, r.at, () => openChat(r.type, r.id), tone);
+    }), ...(found.length ? [] : [note('কিছু নেই।')]), el('div', { className: 'pad row' },
+      found.length > limit && btn('আরও দেখো', () => { limit += 60; draw(); }),
+      find.pick.text.trim() && btn('সব প্রজেক্টে খোঁজো', everywhere)));
+  };
+  // The same name in every project of the owner.
+  const everywhere = async (e) => {
+    const mine = seq;
+    const text = find.pick.text.trim();
+    e.target.disabled = true;
+    try {
+      const found = await call(`/api/search?q=${encodeURIComponent(text)}`);
+      if (mine !== seq || text !== find.pick.text.trim()) return;
+      box.replaceChildren(...(found.length ? found.map((r) => chatRow('C', r.title, `${r.name} · ${r.open ? 'চ্যাট খোলা' : 'শেষ'}`, r.at, () => {
+        setRepo(r.repo);
+        nameProject(r.name);
+        for (const key in finds) delete finds[key];
+        tab = 'open';
+        openChat('task', r.id);
+      })) : [note('কোনো প্রজেক্টে পাওয়া গেল না।')]));
+    } catch (err) { if (err.message) alert(err.message); e.target.disabled = false; }
+  };
+  const find = finder('closed', Object.fromEntries(Object.entries(DONE).map(([k, v]) => [k, v[2]])), draw);
+  show(find.node, box);
+  draw();
 }
 
+// Bangla letters are not \w, so everything that is not a letter or a number is named here.
+const LEVEL = /^[^\p{L}\p{N}]*(HIGH|MEDIUM|LOW)\b[\s:*.\]–—-]*/u;
 function severity(text) {
-  return SEVERITY[text.match(/^\W*(HIGH|MEDIUM|LOW)\b/)?.[1]];
+  return SEVERITY[text.match(LEVEL)?.[1]];
 }
 const NEED_DATA = '[[NEED-DATA]]';
 // An agent asks for data in its answer. It is still waiting if no message of the owner came after that.
-const needsData = (messages) => messages.slice(messages.findLastIndex((m) => m.who === 'me') + 1).some((m) => !m.secret && m.text.includes(NEED_DATA));
+// Messages on the pull request (m.pr) are not questions of this chat.
+const isAsk = (m) => m.who === 'me' && !m.pr;
+// What each AI answered to the owner's message at this place.
+function answersTo(messages, at) {
+  const next = messages.findIndex((m, i) => i > at && isAsk(m));
+  const found = {};
+  for (const m of messages.slice(at + 1, next < 0 ? undefined : next)) {
+    if (m.who !== 'me' && !m.pr && !m.note) (found[m.who] ??= []).push(m);
+  }
+  return found;
+}
+// The newest question that more than one AI answered.
+function comparison(messages) {
+  for (let at = messages.length - 1; at >= 0; at--) {
+    if (!isAsk(messages[at])) continue;
+    const found = answersTo(messages, at);
+    if (Object.keys(found).length > 1) return found;
+  }
+  return null;
+}
+function compare(found) {
+  const names = Object.keys(found);
+  const box = overlay('উত্তর তুলনা');
+  const draw = (who) => box.replaceChildren(tabsBar(names.map((n) => [n, WHO[n]]), who, draw), ...found[who].map((m) => bubble(m)));
+  draw(names[0]);
+}
+const needsData = (messages) => messages.slice(messages.findLastIndex(isAsk) + 1).some((m) => !m.secret && m.text.includes(NEED_DATA));
 function bubble(m, fixable, fix = fixBug) {
   const level = m.who !== 'me' && severity(m.text);
-  const text = level ? m.text.replace(/^\W*(HIGH|MEDIUM|LOW)\b\W*/, '') : m.text;
+  const text = (level ? m.text.replace(LEVEL, '') : m.text).replaceAll(NEED_DATA, '🔑 ডেটা দরকার:');
   const bug = fixable && m.who !== 'me' && (level || /[\w-]+\.\w+:\d+/.test(m.text));
   return el('div', { className: `msg ${m.who}` },
     el('div', { className: 'who' }, WHO[m.who]),
     level && el('div', { className: `sev ${level[0]}` }, level[1]),
     m.img && el('img', { className: 'shot', src: `/api/img/${m.img}`, alt: 'ছবি', onclick: () => window.open(`/api/img/${m.img}`, '_blank', 'noopener') }),
     m.mode && el('div', { className: 'tag' }, `Mode: ${MODES[m.mode].name}`),
-    el('pre', {}, text.replaceAll(NEED_DATA, '🔑 ডেটা দরকার:')),
+    m.who === 'me' ? el('pre', {}, text) : md(text),
     m.secret && el('div', { className: 'mute' }, '🔒 গোপন উত্তর, শুধু এই অ্যাপে'),
-    el('time', {}, when(m.at)),
+    el('div', { className: 'foot' },
+      btn('কপি', (e) => copyText(e.target, text.replaceAll('**', '').replace(/^#{1,6}\s+/gm, '')), { className: 'copy' }),
+      el('time', {}, when(m.at))),
     bug && btn('ঠিক করো', (e) => fix(e.target, m.text), { className: 'fix' }));
 }
 const typing = (who, text, stop) => el('div', { className: `msg ${who}` }, el('div', { className: 'who' }, WHO[who]), el('div', { className: 'typing' }, text), stop && btn('থামাও', stop, { className: 'fix' }));
@@ -484,7 +700,7 @@ function chosen() {
   return pick;
 }
 
-function modePicker(input) {
+function modePicker(input, onMode) {
   const pick = chosen();
   const sheet = el('div', { className: 'sheet', hidden: true });
   const button = el('button', { type: 'button', className: 'mode', ariaLabel: 'Mode বদলান' });
@@ -494,6 +710,7 @@ function modePicker(input) {
     button.replaceChildren(icon(pick.mode), `${MODES[pick.mode].name} · ${names.length === 3 ? 'সবাই' : names.map((n) => WHO[n]).join(', ')} ▾`);
     input.placeholder = MODES[pick.mode].hint;
     try { localStorage.setItem('mode', JSON.stringify(pick)); } catch {}
+    onMode(pick.mode);
   };
   const rows = () => sheet.replaceChildren(...Object.keys(MODES).map((key) => {
     // Code has one writer, so two AIs never change the same files. The rest take one or more.
@@ -526,7 +743,26 @@ function modePicker(input) {
 function composer(placeholder, submit, withImage, mentions) {
   const input = el('textarea', { rows: 1, maxLength: 4000, placeholder });
   const names = el('div', { className: 'acts', hidden: true });
-  const grow = () => { input.style.height = 'auto'; input.style.height = `${input.scrollHeight}px`; };
+  // What is typed stays on this device until it is sent, also when the app closes.
+  const draft = `draft:${repo}:${kind}:${current}`;
+  const keep = () => { try { input.value ? localStorage.setItem(draft, input.value) : localStorage.removeItem(draft); } catch {} };
+  const grow = () => { input.style.height = 'auto'; input.style.height = `${input.scrollHeight}px`; keep(); };
+  try { input.value = localStorage.getItem(draft) || ''; } catch {}
+  if (input.value) requestAnimationFrame(grow);
+  // In audit mode the parts of this project are offered as buttons.
+  const areas = el('div', { className: 'acts', hidden: true });
+  const showAreas = async (mode) => {
+    areas.hidden = mode !== 'audit';
+    if (areas.hidden || areas.childElementCount) return;
+    try {
+      const got = await call('/api/areas');
+      areas.replaceChildren(...got.areas.map((name) => btn(name, () => {
+        input.value = `${input.value ? `${input.value}\n` : ''}"${name}" অংশটা অডিট করো।`;
+        grow();
+        input.focus();
+      })));
+    } catch { /* the part can still be typed */ }
+  };
   // Typing @ offers the AI names, so the whole name never has to be typed.
   const beforeCursor = () => input.value.slice(0, input.selectionStart).match(/(^|\s)@([a-z]*)$/i);
   const suggest = () => {
@@ -561,13 +797,15 @@ function composer(placeholder, submit, withImage, mentions) {
     const text = input.value.trim();
     if (!text) return image && alert('ছবির সাথে কী করতে হবে সেটাও লিখুন।');
     send.disabled = true;
-    try { await submit(text, image, picker?.value()); input.value = ''; input.style.height = 'auto'; names.hidden = true; drop(); } catch (e) { alert(e.message); }
+    // The draft goes first: closing the app now still sends the message, and it must not come back.
+    try { localStorage.removeItem(draft); } catch {}
+    try { await submit(text, image, picker?.value()); input.value = ''; input.style.height = 'auto'; keep(); names.hidden = true; drop(); } catch (e) { keep(); alert(e.message); }
     send.disabled = false;
   }, { className: 'primary', ariaLabel: 'পাঠান' });
   const clip = withImage && btn(svg('image'), () => file.click(), { className: 'clip', ariaLabel: 'ছবি দিন' });
-  const picker = mentions && modePicker(input);
+  const picker = mentions && modePicker(input, showAreas);
   if (!picker) return el('div', {}, names, picked, el('div', { className: 'compose' }, clip, input, file, send));
-  return el('div', {}, picker.sheet, names, picked, el('div', { className: 'box' }, input,
+  return el('div', {}, picker.sheet, areas, names, picked, el('div', { className: 'box' }, input,
     el('div', { className: 'compose' }, clip, picker.button, el('span', { className: 'gap' }), file, send)));
 }
 
@@ -583,6 +821,39 @@ function newTask() {
   }, true, true)));
 }
 
+// Before a merge: what changed, how the tests went and what the reviews found, on one page.
+async function changes(p) {
+  const box = overlay(`#${p.number}: কী বদলেছে`, note('লোড হচ্ছে…'));
+  const diff = (f) => {
+    const inside = el('div', { className: 'diff' });
+    const node = el('details', { className: 'card' }, el('summary', {}, f.name, ' ', el('span', { className: 'pass' }, `+${f.add}`), ' ', el('span', { className: 'fail' }, `−${f.del}`)), inside);
+    // Drawn only when opened: a big change would slow the phone down.
+    node.ontoggle = () => {
+      if (!node.open || inside.childElementCount) return;
+      inside.append(...(f.patch ? f.patch.split('\n') : ['এই ফাইলের বদল এখানে দেখানো যায় না।']).map((l) =>
+        el('div', { className: l[0] === '+' ? 'pass' : l[0] === '-' ? 'fail' : l.startsWith('@@') ? 'mute' : '' }, l || ' ')),
+      f.cut && el('div', { className: 'mute' }, '…বাকিটা বেশি লম্বা, দেখানো হয়নি।') || '');
+    };
+    return node;
+  };
+  try {
+    const d = await call(`/api/prs/${p.number}/files`);
+    const found = p.codex.findings || [];
+    box.replaceChildren(
+      el('section', { className: 'card' }, el('b', {}, p.title),
+        el('div', { className: 'mute' }, `${num(d.count)}টা ফাইল · ${num(d.add)} লাইন যোগ · ${num(d.del)} লাইন বাদ`),
+        chips(p),
+        why(p) && el('p', {}, why(p)),
+        p.auto && p.hold && el('p', { className: 'waiting' }, `অটো মার্জ হবে না। ${p.hold}`)),
+      ...[
+        found.length && el('details', { className: 'card' }, el('summary', {}, `Codex যা পেয়েছে: ${num(found.length)}`), ...found.map((f) => md(`**${f.path}**\n${f.text}\n`))),
+        p.agy.text && el('details', { className: 'card' }, el('summary', {}, 'PC-র রিভিউ'), md(p.agy.text)),
+      ].filter(Boolean),
+      ...d.files.map(diff),
+      ...(d.count > d.files.length ? [note(`আরও ${num(d.count - d.files.length)}টা ফাইল আছে।`)] : []));
+  } catch (e) { box.replaceChildren(note(e.message, 'fail')); }
+}
+
 function actions(p, extra) {
   const act = (question, path, body, stay) => async (e) => {
     if (!confirm(question)) return;
@@ -591,6 +862,7 @@ function actions(p, extra) {
   };
   const list = [];
   for (const m of p?.mockups || []) list.push(btn(m.name ? `মকআপ: ${m.name}` : 'মকআপ দেখো', () => window.open(m.url, '_blank', 'noopener'), { className: 'primary' }));
+  if (p) list.push(btn('কী বদলেছে', () => changes(p)));
   if (p?.preview) {
     list.push(btn('প্রিভিউ', () => {
       if (confirm('প্রিভিউ আসল ডেটাবেসেই চলে। সেখানে কিছু সেভ বা মুছলে সত্যি সত্যি হবে। খুলবেন?')) window.open(p.preview, '_blank', 'noopener');
@@ -616,6 +888,7 @@ function room({ data, fetcher, messages, extraRows, placeholder, send, bar, pr, 
     box.replaceChildren(
       ...[
         p && el('div', { className: 'day' }, `রিভিউ: ${label[p.verdict]} · Codex ${label[p.codex.status]} · Agy ${label[p.agy.status]} · টেস্ট ${label[p.tests]}`),
+        p && why(p) && el('div', { className: 'day' }, why(p)),
         p?.auto && p.hold && el('div', { className: 'day waiting' }, `অটো মার্জ হবে না, আপনার Merge লাগবে। ${p.hold}`),
         ...messages(next).map((m) => bubble(m, !!fix && m.fixable, fix)),
         ...extraRows(next),
@@ -655,13 +928,30 @@ function taskRoom(data, old) {
   const asking = (d) => d.open && d.canData && !d.working && needsData(d.messages)
     ? [el('div', { className: 'msg claude' }, el('div', { className: 'who' }, 'অনুমতি দরকার'), el('pre', {}, 'উত্তর শেষ করতে আসল ডেটা দেখা দরকার।'), btn('অনুমতি দাও', allow, { className: 'fix' }))]
     : [];
+  // A finished plan becomes work with one tap. The AI chosen for code writes it.
+  const begin = (who) => async (e) => {
+    const coder = chosen().by.code[0];
+    if (!confirm(`${WHO[who]}-এর প্ল্যান অনুযায়ী ${WHO[coder]} কোড লিখবে। শুরু করবেন?`)) return;
+    e.target.disabled = true;
+    try { await call(`${path}/chat`, { text: `${WHO[who]}-এর দেওয়া প্ল্যান অনুযায়ী কাজটা করো।`, mode: 'code', who: [coder] }); load(); }
+    catch (err) { alert(err.message); e.target.disabled = false; }
+  };
+  const next = (d) => {
+    if (d.partial) return [];
+    const at = d.messages.findLastIndex(isAsk);
+    const plans = d.open && !d.working && d.messages[at]?.mode === 'plan' ? Object.keys(answersTo(d.messages, at)) : [];
+    const both = comparison(d.messages);
+    const list = plans.map((who) => btn(plans.length > 1 ? `${WHO[who]}-এর প্ল্যানে কাজ শুরু করো` : 'এই প্ল্যানে কাজ শুরু করো', begin(who), { className: 'primary' }));
+    if (both) list.push(btn('উত্তর তুলনা করো', () => compare(both)));
+    return list.length ? [el('div', { className: 'row' }, ...list)] : [];
+  };
   room({
     data,
     old,
     fetcher: () => read(path),
     messages: (d) => d.messages,
     pr: (d) => d.pr,
-    extraRows: (d) => [...(d.open ? (d.waiting || []).map((who) => typing(who, pc?.online ? 'কাজ করছে…' : 'PC চালু হলে শুরু করবে…', halt(who))) : []), ...asking(d)],
+    extraRows: (d) => [...(d.open ? (d.waiting || []).map((who) => typing(who, stageText(d.stage?.[who], who), halt(who))) : []), ...asking(d), ...next(d)],
     mentions: true,
     // The problem is fixed in this same chat, by Claude.
     fix: data.open && (async (button, text) => {
@@ -838,11 +1128,63 @@ async function setNotifications(on) {
   try { await call('/api/push', { endpoint: sub.endpoint }); } catch (e) { await sub.unsubscribe(); throw e; }
 }
 
+const NEWS = {
+  answer: ['উত্তর এসেছে', 'কোনো AI উত্তর দিলে'], data: ['অনুমতি লাগবে', 'ডেটা দেখার অনুমতি চাইলে'], merge: ['Merge লাগবে', 'রিভিউ ও টেস্ট পাস করলে'],
+  tests: ['টেস্ট ফেল', 'টেস্ট পাস না করলে'], fail: ['রিভিউ ফেল', 'রিভিউতে সমস্যা পেলে'], audit: ['অডিট শেষ', 'পুরনো অডিট শেষ হলে'],
+};
+// One list for all devices: the server decides what is sent.
+function newsPicker() {
+  // Kept as a promise, so that a quick second tap waits for the first one.
+  let saved = null;
+  const ask = (body) => call('/api/news/off', body).then((r) => r.off).catch((e) => { saved = null; throw e; });
+  const off = () => (saved ??= ask());
+  const box = el('details', {}, el('summary', { className: 'mute' }, 'কোন কোন খবর চান (সব ডিভাইসের জন্য)'));
+  box.ontoggle = () => {
+    if (!box.open || box.childElementCount > 1) return;
+    box.append(...Object.entries(NEWS).map(([key, [name, hint]]) => toggle(name, hint, async () => !(await off()).includes(key), async (on) => {
+      const list = (await off()).filter((k) => k !== key);
+      await (saved = ask({ off: on ? list : [...list, key] }));
+    })));
+  };
+  return box;
+}
+
+function areasEditor() {
+  const box = el('details', {}, el('summary', { className: 'mute' }, 'এই প্রজেক্টের অডিটের অংশ'));
+  box.ontoggle = async () => {
+    if (!box.open || box.childElementCount > 1) return;
+    const input = el('textarea', { rows: 8, disabled: true, placeholder: 'প্রতি লাইনে একটা অংশ' });
+    const save = btn('সেভ করো', async () => {
+      save.disabled = true;
+      try { input.value = (await call('/api/areas', { areas: input.value.split('\n') })).areas.join('\n'); save.textContent = 'সেভ হয়েছে'; }
+      catch (e) { alert(e.message); }
+      save.disabled = false;
+    }, { className: 'primary', disabled: true });
+    input.oninput = () => { save.textContent = 'সেভ করো'; };
+    box.append(el('p', { className: 'mute' }, 'অডিট Mode-এ এগুলো বোতাম হয়ে আসবে। প্রতি লাইনে একটা লিখুন। সব মুছে সেভ করলে আগের তালিকা ফিরবে।'), input, el('div', { className: 'row' }, save));
+    try { input.value = (await call('/api/areas')).areas.join('\n'); input.disabled = save.disabled = false; } catch (e) { if (e.message) alert(e.message); }
+  };
+  return box;
+}
+
+function forgetDrafts() {
+  try { Object.keys(localStorage).filter((k) => k.startsWith('draft:')).forEach((k) => localStorage.removeItem(k)); } catch {}
+}
+async function logoutEverywhere() {
+  if (!confirm('সব ফোন ও কম্পিউটার থেকে লগআউট করবেন? এই ডিভাইসেও আবার পাসওয়ার্ড লাগবে।')) return;
+  try { await call('/api/logout-all', {}); forgetDrafts(); showLogin('সব ডিভাইস থেকে লগআউট হয়েছে। অন্য ডিভাইসে এক-দুই মিনিট লাগতে পারে।'); }
+  catch (e) { if (e.message) alert(e.message); }
+}
+
 function settings() {
   show(el('div', { className: 'pad' },
-    toggle('অটো মার্জ', 'রিভিউ ও টেস্ট পাস করলে নিজে থেকে লাইভে যাবে। সব প্রজেক্টের জন্য।', async () => (await call('/api/auto')).on, setAutoMerge),
+    toggle('অটো মার্জ', 'রিভিউ ও টেস্ট পাস করলে নিজে থেকে লাইভে যাবে। এটা মূল সুইচ, সব প্রজেক্টের জন্য।', async () => (await call('/api/auto')).on, setAutoMerge),
+    toggle('এই প্রজেক্টে অটো মার্জ', `${repoName() || $('heading').dataset.project || 'মূল প্রজেক্ট'}: মূল সুইচ চালু থাকলেই এটা কাজ করে।`, async () => (await call('/api/auto')).project, (on) => call('/api/auto', { project: on })),
     toggle('নোটিফিকেশন', 'কাজের খবর এই ফোন বা ব্রাউজারে আসবে।', async () => !!(await subscription()), setNotifications),
+    newsPicker(),
+    areasEditor(),
     btn('পুরনো অডিট রিপোর্ট', () => go('audit'), { className: 'card' }),
+    btn('সব ডিভাইস থেকে লগআউট', logoutEverywhere, { className: 'card fail' }),
     themePicker()));
 }
 
@@ -894,11 +1236,11 @@ const menuTabs = () => Object.entries(TABS).filter(([k]) => k !== 'audit').map((
 $('side').append(el('div', { className: 'brand' }, 'App Automation'), ...menuTabs(),
   projects, folder,
   menuItem('settings', 'সেটিংস', () => { drawer(false); openChat('settings', 0); }),
-  menuItem('out', 'লগআউট', async () => { await call('/api/logout', {}).catch(() => {}); showLogin(); }, 'end'));
+  menuItem('out', 'লগআউট', async () => { await call('/api/logout', {}).catch(() => {}); forgetDrafts(); showLogin(); }, 'end'));
 $('nav').append(...menuTabs());
 paintBar();
-// The app always opens on Home.
-load();
+// The app opens on Home, unless a notification asked for a chat.
+start();
 checkPc();
 setInterval(() => { if (!document.hidden && document.body.classList.contains('in')) checkPc(); }, 60000);
 </script>

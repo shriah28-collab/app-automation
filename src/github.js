@@ -110,8 +110,21 @@ export function clean(text = '') {
     .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/<\/?(sub|summary|strong|relative-time)[^>]*>/g, '')
-    .replace(/\*\*/g, '')
     .trim();
+}
+
+// What a pull request changes, small enough for a phone.
+export async function changedFiles(env, number) {
+  const files = await ghAll(env, `/pulls/${number}/files`);
+  return {
+    count: files.length,
+    add: files.reduce((n, f) => n + f.additions, 0),
+    del: files.reduce((n, f) => n + f.deletions, 0),
+    files: files.slice(0, 100).map((f) => ({
+      name: f.filename, status: f.status, add: f.additions, del: f.deletions,
+      patch: (f.patch || '').slice(0, 15000), cut: (f.patch || '').length > 15000,
+    })),
+  };
 }
 
 export const isOwn = (env, pr) =>
