@@ -1,0 +1,505 @@
+<!doctype html>
+<html lang="bn" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>মকআপ: Studio-র নতুন চেহারা</title>
+<style>
+/* The six themes keep the colours of the real app. */
+:root,[data-theme=dark],[data-theme=black],[data-theme=night]{color-scheme:dark;--bg:#111b21;--bar:#1f2c34;--card:#1f2c34;--in:#202c33;--out:#005c4b;--line:#2a3942;--text:#e9edef;--mute:#9aa9b2;--green:#00a884;--ink:#06221c;--pass:#43c07a;--fail:#ef6a5b;--onfail:#2a0805;--wait:#e0b44c;--claude:#f0a35e;--codex:#53bdeb;--agy:#c79bff}
+[data-theme=black]{--bg:#000;--bar:#0d0d0d;--card:#161616;--in:#1c1c1c;--out:#00493c;--line:#2b2b2b;--mute:#a0a0a0}
+[data-theme=night]{--bg:#0f1629;--bar:#182038;--card:#1a2340;--in:#1d2746;--out:#26356f;--line:#2b3760;--text:#e8ecfa;--mute:#9dabd0;--green:#7ea2ff;--ink:#0b1430}
+[data-theme=light],[data-theme=cream],[data-theme=sky]{color-scheme:light;--ink:#fff;--pass:#1a7340;--fail:#b93426;--onfail:#fff;--wait:#805300;--claude:#a34e0c;--codex:#0b6a94;--agy:#7440b8}
+[data-theme=light]{--bg:#f0f2f5;--bar:#fff;--card:#fff;--in:#fff;--out:#d9fdd3;--line:#dfe5e7;--text:#111b21;--mute:#5b6870;--green:#006b57}
+[data-theme=cream]{--bg:#f7f1e6;--bar:#fffaf0;--card:#fffaf0;--in:#fffaf0;--out:#f3dfb8;--line:#e6dac3;--text:#3a2f22;--mute:#6a5b45;--green:#8a4b14}
+[data-theme=sky]{--bg:#eaf2fc;--bar:#fff;--card:#fff;--in:#fff;--out:#d3e5ff;--line:#d5e1f0;--text:#14233a;--mute:#55657d;--green:#1659b8}
+:root{--side:270px;--r:16px}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,"Noto Sans Bengali",sans-serif}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;text-align:inherit}
+:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+svg{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+h1,h2,h3,p{margin:0}
+.mute{color:var(--mute)}.small{font-size:13px}
+.t-pass{--t:var(--pass)}.t-fail{--t:var(--fail)}.t-wait{--t:var(--wait)}.t-claude{--t:var(--claude)}.t-codex{--t:var(--codex)}.t-agy{--t:var(--agy)}.t-none{--t:var(--mute)}.t-green{--t:var(--green)}
+
+/* Mockup strip, not a part of the app */
+.mock{display:flex;gap:8px;align-items:center;padding:calc(4px + env(safe-area-inset-top)) 10px 4px;background:#3b2a63;color:#fff;font-size:13px}
+.mock select{flex:1;min-width:0;height:36px;border-radius:8px;border:1px solid #ffffff40;background:#2c1f4c;color:#fff;padding:0 8px}
+.mock button{height:36px;padding:0 10px;border-radius:8px;border:1px solid #ffffff40;white-space:nowrap}
+.new{display:inline-block;vertical-align:middle;font-size:10.5px;line-height:1;font-weight:700;padding:4px 6px;margin-left:6px;border-radius:6px;background:#ffd54a;color:#2b2000;white-space:nowrap}
+.plain .new{display:none}
+
+/* Frame */
+.top{position:sticky;top:0;z-index:3}
+header{display:flex;gap:4px;align-items:center;min-height:60px;padding:6px 8px;background:color-mix(in srgb,var(--bar) 88%,transparent);backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+.head{flex:1;min-width:0;padding-left:4px}
+h1{font-size:17px;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#sub{font-size:12.5px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dot{display:inline-block;width:8px;height:8px;border-radius:9px;background:var(--t);margin-right:6px}
+.icon{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;flex:none}
+.icon:active{background:var(--line)}
+main{max-width:760px;margin:auto;padding:14px 14px 170px}
+.chat main{padding-bottom:230px}
+aside{position:fixed;z-index:6;inset:0 auto 0 0;width:min(var(--side),84vw);background:var(--bar);border-right:1px solid var(--line);padding:calc(16px + env(safe-area-inset-top)) 12px 16px;display:flex;flex-direction:column;gap:4px;overflow-y:auto;transform:translateX(-100%);visibility:hidden;transition:transform .2s,visibility .2s}
+aside.open{transform:none;visibility:visible}
+#shade{position:fixed;inset:0;z-index:5;background:#0009}
+.side{display:flex;gap:12px;align-items:center;min-height:46px;padding:0 12px;border-radius:12px;width:100%}
+.side[aria-current=true]{background:color-mix(in srgb,var(--green) 16%,transparent);color:var(--green);font-weight:600}
+.project{display:flex;gap:10px;align-items:center;width:100%;padding:10px 12px;margin-bottom:10px;border:1px solid var(--line);border-radius:14px;background:var(--bg)}
+.project span{flex:1;min-width:0}.project b,.project small{display:block}
+nav{position:fixed;z-index:2;bottom:0;left:0;right:0;display:flex;background:var(--bar);border-top:1px solid var(--line);padding:6px 10px calc(6px + env(safe-area-inset-bottom))}
+nav button{flex:1;min-height:50px;display:grid;justify-items:center;align-content:center;font-size:12px;color:var(--mute)}
+nav i{display:grid;place-items:center;width:60px;height:28px;border-radius:99px}
+nav [aria-current=true]{color:var(--green);font-weight:600}nav [aria-current=true] i{background:color-mix(in srgb,var(--green) 18%,transparent)}
+.chat nav,.out nav,.out aside,.out header{display:none}
+
+/* Buttons: main, normal, dangerous */
+.btn{min-height:46px;padding:0 16px;border-radius:12px;display:inline-flex;gap:8px;align-items:center;justify-content:center;font-weight:600;background:var(--card);border:1px solid var(--line);transition:transform .1s;text-align:center}
+.btn:active,.item:active,.opt:active{transform:scale(.98)}
+.btn.main{background:var(--green);border-color:var(--green);color:var(--ink)}
+.btn.danger{color:var(--fail);border-color:color-mix(in srgb,var(--fail) 45%,transparent);background:color-mix(in srgb,var(--fail) 10%,transparent)}
+.btn.danger.solid{background:var(--fail);border-color:var(--fail);color:var(--onfail)}
+.btn:disabled{opacity:.45;cursor:default;transform:none}
+.btn.wide{width:100%}.btn.low{min-height:44px;padding:0 13px;font-size:13.5px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+
+/* Cards and rows */
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:12px}
+.sec{display:flex;align-items:center;font-size:13.5px;font-weight:600;color:var(--mute);margin:20px 4px 8px}
+.item{display:flex;gap:12px;align-items:center;width:100%;padding:12px;margin-bottom:8px;background:var(--card);border:1px solid var(--line);border-radius:var(--r)}
+.item.need{border-color:color-mix(in srgb,var(--t) 55%,transparent)}
+.item .body{flex:1;min-width:0}
+.item b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item .meta{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--mute);margin-top:2px}
+.item time{font-size:12px;color:var(--mute);align-self:flex-start;white-space:nowrap}
+.mark{width:42px;height:42px;border-radius:13px;display:grid;place-items:center;flex:none;color:var(--t);background:color-mix(in srgb,var(--t) 15%,transparent)}
+.state{color:var(--t);font-weight:600}
+.pill{display:inline-flex;gap:5px;align-items:center;font-size:12.5px;padding:3px 10px;border-radius:99px;color:var(--t);background:color-mix(in srgb,var(--t) 14%,transparent);white-space:nowrap}
+.pill svg{width:14px;height:14px;stroke-width:2.4}
+.faces{display:inline-flex;gap:4px}
+.face{width:22px;height:22px;border-radius:7px;display:inline-grid;place-items:center;font-size:11px;font-weight:700;color:var(--t);background:color-mix(in srgb,var(--t) 17%,transparent)}
+.face.big{width:30px;height:30px;border-radius:10px;font-size:13px}
+.find{display:flex;align-items:center;gap:8px;height:48px;padding:0 14px;border-radius:14px;background:var(--card);border:1px solid var(--line);color:var(--mute)}
+.find input{flex:1;min-width:0;border:0;background:none;outline:0;color:var(--text);height:100%}
+.find:focus-within{border-color:var(--green)}
+.scroll{display:flex;gap:8px;overflow-x:auto;margin:10px -14px 0;padding:0 14px 2px;scrollbar-width:none}
+.filter{flex:none;min-height:44px;padding:0 14px;border-radius:99px;border:1px solid var(--line);background:var(--card);font-size:13.5px}
+.filter[aria-pressed=true]{background:color-mix(in srgb,var(--green) 18%,transparent);border-color:var(--green);color:var(--green);font-weight:600}
+.empty{text-align:center;padding:44px 20px;color:var(--mute)}
+.fab{position:fixed;z-index:2;right:18px;bottom:calc(86px + env(safe-area-inset-bottom));min-height:54px;border-radius:18px;box-shadow:0 6px 20px #0006}
+.skel{height:68px;border-radius:var(--r);margin-bottom:8px;background:linear-gradient(100deg,var(--card) 35%,var(--line) 50%,var(--card) 65%) 0/300% 100%;animation:shine 1.2s infinite linear}
+@keyframes shine{from{background-position:100% 0}to{background-position:0 0}}
+
+/* Chat */
+.pin{background:var(--bar);border-bottom:1px solid var(--line);padding:10px 14px}
+.pin>div{max-width:732px;margin:auto}
+.pin .pills{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px}
+.day{width:fit-content;margin:4px auto 14px;font-size:12.5px;color:var(--mute)}
+.msg{display:flex;gap:8px;margin-bottom:14px;align-items:flex-start}
+.bub{min-width:0;max-width:calc(100% - 38px);background:var(--in);border:1px solid var(--line);border-radius:6px 16px 16px 16px;padding:10px 13px;overflow-wrap:anywhere}
+.msg.me{justify-content:flex-end}.msg.me .bub{max-width:84%;background:var(--out);border-color:transparent;border-radius:16px 16px 6px 16px}
+.who{font-size:13px;font-weight:700;color:var(--t);display:flex;justify-content:space-between;gap:12px;margin-bottom:2px}
+.who time{font-weight:400;color:var(--mute);font-size:12px}
+.bub ul{margin:6px 0;padding-left:18px}
+.quiet{min-height:44px;padding:0 10px;margin:2px 0 -8px -10px;font-size:13px;color:var(--mute);display:inline-flex;gap:6px;align-items:center}.quiet svg{width:16px;height:16px}
+.code{margin:8px 0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--bg)}
+.code div{display:flex;justify-content:space-between;align-items:center;padding-left:12px;border-bottom:1px solid var(--line);font-size:12.5px;color:var(--mute)}
+.code pre{margin:0;padding:10px 12px;overflow-x:auto;font:13px/1.6 ui-monospace,monospace}
+.code .quiet{margin:0}
+.dots i{display:inline-block;width:7px;height:7px;margin-right:4px;border-radius:9px;background:var(--mute);animation:beat 1.2s infinite}.dots i:nth-child(2){animation-delay:.2s}.dots i:nth-child(3){animation-delay:.4s}
+@keyframes beat{0%,60%,100%{opacity:.3}30%{opacity:1}}
+.shot{display:block;width:150px;padding:0;margin:6px 0;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.paper{display:grid;gap:7px;padding:12px;background:#f5f7f8;color:#26343c;font-size:11px}.paper i{display:block;height:9px;border-radius:4px;background:#cfd8dc}.paper i:nth-of-type(2n){width:65%}.paper b{color:#b93426}
+.bottom{position:fixed;z-index:2;bottom:0;left:0;right:0;padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line)}
+.bottom>*{max-width:740px;margin-inline:auto}
+.acts{display:flex;gap:8px;margin-bottom:8px}.acts .main{flex:1}.acts .btn{white-space:nowrap}
+.box{background:var(--in);border:1px solid var(--line);border-radius:20px;padding:4px 6px 6px}
+.box:focus-within{border-color:var(--green)}
+.box textarea{display:block;width:100%;border:0;background:none;outline:0;resize:none;padding:9px 8px;height:42px}
+.box div{display:flex;gap:4px;align-items:center}
+.mode{min-height:44px;padding:0 12px;border-radius:99px;border:1px solid var(--line);display:flex;gap:7px;align-items:center;font-size:13.5px;min-width:0;white-space:nowrap}
+.mode svg{color:var(--t);width:18px;height:18px}
+.send{margin-left:auto;width:44px;height:44px;border-radius:14px;background:var(--green);color:var(--ink);display:grid;place-items:center}
+
+/* Pages */
+.starts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:18px 0}
+.start{padding:14px;border-radius:var(--r);background:var(--card);border:1px solid var(--line);display:grid;gap:8px;align-content:start}
+.start[aria-pressed=true]{border-color:var(--green);box-shadow:inset 0 0 0 1px var(--green)}
+.start .mark{width:38px;height:38px}
+.group{padding:0 14px}
+.opt{display:flex;gap:12px;align-items:center;width:100%;min-height:58px;padding:10px 0}
+.group .opt+.opt{border-top:1px solid var(--line)}
+.opt>span:not(.knob,.mark){flex:1;min-width:0}.opt b,.opt small{display:block}.opt b{font-weight:600}.opt small{color:var(--mute);font-size:13px}
+.red{color:var(--fail)}
+.knob{flex:none;width:50px;height:30px;padding:4px;border-radius:99px;background:var(--mute);transition:background .2s}
+.knob::before{content:"";display:block;width:22px;height:22px;border-radius:99px;background:#fff;transition:transform .2s}
+[aria-checked=true] .knob{background:var(--green)}[aria-checked=true] .knob::before{transform:translateX(20px)}
+.themes{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:8px}
+.themes button{padding:8px;border-radius:14px;background:var(--bg);color:var(--text);border:1px solid var(--line);font-size:13px;text-align:center}
+.themes button[aria-pressed=true]{outline:3px solid var(--green)}
+.themes i{display:grid;gap:4px;padding:8px;margin-bottom:6px;border-radius:8px;background:var(--card)}
+.themes i::before,.themes i::after{content:"";height:9px;border-radius:4px;background:var(--out);width:70%;margin-left:auto}.themes i::after{background:var(--green);width:100%}
+.field{display:block;width:100%;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg)}
+.save{position:fixed;z-index:2;bottom:0;left:0;right:0;padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:var(--bar);border-top:1px solid var(--line)}
+.save div{max-width:732px;margin:auto;display:flex;gap:14px;align-items:center;justify-content:space-between}
+.login{max-width:360px;margin:9vh auto 0;text-align:center}
+.logo{width:72px;height:72px;margin:0 auto 14px;border-radius:22px;display:grid;place-items:center;background:var(--green);color:var(--ink)}.logo svg{width:36px;height:36px}
+.pass{position:relative;margin:22px 0 12px}.pass input{height:52px;padding-right:54px}.pass button{position:absolute;right:4px;top:4px}
+.counts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}
+.counts button{padding:12px 6px;border-radius:14px;text-align:center;border:1px solid var(--line);background:var(--card);color:var(--t)}
+.counts b{display:block;font-size:24px;line-height:1.3}.counts [aria-pressed=true]{border-color:var(--t);background:color-mix(in srgb,var(--t) 13%,transparent)}
+summary{display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer;overflow-wrap:anywhere}summary span:first-child{flex:1}
+.diff{overflow-x:auto;margin:6px -14px -14px;border-top:1px solid var(--line);font:12.5px/1.75 ui-monospace,monospace;white-space:pre}
+.diff div{width:max-content;min-width:100%;padding:0 14px}.diff .a{background:color-mix(in srgb,var(--pass) 17%,transparent)}.diff .d{background:color-mix(in srgb,var(--fail) 17%,transparent)}
+.tabs{display:flex;gap:4px;padding:4px;margin-bottom:12px;border-radius:14px;background:var(--card);border:1px solid var(--line)}
+.tabs button{flex:1;min-height:44px;border-radius:10px;text-align:center}.tabs [aria-pressed=true]{background:var(--line);font-weight:600}
+
+/* Popups */
+dialog{width:100%;max-width:520px;max-height:86dvh;margin:auto auto 0;padding:10px 18px calc(18px + env(safe-area-inset-bottom));border:0;border-radius:24px 24px 0 0;background:var(--bar);color:var(--text);overflow-y:auto}
+dialog[open]{animation:up .22s ease-out}
+dialog::backdrop{background:#0009;backdrop-filter:blur(3px)}
+@keyframes up{from{transform:translateY(60px);opacity:0}}
+.grip{width:40px;height:4px;margin:0 auto 14px;border-radius:9px;background:var(--line)}
+dialog h2{font-size:19px;line-height:1.4;margin:12px 0 6px}
+dialog .pair{margin-top:20px}
+dialog .opt{border-radius:12px}
+.ais{display:flex;gap:6px;padding:0 0 10px 54px}
+.ais button{min-height:44px;padding:0 13px;border-radius:99px;border:1px solid var(--line);font-size:13.5px;color:var(--mute)}
+.ais [aria-pressed=true]{border-color:var(--t);color:var(--t);background:color-mix(in srgb,var(--t) 13%,transparent);font-weight:600}
+dialog .paper{font-size:17px;gap:14px;padding:24px;border-radius:14px;margin:12px 0}dialog .paper i{height:18px}
+#toast{position:fixed;z-index:9;left:50%;bottom:calc(190px + env(safe-area-inset-bottom));display:flex;gap:8px;align-items:center;width:max-content;max-width:88vw;padding:11px 18px;border-radius:14px;background:var(--text);color:var(--bg);font-weight:600;box-shadow:0 6px 24px #0007;opacity:0;transform:translate(-50%,14px);transition:.2s;pointer-events:none}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+@media (max-width:899px){.compare section:not(.on){display:none}}
+@media (min-width:900px){
+body:not(.out){padding-left:var(--side)}
+body:not(.out) :is(.bottom,.save){left:var(--side)}
+aside{transform:none;visibility:visible}
+nav,#menu,#shade{display:none!important}
+.compare .tabs{display:none}.compare .cols{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+.fab{bottom:28px}
+dialog{margin:auto;border-radius:24px}.grip{display:none}
+}
+@media (prefers-reduced-motion:reduce){*,::before,::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="mock"><b>মকআপ</b><select id="jump" aria-label="কোন পেজ দেখবেন"></select><button type="button" id="marks">চিহ্ন লুকাও</button></div>
+  <header>
+    <button id="menu" class="icon" type="button" data-do="menu" aria-label="মেনু"></button>
+    <button id="back" class="icon" type="button" data-do="back" aria-label="পেছনে"></button>
+    <div class="head"><h1 id="title"></h1><div id="sub"></div></div>
+    <button id="reload" class="icon" type="button" data-do="reload" aria-label="রিফ্রেশ"></button>
+  </header>
+  <div id="pin"></div>
+</div>
+<aside id="side"></aside>
+<div id="shade" data-do="menu" hidden></div>
+<main id="main"></main>
+<div id="foot"></div>
+<nav id="nav"></nav>
+<dialog id="sheet"></dialog>
+<div id="toast" role="status"></div>
+
+<script>
+// A mockup: every name, number and answer here is made up, and nothing is sent anywhere.
+const $ = (id) => document.getElementById(id);
+const PATHS = {
+  menu: 'M4 6h16M4 12h16M4 18h16', back: 'M15 5l-7 7 7 7', next: 'M9 5l7 7-7 7', down: 'M6 9l6 6 6-6', reload: 'M20 11a8 8 0 10-2 6M20 5v6h-6',
+  home: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z', check: 'M5 12l4 4 10-10', clock: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l3 2', cross: 'M6 6l12 12M18 6L6 18',
+  out: 'M10 5H5v14h5M14 8l4 4-4 4M9 12h9', send: 'M4 12l16-8-6 16-3-6z', plus: 'M12 5v14M5 12h14', search: 'M11 4a7 7 0 100 14 7 7 0 000-14zM16 16l4 4',
+  repo: 'M6 4h13v16H6a2 2 0 01-2-2V6a2 2 0 012-2zM4 17a2 2 0 012-2h13', settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5a2 2 0 100 4 2 2 0 000-4zM9 15a2 2 0 100 4 2 2 0 000-4z',
+  image: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.5 9h.01', code: 'M9 8l-5 4 5 4M15 8l5 4-5 4', plan: 'M9 18h6M10 21h4M12 3a6 6 0 00-3 11v1h6v-1a6 6 0 00-3-11z',
+  mockup: 'M4 5h16v14H4zM4 10h16M10 10v9', key: 'M8 11a4 4 0 100 8 4 4 0 000-8zM11 12l9-9M16 7l3 3', warn: 'M12 4l9 16H3zM12 10v4M12 17h.01',
+  chat: 'M4 5h16v11H9l-5 4z', more: 'M5 12h.01M12 12h.01M19 12h.01', copy: 'M9 9h11v11H9zM5 15H4V4h11v1', eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 100 6 3 3 0 000-6z',
+  bell: 'M6 16V11a6 6 0 0112 0v5l2 2H4zM10 21h4', merge: 'M7 4v16M7 8c0 5 10 3 10 9M17 17v3M5 4h4M5 20h4M15 20h4', list: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01', stop: 'M7 7h10v10H7z',
+};
+const ic = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[name]}"/></svg>`;
+const NEW = '<span class="new">নতুন</span>';
+const AI = { claude: ['Claude', 'C'], codex: ['Codex', 'Cx'], agy: ['Agy', 'A'] };
+const face = (who, big = '') => `<span class="face ${big} t-${who}" title="${AI[who][0]}">${AI[who][1]}</span>`;
+const mark = (icon, tone) => `<span class="mark t-${tone}">${ic(icon)}</span>`;
+const pill = (name, tone, icon) => `<span class="pill t-${tone}">${icon ? ic(icon) : ''}${name}</span>`;
+const act = (what, value = '') => `type="button" data-do="${what}" data-v="${value}"`;
+const bn = (n) => Number(n).toLocaleString('bn-BD');
+const esc = (text) => text.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+
+const STATES = {
+  merge: ['Merge-এর জন্য তৈরি', 'pass', 'check'], ask: ['আপনার অনুমতি লাগবে', 'wait', 'key'], fail: ['টেস্ট ফেল করেছে', 'fail', 'warn'],
+  work: ['Claude কাজ করছে…', 'codex', 'clock'], answer: ['দুই AI উত্তর দিয়েছে', 'none', 'chat'],
+};
+const CHATS = [
+  { state: 'merge', title: 'স্টক পেজ ঠিক করা', who: ['claude', 'codex', 'agy'], at: '১০:৩০' },
+  { state: 'ask', title: 'গত মাসের বিক্রি মিলছে না', who: ['claude'], at: '১০:১২' },
+  { state: 'fail', title: 'রসিদ ছাপার বোতাম', who: ['codex'], at: '০৯:৪৫' },
+  { state: 'work', title: 'রিপোর্ট পেজ দ্রুত করা', who: ['claude'], at: '০৯:২০' },
+  { state: 'answer', title: 'নতুন হোম পেজ কেমন হবে', who: ['codex', 'agy'], at: 'গতকাল' },
+];
+const MODES = {
+  code: ['কোড', 'code', 'claude', 'বানাবে বা ঠিক করবে'], plan: ['পরিকল্পনা', 'plan', 'wait', 'শুধু প্ল্যান দেবে, কিছু বদলাবে না'],
+  mockup: ['মকআপ', 'mockup', 'agy', 'নমুনা পেজ দেখাবে'], audit: ['অডিট', 'search', 'codex', 'সমস্যা খুঁজবে, কিছু বদলাবে না'],
+};
+const my = { mode: 'code', by: { code: ['claude'], plan: ['agy'], mockup: ['claude', 'agy'], audit: ['codex'] }, filter: '', find: '', chat: 'merge', done: '', sent: [], level: '', tab: 'codex', theme: 'dark', project: 'দোকান অ্যাপ', on: { auto: false, project: true, push: true } };
+
+/* Small shared parts */
+const row = (c) => {
+  const [text, tone, icon] = STATES[c.state];
+  const need = ['merge', 'ask', 'fail'].includes(c.state);
+  return `<button class="item t-${tone} ${need ? 'need' : ''}" ${act('go', `chat-${c.state}`)}>${mark(icon, tone)}<span class="body"><b>${c.title}</b><span class="meta"><span class="state">${text}</span><span class="faces">${c.who.map((w) => face(w)).join('')}</span></span></span><time>${c.at}</time></button>`;
+};
+function homeRows() {
+  const found = CHATS.filter((c) => !(my.done && c.state === my.done) && (!my.filter || c.state === my.filter) && c.title.includes(my.find.trim()));
+  if (!found.length) return '<div class="empty"><b>কিছু পাওয়া গেল না</b><br>অন্য নামে খুঁজুন, বা ফিল্টার তুলে দিন।</div>';
+  const part = (name, states) => {
+    const list = found.filter((c) => states.includes(c.state));
+    return list.length ? `<div class="sec">${name}${NEW}</div>${list.map(row).join('')}` : '';
+  };
+  return part('আপনার কাজ বাকি', ['merge', 'ask', 'fail']) + part('চলছে', ['work']) + part('বাকি চ্যাট', ['answer']);
+}
+const modeButton = () => {
+  const names = my.by[my.mode];
+  return `<button class="mode t-${MODES[my.mode][2]}" ${act('mode')}>${ic(MODES[my.mode][1])}${MODES[my.mode][0]} · ${names.length === 3 ? 'সবাই' : names.map((n) => AI[n][0]).join(', ')}${ic('down')}</button>`;
+};
+const composer = (hint) => `<div class="box"><textarea id="text" rows="1" aria-label="মেসেজ" placeholder="${hint}"></textarea><div><button class="icon" ${act('toast', 'এখানে ফোনের ছবি বাছাই খুলবে')} aria-label="ছবি দিন">${ic('image')}</button><span id="modeSlot">${modeButton()}</span><button class="send" ${act('send')} aria-label="পাঠান">${ic('send')}</button></div></div>`;
+const says = (who, at, html, copy = true) => `<div class="msg">${face(who, 'big')}<div class="bub"><div class="who t-${who}">${AI[who][0]}<time>${at}</time></div>${html}${copy ? `<button class="quiet" ${act('copy')}>${ic('copy')}কপি</button>` : ''}</div></div>`;
+const mine = (at, html) => `<div class="msg me"><div class="bub">${html}<div class="small mute">${at}</div></div></div>`;
+const PAPER = '<span class="paper">স্টক তালিকা<i></i><i></i><i></i><b>মোট: ভুল দেখাচ্ছে</b><i></i></span>';
+const waitingBubble = (who, stop) => says(who, 'এখন', `<div class="dots" aria-label="কাজ করছে"><i></i><i></i><i></i></div><div class="small mute">ফাইল দেখছে…</div>${stop ? `<button class="btn low danger" style="margin-top:8px" ${act('ask', 'stop')}>${ic('stop')}থামাও</button>` : ''}`, false);
+
+/* One chat for each state, so every button can be seen */
+const ROOMS = {
+  merge: {
+    pin: ['সব পাস, Merge করা যায়', 'pass', 'pass', 'pass'],
+    body: () => mine('১০:০২', `স্টক পেজে মোট সংখ্যা ভুল আসে, ঠিক করো।<button class="shot" ${act('photo')} aria-label="ছবি বড় করো">${PAPER}</button>`)
+      + says('claude', '১০:১৮', `কাজ শেষ। কী বদলেছে:<ul><li>মোট সংখ্যা এখন ফেরত আসা মাল বাদ দিয়ে হিসাব হয়</li><li>মোবাইলে টেবিল আর পাশে সরাতে হয় না</li></ul><div class="code"><div>stock.js ${NEW}<button class="quiet" ${act('copy')}>${ic('copy')}কপি</button></div><pre>const total = items.reduce((sum, i) =&gt; sum + i.in - i.out - i.back, 0);</pre></div>`)
+      + says('agy', '১০:২৬', 'হিসাব মিলিয়ে দেখেছি। সব ঠিক আছে।'),
+    acts: `<button class="btn" ${act('go', 'diff')}>কী বদলেছে</button><button class="btn main" ${act('ask', 'merge')}>${ic('merge')}Merge</button>`,
+  },
+  ask: {
+    body: () => mine('১০:০৫', 'গত মাসের বিক্রির মোট মিলছে না কেন?')
+      + says('claude', '১০:১২', `হিসাবের কোডে ভুল পাইনি। আসল বিক্রির তালিকা না দেখে কারণ বলা যাবে না।<div class="card t-wait" style="margin:10px 0 0;border-color:var(--wait)"><span class="state">ডেটা দেখার অনুমতি দরকার</span>${NEW}<div class="small mute">শুধু পড়বে, কিছু বদলাবে না।</div></div>`),
+    acts: `<button class="btn main" ${act('ask', 'data')}>${ic('key')}ডেটা দেখতে দাও</button>`,
+  },
+  fail: {
+    pin: ['টেস্ট ফেল করেছে, তাই Merge বন্ধ', 'pass', 'pass', 'fail'],
+    body: () => mine('০৯:১০', 'রসিদ ছাপার বোতাম কাজ করে না।') + says('codex', '০৯:৪৫', 'বোতাম ঠিক করেছি, কিন্তু একটা টেস্ট পাস করেনি: খালি রসিদে দাম দেখাচ্ছে।'),
+    acts: `<button class="btn" ${act('go', 'diff')}>কী বদলেছে</button><button class="btn main" ${act('ask', 'fix')}>Claude-কে ডাকো</button>`,
+  },
+  work: {
+    body: () => mine('০৯:২০', 'রিপোর্ট পেজ খুলতে অনেক সময় লাগে, দ্রুত করো।') + waitingBubble('claude', true),
+    acts: '',
+  },
+  answer: {
+    body: () => mine('গতকাল', 'নতুন হোম পেজ কেমন হলে ভালো হয়?') + says('codex', 'গতকাল', 'উপরে আজকের বিক্রি, নিচে কম স্টকের তালিকা রাখুন।') + says('agy', 'গতকাল', 'সবচেয়ে বেশি লাগে এমন চারটা কাজ বড় বোতামে রাখুন।'),
+    acts: `<button class="btn" ${act('go', 'compare')}>উত্তর তুলনা</button><button class="btn main" ${act('ask', 'begin')}>প্ল্যানে কাজ শুরু</button>`,
+  },
+};
+function room(state) {
+  const r = ROOMS[state];
+  const finished = my.done === state;
+  const tone = { pass: 'check', fail: 'cross' };
+  const pin = finished ? `<div class="pin"><div class="t-pass"><span class="state">লাইভ হয়েছে</span><div class="small mute">আপনি Merge করেছেন</div></div></div>`
+    : r.pin ? `<div class="pin"><div class="t-${state === 'fail' ? 'fail' : 'pass'}"><span class="state">${r.pin[0]}</span>${NEW}<div class="pills">${['Codex', 'Agy', 'টেস্ট'].map((n, i) => pill(n, r.pin[i + 1], tone[r.pin[i + 1]])).join('')}</div></div></div>` : '';
+  const acts = finished ? `<button class="btn" ${act('go', 'diff')}>কী বদলেছে</button><button class="btn danger" ${act('ask', 'revert')}>আগের অবস্থায় ফেরাও</button>`
+    : `${r.acts || '<span style="flex:1"></span>'}<button class="btn" ${act('more', state)} aria-label="আরও কাজ">${ic('more')}</button>`;
+  return {
+    title: CHATS.find((c) => c.state === state).title, sub: 'আপনি, Claude, Codex, Agy', back: 'home', chat: true, pin,
+    html: `<div class="day">আজ</div>${r.body()}${my.sent.map((t) => mine('এখন', esc(t))).join('')}${my.sent.length ? waitingBubble(my.by[my.mode][0]) : ''}`,
+    foot: `<div class="bottom"><div class="acts">${acts}</div>${composer('মেসেজ লিখুন…')}</div>`,
+  };
+}
+
+const HISTORY = [
+  ['আজ', [['check', 'pass', 'লগইন পেজ সাজানো', 'লাইভ হয়েছে · আপনি Merge করেছেন', '#৫৮'], ['check', 'pass', 'খরচের তালিকায় খোঁজা', 'লাইভ হয়েছে · অটো মার্জ', '#৫৭']]],
+  ['গতকাল', [['cross', 'fail', 'পুরনো মেনু বদলানো', 'বাতিল', '#৫৫'], ['chat', 'none', 'ব্যাকআপ কীভাবে হয়', 'চ্যাট, কোড বদলায়নি', '']]],
+];
+const FOUND = [
+  ['high', 'বাকি টাকা দুইবার কাটতে পারে', 'বোতামে দ্রুত দুবার চাপলে একই হিসাব দুবার সেভ হয়।'],
+  ['mid', 'খালি নামে মাল যোগ হয়', 'নাম না লিখলেও সেভ হয়ে যায়।'],
+  ['mid', 'তারিখের ফিল্টার এক দিন পিছিয়ে', 'রাত ১২টার পরের বিক্রি আগের দিনে দেখায়।'],
+  ['low', 'বোতামের লেখা ছোট', 'ফোনে পড়তে কষ্ট হয়।'],
+];
+const LEVELS = { high: ['গুরুতর', 'fail'], mid: ['মাঝারি', 'wait'], low: ['ছোট', 'pass'] };
+const THEMES = { dark: 'সবুজ ডার্ক', black: 'কালো', night: 'নীল রাত', light: 'সাদা', cream: 'ক্রিম', sky: 'আকাশি' };
+const swap = (key, title, hint) => `<button class="opt" role="switch" aria-checked="${my.on[key]}" ${act('switch', key)}><span><b>${title}</b><small>${hint}</small></span><span class="knob"></span></button>`;
+const line = (what, value, title, hint, cls = '') => `<button class="opt ${cls}" ${act(what, value)}><span><b>${title}</b>${hint ? `<small>${hint}</small>` : ''}</span>${ic('next')}</button>`;
+
+const PAGES = {
+  login: ['লগইন', () => ({ out: true, title: '', html: `<div class="login"><div class="logo">${ic('chat')}</div><h2>App Automation</h2><p class="mute">পাসওয়ার্ড দিয়ে ঢুকুন ${NEW}</p>
+    <div class="pass"><input class="field" id="pw" type="password" aria-label="পাসওয়ার্ড" placeholder="পাসওয়ার্ড"><button class="icon" ${act('eye')} aria-label="পাসওয়ার্ড দেখাও">${ic('eye')}</button></div>
+    <button class="btn main wide" ${act('go', 'home')}>ঢুকুন</button><p class="small mute" style="margin-top:14px">এটা নমুনা। আসল পাসওয়ার্ড লিখবেন না।</p></div>` })],
+  home: ['হোম', () => ({ title: my.project, sub: '<span class="dot t-pass"></span>PC চালু · ১/৪ কাজ চলছে', nav: 'home',
+    html: `<label class="find">${ic('search')}<input id="q" type="search" value="${esc(my.find)}" placeholder="নাম লিখে খুঁজুন" aria-label="খুঁজুন"></label>
+    <div class="scroll">${[['', 'সব'], ['merge', 'Merge'], ['ask', 'অনুমতি'], ['fail', 'ফেল'], ['work', 'চলছে'], ['answer', 'উত্তর']].map(([k, n]) => `<button class="filter" aria-pressed="${my.filter === k}" ${act('filter', k)}>${n} ${bn(CHATS.filter((c) => c.state !== my.done && (!k || c.state === k)).length)}</button>`).join('')}</div>
+    <div id="rows">${homeRows()}</div>`,
+    foot: `<button class="btn main fab" ${act('go', 'new')}>${ic('plus')}নতুন কাজ</button>` })],
+  'chat-merge': ['চ্যাট: Merge তৈরি', () => room('merge')], 'chat-ask': ['চ্যাট: অনুমতি লাগবে', () => room('ask')], 'chat-fail': ['চ্যাট: টেস্ট ফেল', () => room('fail')],
+  'chat-work': ['চ্যাট: কাজ চলছে', () => room('work')], 'chat-answer': ['চ্যাট: উত্তর এসেছে', () => room('answer')],
+  new: ['নতুন কাজ', () => ({ title: 'নতুন কাজ', sub: my.project, back: 'home', chat: true,
+    html: `<h2 style="margin-top:10px">আজ কী করতে চান?</h2><p class="mute">একটা বেছে নিন, তারপর নিচে লিখুন। ${NEW}</p>
+    <div class="starts">${Object.entries(MODES).map(([k, [name, icon, tone, hint]]) => `<button class="start" aria-pressed="${my.mode === k}" ${act('start', k)}>${mark(icon, tone)}<b>${name}</b><span class="small mute">${hint}</span></button>`).join('')}</div>`,
+    foot: `<div class="bottom">${composer('সহজ ভাষায় লিখুন…')}</div>` })],
+  diff: ['কী বদলেছে', () => ({ title: 'কী বদলেছে', sub: 'স্টক পেজ ঠিক করা', back: `chat-${my.chat}`,
+    html: `<div class="card"><b>২টা ফাইল বদলেছে</b><div class="mute small">৪ লাইন যোগ · ২ লাইন বাদ</div></div>
+    ${[['stock.js', '+২', '−১', [['', 'function total(items) {'], ['d', '-  return items.reduce((s, i) => s + i.in - i.out, 0);'], ['a', '+  const sum = (s, i) => s + i.in - i.out - i.back;'], ['a', '+  return items.reduce(sum, 0);'], ['', '}']]],
+      ['stock.css', '+২', '−১', [['d', '-.table { width: 900px }'], ['a', '+.table { width: 100% }'], ['a', '+.table td { overflow-wrap: anywhere }']]]].map(([name, add, del, lines], i) =>
+      `<details class="card" ${i ? '' : 'open'}><summary><span>${name}${i ? '' : NEW}</span>${pill(add, 'pass')}${pill(del, 'fail')}</summary><div class="diff">${lines.map(([c, t]) => `<div class="${c}">${esc(t)}</div>`).join('')}</div></details>`).join('')}` })],
+  compare: ['উত্তর তুলনা', () => ({ title: 'উত্তর তুলনা', sub: 'নতুন হোম পেজ কেমন হবে', back: 'chat-answer',
+    html: `<div class="compare"><div class="tabs">${['codex', 'agy'].map((w) => `<button aria-pressed="${my.tab === w}" ${act('tab', w)}>${AI[w][0]}</button>`).join('')}</div><div class="cols">
+    ${[['codex', 'উপরে আজকের বিক্রি, নিচে কম স্টকের তালিকা রাখুন।', 'এক নজরে ব্যবসার অবস্থা বোঝা যায়'], ['agy', 'সবচেয়ে বেশি লাগে এমন চারটা কাজ বড় বোতামে রাখুন।', 'কাজ শুরু করতে কম চাপ লাগে']].map(([w, text, good]) => `<section class="card ${my.tab === w ? 'on' : ''}"><div class="who t-${w}">${AI[w][0]}</div><p>${text}</p><p class="small mute" style="margin:8px 0 14px">সুবিধা: ${good}</p><button class="btn main wide" ${act('ask', 'begin')}>${AI[w][0]}-এর প্ল্যানে কাজ শুরু</button></section>`).join('')}</div></div>` })],
+  history: ['ইতিহাস', () => ({ title: 'ইতিহাস', sub: my.project, nav: 'history',
+    html: HISTORY.map(([day, list]) => `<div class="sec">${day}${NEW}</div>${list.map(([icon, tone, name, text, pr]) => `<button class="item" ${act('toast', 'এখানে পুরনো চ্যাট খুলবে')}>${mark(icon, tone)}<span class="body"><b>${name}</b><span class="meta">${text}</span></span>${pr ? pill(pr, 'none') : ''}</button>`).join('')}`).join('') })],
+  settings: ['সেটিংস', () => ({ title: 'সেটিংস', sub: my.project, back: 'home', html: `
+    <div class="sec">অটো মার্জ${NEW}</div><div class="card group">${swap('auto', 'সব প্রজেক্টে অটো মার্জ', 'রিভিউ ও টেস্ট পাস করলে নিজে লাইভে যাবে')}${swap('project', 'এই প্রজেক্টে', 'উপরের সুইচ চালু থাকলেই কাজ করে')}</div>
+    <div class="sec">নোটিফিকেশন${NEW}</div><div class="card group">${swap('push', 'এই ডিভাইসে খবর', 'কাজের খবর ফোনে আসবে')}${line('news', '', 'কোন কোন খবর চান', 'সব ডিভাইসের জন্য')}</div>
+    <div class="sec">থিম${NEW}</div><div class="card"><div class="themes">${Object.entries(THEMES).map(([k, n]) => `<button data-theme="${k}" aria-pressed="${my.theme === k}" ${act('theme', k)}><i></i>${n}</button>`).join('')}</div></div>
+    <div class="sec">প্রজেক্ট ও নিরাপত্তা${NEW}</div><div class="card group">${line('go', 'rules', 'প্রজেক্টের নির্দেশনা', 'AI কাজের আগে এটা পড়ে')}${line('go', 'audit', 'পুরনো অডিট রিপোর্ট', '')}${line('ask', 'logout', 'সব ডিভাইস থেকে লগআউট', '', 'red')}</div>` })],
+  rules: ['প্রজেক্টের নির্দেশনা', () => ({ title: 'প্রজেক্টের নির্দেশনা', sub: my.project, back: 'settings',
+    html: `<div class="card"><b>নিজে লিখতে না চাইলে</b><p class="mute small" style="margin:2px 0 12px">এই প্রম্পট আপনার চেনা AI-কে দিন। যে উত্তর পাবেন, নিচে বসিয়ে দিন।</p><button class="btn" ${act('copy')}>${ic('copy')}প্রম্পট কপি করো</button></div>
+    <div class="card"><b>নির্দেশনা</b><textarea class="field" id="rulesText" rows="11" maxlength="8000" style="margin-top:10px" aria-label="নির্দেশনা">সবসময় সহজ বাংলায় উত্তর দেবে।
+আগে মোবাইলে ঠিক দেখাতে হবে।
+টাকার হিসাব বদলানোর আগে জিজ্ঞেস করবে।</textarea></div>`,
+    foot: `<div class="save"><div><span class="mute small"><span id="count"></span> / ৮,০০০${NEW}</span><button class="btn main" ${act('toast', 'সেভ হয়েছে')}>সেভ করো</button></div></div>` })],
+  audit: ['অডিট রিপোর্ট', () => ({ title: 'বিক্রি ও হিসাব', sub: 'অডিট রিপোর্ট', back: 'settings',
+    html: `<div class="sec" style="margin-top:4px">চাপলে শুধু সেগুলো দেখাবে${NEW}</div><div class="counts">${Object.entries(LEVELS).map(([k, [n, t]]) => `<button class="t-${t}" aria-pressed="${my.level === k}" ${act('level', k)}><b>${bn(FOUND.filter((f) => f[0] === k).length)}</b>${n}</button>`).join('')}</div>
+    ${FOUND.filter((f) => !my.level || f[0] === my.level).map(([k, name, text]) => `<div class="card">${pill(LEVELS[k][0], LEVELS[k][1])}<h3 style="font-size:16px;margin:8px 0 2px">${name}</h3><p class="mute">${text}</p><button class="btn low" style="margin-top:12px" ${act('ask', 'fix')}>ঠিক করো</button></div>`).join('')}` })],
+};
+
+/* Popups. The questions stay the same as in the app; only their look is new. */
+const ASK = {
+  merge: ['merge', 'green', 'লাইভ অ্যাপে Merge করবেন?', 'এতে লাইভ অ্যাপ বদলে যাবে।', 'Merge করো', () => { my.done = 'merge'; draw(); toast('Merge হয়েছে'); }],
+  cancel: ['cross', 'fail', 'এই কোড বাতিল করবেন?', 'Merge না হওয়া কোড বাতিল হবে। চ্যাট খোলা থাকবে।', 'বাতিল করো', () => toast('কোড বাতিল হয়েছে')],
+  close: ['cross', 'fail', 'চ্যাট বন্ধ করবেন?', 'চ্যাট ইতিহাসে চলে যাবে, আর মেসেজ দেওয়া যাবে না। Merge না হওয়া কোডও বাতিল হবে।', 'বন্ধ করো', () => { go('home'); toast('চ্যাট বন্ধ হয়েছে'); }],
+  revert: ['reload', 'fail', 'আগের অবস্থায় ফেরাবেন?', 'লাইভ অ্যাপ আগের মতো হবে। ডেটাবেসের কোনো বদল ফিরবে না।', 'ফেরাও', () => { my.done = ''; draw(); toast('আগের অবস্থায় ফেরানো হচ্ছে'); }],
+  data: ['key', 'wait', 'আসল ডেটা দেখতে দেবেন?', 'Claude একটা উত্তরের জন্য শুধু পড়তে পারবে, ১৫ মিনিটের মধ্যে। উত্তর শুধু এই অ্যাপে থাকবে।', 'অনুমতি দাও', () => toast('অনুমতি দেওয়া হয়েছে')],
+  fix: ['code', 'claude', 'Claude-কে কাজটা দেবেন?', 'আগে যাচাই করবে সমস্যাটা সত্যি কিনা, তারপর ঠিক করবে।', 'কাজ দাও', () => toast('Claude-কে জানানো হয়েছে')],
+  begin: ['code', 'claude', 'এই প্ল্যানে কাজ শুরু করবেন?', 'প্ল্যান অনুযায়ী Claude কোড লিখবে।', 'শুরু করো', () => toast('কাজ শুরু হয়েছে')],
+  stop: ['stop', 'fail', 'Claude-এর কাজ থামাবেন?', 'এই কাজটা এখানেই থেমে যাবে।', 'থামাও', () => toast('কাজ থামানো হয়েছে')],
+  preview: ['warn', 'wait', 'প্রিভিউ খুলবেন?', 'প্রিভিউ আসল ডেটাবেসেই চলে। সেখানে কিছু সেভ বা মুছলে সত্যি সত্যি হবে।', 'খোলো', () => toast('এখানে প্রিভিউ খুলবে')],
+  auto: ['merge', 'wait', 'অটো মার্জ চালু করবেন?', 'রিভিউ ও টেস্ট পাস করলে সব প্রজেক্টের কাজ নিজে লাইভে যাবে, এখনকার খোলা কাজও। PC বন্ধ থাকলে Agy ছাড়াই যাবে। টাকা, ডেটাবেস ও পারমিশনের বদলে আপনার Merge লাগবে।', 'চালু করো', () => { my.on.auto = true; draw(); toast('অটো মার্জ চালু হয়েছে'); }],
+  logout: ['out', 'fail', 'সব ডিভাইস থেকে লগআউট করবেন?', 'এই ডিভাইসেও আবার পাসওয়ার্ড লাগবে।', 'লগআউট', () => go('login')],
+};
+let onYes = null;
+function sheet(html) {
+  $('sheet').innerHTML = `<div class="grip"></div>${html}`;
+  if (!$('sheet').open) $('sheet').showModal();
+}
+function toast(text) {
+  $('toast').textContent = text;
+  $('toast').classList.add('on');
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => $('toast').classList.remove('on'), 2200);
+}
+function modeSheet() {
+  sheet(`<h2>কী কাজ, কে করবে?${NEW}</h2><p class="mute small">কোড একজনই লেখে। বাকি কাজে একাধিক AI নেওয়া যায়।</p>${Object.entries(MODES).map(([k, [name, icon, tone, hint]]) =>
+    `<button class="opt" ${act('pickMode', k)}>${mark(icon, tone)}<span><b>${name}</b><small>${hint}</small></span>${my.mode === k ? ic('check') : ''}</button><div class="ais">${Object.keys(AI).map((w) => `<button class="t-${w}" aria-pressed="${my.by[k].includes(w)}" ${act('pickAi', `${k} ${w}`)}>${AI[w][0]}</button>`).join('')}</div>`).join('')}<button class="btn main wide" ${act('shut')}>ঠিক আছে</button>`);
+}
+const refreshMode = () => {
+  if ($('modeSlot')) $('modeSlot').innerHTML = modeButton();
+  document.querySelectorAll('.start').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === my.mode));
+};
+
+const page = () => PAGES[location.hash.slice(1)] ? location.hash.slice(1) : 'home';
+function go(name) {
+  if (name === page()) draw(); else location.hash = name;
+}
+const DO = {
+  go: (v) => { drawer(false); go(v); },
+  back: () => go(PAGES[page()][1]().back || 'home'),
+  menu: () => drawer(!$('side').classList.contains('open')),
+  reload: () => { $('main').innerHTML = '<div class="skel"></div>'.repeat(5); setTimeout(draw, 1100); },
+  toast, shut: () => $('sheet').close(),
+  copy: () => toast('কপি হয়েছে'),
+  ask: (v) => {
+    const [icon, tone, title, text, yes, run] = ASK[v];
+    onYes = run;
+    sheet(`${mark(icon, tone)}<h2>${title}${NEW}</h2><p class="mute">${text}</p><div class="pair"><button class="btn" ${act('shut')}>না</button><button class="btn ${tone === 'fail' ? 'danger solid' : 'main'}" ${act('yes')}>${yes}</button></div>`);
+  },
+  yes: () => { $('sheet').close(); onYes?.(); },
+  more: (state) => {
+    const code = !!ROOMS[state].pin;
+    sheet(`<h2>আরও কাজ${NEW}</h2>${code ? line('ask', 'preview', 'প্রিভিউ', 'Merge-এর আগে চালিয়ে দেখুন') : ''}${state === 'answer' ? line('shutGo', 'compare', 'উত্তর তুলনা', '') : ''}${code ? line('ask', 'cancel', 'কোড বাতিল', 'চ্যাট খোলা থাকবে', 'red') : ''}${line('ask', 'close', 'চ্যাট বন্ধ', 'ইতিহাসে চলে যাবে', 'red')}`);
+  },
+  shutGo: (v) => { $('sheet').close(); go(v); },
+  photo: () => sheet(`<h2>ছবি${NEW}</h2>${PAPER}<button class="btn wide" ${act('shut')}>বন্ধ করো</button>`),
+  news: () => sheet(`<h2>কোন কোন খবর চান${NEW}</h2>${[['উত্তর এসেছে', 'কোনো AI উত্তর দিলে'], ['অনুমতি লাগবে', 'ডেটা দেখার অনুমতি চাইলে'], ['Merge লাগবে', 'রিভিউ ও টেস্ট পাস করলে'], ['টেস্ট ফেল', 'টেস্ট পাস না করলে'], ['রিভিউ ফেল', 'রিভিউতে সমস্যা পেলে'], ['অডিট শেষ', 'পুরনো অডিট শেষ হলে']].map(([a, b]) => `<button class="opt" role="switch" aria-checked="true" ${act('flip')}><span><b>${a}</b><small>${b}</small></span><span class="knob"></span></button>`).join('')}<button class="btn main wide" ${act('shut')}>হয়েছে</button>`),
+  flip: (v, b) => b.setAttribute('aria-checked', b.getAttribute('aria-checked') !== 'true'),
+  switch: (v) => {
+    if (v === 'auto' && !my.on.auto) return DO.ask('auto');
+    my.on[v] = !my.on[v]; draw(); toast(my.on[v] ? 'চালু হয়েছে' : 'বন্ধ হয়েছে');
+  },
+  mode: modeSheet,
+  pickMode: (v) => { my.mode = v; refreshMode(); $('sheet').close(); },
+  pickAi: (v) => {
+    const [mode, who] = v.split(' ');
+    const now = my.by[mode];
+    if (mode === 'code') my.by.code = [who];
+    else if (!now.includes(who)) my.by[mode] = Object.keys(AI).filter((w) => w === who || now.includes(w));
+    else if (now.length > 1) my.by[mode] = now.filter((w) => w !== who);
+    my.mode = mode; refreshMode(); modeSheet();
+  },
+  start: (v) => { my.mode = v; refreshMode(); $('text').focus(); },
+  send: () => {
+    const text = $('text').value.trim();
+    if (!text) return toast('আগে কিছু লিখুন');
+    if (page() === 'new') { $('text').value = ''; return toast('কাজ পাঠানো হয়েছে'); }
+    my.sent.push(text); draw(); scrollTo(0, document.body.scrollHeight);
+  },
+  filter: (v) => { my.filter = v; draw(); },
+  tab: (v) => { my.tab = v; draw(); },
+  level: (v) => { my.level = my.level === v ? '' : v; draw(); },
+  theme: (v) => { my.theme = v; document.documentElement.dataset.theme = v; draw(); },
+  eye: () => { $('pw').type = $('pw').type === 'password' ? 'text' : 'password'; },
+  projects: () => { drawer(false); sheet(`<h2>প্রজেক্ট বদলান${NEW}</h2>${['দোকান অ্যাপ', 'ডেলিভারি অ্যাপ', 'হাজিরা খাতা'].map((n) => `<button class="opt" ${act('project', n)}>${mark('repo', 'green')}<span><b>${n}</b></span>${n === my.project ? ic('check') : ''}</button>`).join('')}`); },
+  project: (v) => { my.project = v; $('sheet').close(); go('home'); },
+};
+function drawer(open) {
+  $('side').classList.toggle('open', open);
+  $('shade').hidden = !open;
+}
+function draw() {
+  const name = page();
+  if (name.startsWith('chat-')) my.chat = name.slice(5);
+  const p = PAGES[name][1]();
+  document.body.classList.toggle('chat', !!p.chat || !!p.foot?.includes('class="save"'));
+  document.body.classList.toggle('out', !!p.out);
+  $('title').textContent = p.title;
+  $('sub').innerHTML = p.sub || '';
+  $('menu').hidden = !!p.back; $('back').hidden = !p.back;
+  $('pin').innerHTML = p.pin || '';
+  $('main').innerHTML = p.html;
+  $('foot').innerHTML = p.foot || '';
+  $('jump').value = name;
+  const tabs = [['home', 'home', 'হোম'], ['history', 'check', 'ইতিহাস']];
+  $('nav').innerHTML = tabs.map(([k, i, n]) => `<button aria-current="${p.nav === k}" ${act('go', k)}><i>${ic(i)}</i>${n}</button>`).join('');
+  $('side').innerHTML = `<button class="project" ${act('projects')}>${mark('repo', 'green')}<span><small class="mute">প্রজেক্ট${NEW}</small><b>${my.project}</b></span>${ic('down')}</button>`
+    + [...tabs, ['rules', 'list', 'নির্দেশনা'], ['settings', 'settings', 'সেটিংস']].map(([k, i, n]) => `<button class="side" aria-current="${name === k}" ${act('go', k)}>${ic(i)}${n}</button>`).join('')
+    + `<button class="side red" style="margin-top:auto" ${act('go', 'login')}>${ic('out')}লগআউট</button>`;
+  count();
+}
+function count() {
+  if ($('count')) $('count').textContent = bn($('rulesText').value.length);
+}
+
+for (const id of ['menu', 'back', 'reload']) $(id).innerHTML = ic(id);
+$('jump').innerHTML = Object.entries(PAGES).map(([k, [n]]) => `<option value="${k}">${n}</option>`).join('');
+$('jump').onchange = () => go($('jump').value);
+$('marks').onclick = () => { $('marks').textContent = document.body.classList.toggle('plain') ? 'চিহ্ন দেখাও' : 'চিহ্ন লুকাও'; };
+document.addEventListener('click', (e) => {
+  if (e.target === $('sheet')) return $('sheet').close();
+  const b = e.target.closest('[data-do]');
+  if (b) DO[b.dataset.do](b.dataset.v, b);
+});
+document.addEventListener('input', (e) => {
+  if (e.target.id === 'q') { my.find = e.target.value; $('rows').innerHTML = homeRows(); }
+  if (e.target.id === 'rulesText') count();
+  if (e.target.id === 'text') { e.target.style.height = 'auto'; e.target.style.height = `${Math.min(e.target.scrollHeight, 130)}px`; }
+});
+addEventListener('hashchange', () => { my.sent = []; if ($('sheet').open) $('sheet').close(); drawer(false); draw(); scrollTo(0, 0); });
+draw();
+</script>
+</body>
+</html>
