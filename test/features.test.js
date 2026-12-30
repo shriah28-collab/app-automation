@@ -156,7 +156,7 @@ test('a mockup is served sandboxed, and nothing else is served', async () => {
   try {
     const env = { TARGET_REPO: 'me/a' };
     const res = await mockupPage(env, 'a'.repeat(40), 'public/mockups/shop.html');
-    assert.match(res.headers.get('content-security-policy'), /^sandbox allow-scripts allow-modals allow-forms;/);
+    assert.match(res.headers.get('content-security-policy'), /^sandbox allow-scripts allow-forms;/);
     assert.doesNotMatch(res.headers.get('content-security-policy'), /allow-same-origin/);
     assert.equal(await res.text(), '<p>hi</p>');
     assert.equal(await mockupPage(env, 'a'.repeat(40), 'src/auth.js'), null);

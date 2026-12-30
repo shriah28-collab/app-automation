@@ -23,7 +23,7 @@ export function mockupLinks(files, link, repo, sha) {
 }
 
 // The page is written by an AI, so it runs sandboxed: no cookie, no API, nothing sent anywhere.
-const SANDBOX = "sandbox allow-scripts allow-modals allow-forms; default-src 'none'; form-action 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; frame-ancestors 'none'";
+const SANDBOX = "sandbox allow-scripts allow-forms; default-src 'none'; form-action 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; frame-ancestors 'self'";
 export async function mockupPage(env, sha, path) {
   if (!/^[0-9a-f]{40}$/.test(sha) || !MOCKUP.test(path)) return null;
   const res = await gh(env, `/contents/${path}?ref=${sha}`, { headers: { accept: 'application/vnd.github.raw+json' } });
