@@ -12,7 +12,7 @@ const LINES =
 export function holdReason(files, total = files.length) {
   if (!files.length || total > files.length) return 'সব ফাইল পড়া যায়নি';
   // A mockup is only for looking at, so it waits for the owner's OK.
-  if (files.every((f) => f.filename.startsWith('public/mockups/'))) return 'মকআপ, আপনি OK দিলে Merge হবে';
+  if (files.some((f) => f.filename.startsWith('public/mockups/'))) return 'মকআপ আছে, আপনি OK দিলে Merge হবে';
   for (const f of files) {
     const names = [f.filename, f.previous_filename].filter(Boolean);
     if (names.some((n) => PATHS.test(n))) return `সংবেদনশীল ফাইল: ${f.filename}`;

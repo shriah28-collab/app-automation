@@ -21,6 +21,7 @@ test('the Mode button picks the AI and the work, and a typed name comes first', 
 
 test('a mockup waits for the owner, and a Claude review shows as Claude', () => {
   assert.match(holdReason([{ filename: 'public/mockups/a.html', patch: '+x' }]), /মকআপ/);
+  assert.match(holdReason([{ filename: 'src/x.js', patch: '+x' }, { filename: 'public/mockups/a.html', patch: '+x' }]), /মকআপ/);
   const c = (body) => toMessage({ body, user: { login: 'me' }, created_at: '2026-01-01T00:00:00Z' }, 'me').who;
   assert.equal(c('<!-- agy-review:1 -->\n### Claude Review\nVERDICT: PASS'), 'claude');
   assert.equal(c('<!-- agy-review:1 -->\n### Agy Review\nVERDICT: PASS'), 'agy');

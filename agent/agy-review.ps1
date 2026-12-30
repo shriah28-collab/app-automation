@@ -745,7 +745,11 @@ function Invoke-Reviews {
         # What Codex or Agy wrote is reviewed by Claude, so that nobody passes their own work.
         $author = gh api "repos/$Repo/commits/$sha" --jq .commit.author.name
         $reviewer = 'Agy'
-        if ($claude -and $author -in 'Codex', 'Agy') { $reviewer = 'Claude' }
+        if ($author -in 'Codex', 'Agy') {
+            # Without Claude there is no one else on this PC to review it.
+            if (-not $claude) { continue }
+            $reviewer = 'Claude'
+        }
         Push-Location $dir
         if ($reviewer -eq 'Claude') { $out = "$(Invoke-Quiet $dir $prompt)".Trim(); $code = 0 }
         else { $out = (agy -p $prompt --mode plan --output-format text | Out-String).Trim(); $code = $LASTEXITCODE }
