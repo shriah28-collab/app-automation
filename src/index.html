@@ -397,6 +397,9 @@ function closedList(prs) {
 function severity(text) {
   return SEVERITY[text.match(/^\W*(HIGH|MEDIUM|LOW)\b/)?.[1]];
 }
+const NEED_DATA = '[[NEED-DATA]]';
+// An agent asks for data in its answer. It is still waiting if no message of the owner came after that.
+const needsData = (messages) => messages.slice(messages.findLastIndex((m) => m.who === 'me') + 1).some((m) => !m.secret && m.text.includes(NEED_DATA));
 function bubble(m, fixable, fix = fixBug) {
   const level = m.who !== 'me' && severity(m.text);
   const text = level ? m.text.replace(/^\W*(HIGH|MEDIUM|LOW)\b\W*/, '') : m.text;
@@ -405,7 +408,7 @@ function bubble(m, fixable, fix = fixBug) {
     el('div', { className: 'who' }, WHO[m.who]),
     level && el('div', { className: `sev ${level[0]}` }, level[1]),
     m.img && el('img', { className: 'shot', src: `/api/img/${m.img}`, alt: 'ছবি', onclick: () => window.open(`/api/img/${m.img}`, '_blank', 'noopener') }),
-    el('pre', {}, text),
+    el('pre', {}, text.replaceAll(NEED_DATA, '🔑 ডেটা দরকার:')),
     m.secret && el('div', { className: 'mute' }, '🔒 গোপন উত্তর, শুধু এই অ্যাপে'),
     el('time', {}, when(m.at)),
     bug && btn('ঠিক করো', (e) => fix(e.target, m.text), { className: 'fix' }));
@@ -555,12 +558,20 @@ function taskRoom(data) {
       current = null; kind = null; load();
     } catch (e) { alert(e.message); }
   });
+  const allow = async (e) => {
+    if (!confirm('Claude একটা উত্তরের জন্য আসল ডেটাবেস শুধু পড়তে পারবে, ১৫ মিনিটের মধ্যে। উত্তর শুধু এই অ্যাপে থাকবে। অনুমতি দেবেন?')) return;
+    e.target.disabled = true;
+    try { await call(`${path}/data`, {}); load(); } catch (err) { alert(err.message); load(); }
+  };
+  const asking = (d) => d.open && d.canData && !d.working && needsData(d.messages)
+    ? [el('div', { className: 'msg claude' }, el('div', { className: 'who' }, 'অনুমতি দরকার'), el('pre', {}, 'উত্তর শেষ করতে আসল ডেটা দেখা দরকার।'), btn('অনুমতি দাও', allow, { className: 'fix' }))]
+    : [];
   room({
     data,
     fetcher: () => call(path),
     messages: (d) => d.messages,
     pr: (d) => d.pr,
-    extraRows: (d) => d.open ? (d.waiting || []).map((who) => typing(who, pc?.online ? 'কাজ করছে…' : 'PC চালু হলে শুরু করবে…')) : [],
+    extraRows: (d) => [...(d.open ? (d.waiting || []).map((who) => typing(who, pc?.online ? 'কাজ করছে…' : 'PC চালু হলে শুরু করবে…')) : []), ...asking(d)],
     mentions: true,
     // The problem is fixed in this same chat, by Claude.
     fix: data.open && (async (button, text) => {
@@ -576,11 +587,7 @@ function taskRoom(data) {
     bar: (d) => {
       data = d;
       const row = actions(d.pr, d.open && stop());
-      if (d.open && d.canData && !d.working) row.prepend(btn('ডেটা দেখতে দাও', async (e) => {
-        if (!confirm('Claude একটা উত্তরের জন্য আসল ডেটাবেস শুধু পড়তে পারবে, ১৫ মিনিটের মধ্যে। উত্তর শুধু এই অ্যাপে থাকবে। অনুমতি দেবেন?')) return;
-        e.target.disabled = true;
-        try { await call(`${path}/data`, {}); load(); } catch (err) { alert(err.message); load(); }
-      }));
+      if (d.open && d.canData && !d.working) row.prepend(btn('ডেটা দেখতে দাও', allow));
       return row;
     },
   });
