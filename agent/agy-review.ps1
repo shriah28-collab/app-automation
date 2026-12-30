@@ -1,5 +1,5 @@
-# Agy second reviewer for finalshriah. Keep this window open; Ctrl+C stops it.
-$Repo  = 'shriah28-collab/finalshriah'
+# Agy second reviewer for the owner's repositories. Keep this window open; Ctrl+C stops it.
+$Main  = 'shriah28-collab/finalshriah'   # holds the pc-status issue
 $Since = [datetime]'2026-12-29T16:00:00Z'   # older pull requests are ignored
 
 $utf8 = New-Object System.Text.UTF8Encoding($false)
@@ -50,12 +50,12 @@ function Send-Beat {
     if (((Get-Date) - $script:beatAt).TotalSeconds -lt 60) { return }
     $text = "$([datetime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')) claude=$([int]$claude) key=$pcHash"
     if (-not $script:beatIssue) {
-        $found = @(gh api "repos/$Repo/issues?state=all&creator=$me&per_page=100" --paginate --jq '.[] | select(.title == \"[setting] pc-status\") | .number')
+        $found = @(gh api "repos/$Main/issues?state=all&creator=$me&per_page=100" --paginate --jq '.[] | select(.title == \"[setting] pc-status\") | .number')
         if ($LASTEXITCODE -ne 0) { return }
         $script:beatIssue = $found[0]
-        if (-not $script:beatIssue) { $script:beatIssue = gh api "repos/$Repo/issues" -f 'title=[setting] pc-status' -f "body=$text" --jq .number }
+        if (-not $script:beatIssue) { $script:beatIssue = gh api "repos/$Main/issues" -f 'title=[setting] pc-status' -f "body=$text" --jq .number }
     }
-    gh api -X PATCH "repos/$Repo/issues/$($script:beatIssue)" -f "body=$text" --silent
+    gh api -X PATCH "repos/$Main/issues/$($script:beatIssue)" -f "body=$text" --silent
     if ($LASTEXITCODE -eq 0) { $script:beatAt = Get-Date }
 }
 
@@ -111,7 +111,7 @@ function Invoke-Task($n, $title, $body, $request, $said) {
             $notes = "$notes`n$agy"
         }
         $prompt = @"
-You are working on the owner's app in this folder. Read AGENTS.md first and follow it. Do what the owner asks, keep the change small, and do not edit files under .github or .claude. You cannot run commands. Database changes go in a new file under supabase/migrations. Write short progress notes and the final answer in simple Bangla. If the owner only asks a question, answer it without changing files.
+You are working on the owner's app in this folder. If there is an AGENTS.md, read it first and follow it. Do what the owner asks, keep the change small, and do not edit files under .github or .claude. You cannot run commands. Database changes go in a new file under supabase/migrations. Write short progress notes and the final answer in simple Bangla. If the owner only asks a question, answer it without changing files.
 
 TASK:
 $title
@@ -187,10 +187,10 @@ function Invoke-Tasks {
         $task = $row | ConvertFrom-Json
         $n = $task.number
         # Comments are read again only after something changed, to stay under GitHub's limit.
-        if ($seenTask[$n] -eq "$($task.updated_at)") { continue }
+        if ($seenTask["$Repo#$n"] -eq "$($task.updated_at)") { continue }
         $lines = gh api "repos/$Repo/issues/$n/comments" --paginate --jq '.[] | {id, login: .user.login, body} | @json'
         if ($LASTEXITCODE -ne 0) { continue }
-        $seenTask[$n] = "$($task.updated_at)"
+        $seenTask["$Repo#$n"] = "$($task.updated_at)"
         $own = @($lines | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.login -eq $me })
         $asked = @($own | Where-Object { $_.body.StartsWith('<!-- studio-msg -->') })
         $request = 0
@@ -282,7 +282,7 @@ function Watch-Agents($n, $jobs) {
             Send-Part $n $who $state.text
             if ($state.code -eq 0 -and ($state.sent -gt 0 -or $state.text.Trim())) {
                 Send-Comment $n "<!-- $who-audit-done -->`nAudit finished."
-            } elseif ($tried["$who$n"] -ge 3) {
+            } elseif ($tried["$who$Repo#$n"] -ge 3) {
                 Send-Comment $n "<!-- $who-audit-failed -->`nAudit failed."
             } else { Write-Host "$who did not finish #$n, will retry." }
             Remove-Job $j -Force
@@ -304,8 +304,8 @@ function Invoke-Audits {
         $own = Get-OwnComments $n
         if ($null -eq $own) { continue }
         $open = { param($who) -not ((Test-Marker $own "<!-- $who-audit -->") -or (Test-Marker $own "<!-- $who-audit-done -->") -or (Test-Marker $own "<!-- $who-audit-failed -->")) }
-        $needAgy = (& $open 'agy') -and $tried["agy$n"] -lt 3
-        $needCodex = $codex -and (& $open 'codex') -and $tried["codex$n"] -lt 3
+        $needAgy = (& $open 'agy') -and $tried["agy$Repo#$n"] -lt 3
+        $needCodex = $codex -and (& $open 'codex') -and $tried["codex$Repo#$n"] -lt 3
         if (-not ($needAgy -or $needCodex)) { continue }
         # It may have been cancelled while an earlier audit was running.
         if ((gh api "repos/$Repo/issues/$n" --jq .state) -ne 'open') { continue }
@@ -321,17 +321,21 @@ function Invoke-Audits {
         $agyAsk = "$ask Never run shell or terminal commands, they are denied. The file list is in audit-files.txt. Open files only with your file reading tool."
         Write-Host "Audit #$n ..."
         $jobs = @()
-        if ($needAgy) { $tried["agy$n"]++; $jobs += Start-Agent 'agy' $dir "$agyAsk End every message with a line that has only @@@." }
-        if ($needCodex) { $tried["codex$n"]++; $jobs += Start-Agent 'codex' $dir $ask }
+        if ($needAgy) { $tried["agy$Repo#$n"]++; $jobs += Start-Agent 'agy' $dir "$agyAsk End every message with a line that has only @@@." }
+        if ($needCodex) { $tried["codex$Repo#$n"]++; $jobs += Start-Agent 'codex' $dir $ask }
         Watch-Agents $n $jobs
         Pop-Location
     }
 }
 
-while ($true) {
-    Send-Beat
-    Invoke-Tasks
-    Invoke-Audits
+# The main repository, and any other of the owner's that has something open.
+function Get-Repos {
+    $found = @(gh api "user/issues?filter=created&state=open&per_page=100" --paginate --jq '.[].repository.full_name')
+    if ($LASTEXITCODE -ne 0) { $found = @() }
+    return @(@($Main) + @($found | Where-Object { $_ -like "$me/*" }) | Select-Object -Unique)
+}
+
+function Invoke-Reviews {
     $prs = gh api "repos/$Repo/pulls?state=open&per_page=50" | Out-String | ConvertFrom-Json
     foreach ($pr in $prs) {
         if ($pr.user.login -ne $me -or $pr.head.repo.full_name -ne $Repo) { continue }
@@ -361,6 +365,15 @@ while ($true) {
         [IO.File]::WriteAllText($file, $body, $utf8)
         gh api "repos/$Repo/issues/$n/comments" -F "body=@$file" --silent
         if ($LASTEXITCODE -eq 0) { Write-Host "Comment posted on PR #$n." }
+    }
+}
+
+while ($true) {
+    Send-Beat
+    foreach ($Repo in Get-Repos) {
+        Invoke-Tasks
+        Invoke-Audits
+        Invoke-Reviews
     }
     Write-Host "Waiting... $(Get-Date -Format HH:mm)"
     Start-Sleep -Seconds 20
