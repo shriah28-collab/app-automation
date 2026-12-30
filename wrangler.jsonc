@@ -2,6 +2,7 @@
   "name": "app-automation",
   "main": "src/worker.js",
   "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
   "rules": [{ "type": "Text", "globs": ["**/*.html", "**/*.txt"], "fallthrough": true }],
   "triggers": { "crons": ["*/2 * * * *", "1-59/2 * * * *"] },
   "kv_namespaces": [{ "binding": "NEWS", "id": "01cbfeea512d498db37cc46eba295860" }],

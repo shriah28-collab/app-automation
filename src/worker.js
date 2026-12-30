@@ -11,6 +11,8 @@ import { checkNews } from './news.js';
 import { pcStatus } from './status.js';
 import { validImage, saveImage, readImage, isPc } from './images.js';
 import { readInstructions, saveInstructions } from './instructions.js';
+import { DATA_MARK, SCHEMA, giveGrant, readGrant, runQuery, readAnswers, saveAnswer } from './data.js';
+import { db } from './db.js';
 import sw from './sw.txt';
 
 const SECURITY = {
@@ -53,8 +55,28 @@ async function sendImage(env, id) {
   return new Response(bytes, { headers: { ...SECURITY, 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=86400' } });
 }
 
+// The PC asks for data with its own key, and gets it only while the owner's permission lasts.
+async function pcData(env, request, url, number, action) {
+  if (!env.STUDIO_DB_URL || !(await isPc(env, request.headers.get('x-pc-key')))) return json({ error: 'Not allowed' }, 403);
+  const grant = await readGrant(env, number);
+  if (!grant) return json({ error: 'No permission' }, 403);
+  if (request.method !== 'POST' && !action) {
+    const lines = await db(env, SCHEMA);
+    return json({ req: grant.req, schema: lines.map((r) => r.line).join('\n') });
+  }
+  if (request.method !== 'POST') return json({ error: 'Not found' }, 404);
+  const body = await request.json().catch(() => ({}));
+  if (action === '/query') {
+    const result = await runQuery(env, number, body.sql, db);
+    return result ? json(result) : json({ error: 'No permission' }, 403);
+  }
+  return (await saveAnswer(env, number, body.text)) ? json({ ok: true }) : json({ error: 'No permission' }, 403);
+}
+
 async function api(env, request, url) {
   const post = request.method === 'POST';
+  const data = url.pathname.match(/^\/api\/pc\/data\/(\d+)(\/query|\/answer)?$/);
+  if (data) return pcData(env, request, url, data[1], data[2]);
   if (post && request.headers.get('origin') !== url.origin) return json({ error: 'Bad origin' }, 403);
 
   if (post && url.pathname === '/api/login') {
@@ -124,12 +146,19 @@ async function api(env, request, url) {
     const { message, id, error } = await taskMessage(env, request);
     return error ? json({ error }, 400) : json(await createTask(env, message, id));
   }
-  const task = url.pathname.match(/^\/api\/tasks\/(\d+)(\/chat|\/close)?$/);
+  const task = url.pathname.match(/^\/api\/tasks\/(\d+)(\/chat|\/close|\/data)?$/);
   if (task) {
     const issue = await findTask(env, task[1]);
     if (!issue) return json({ error: 'Not found' }, 404);
     if (!post && !task[2]) {
       const { pr, ...data } = await readTask(env, issue);
+      // Data belongs to the main repository only; private answers join the chat here.
+      if (repo === main.TARGET_REPO) {
+        const answers = await readAnswers(env, issue.number);
+        data.messages.push(...answers.map((a) => ({ who: 'claude', text: a.text, at: a.at, secret: true })));
+        data.messages.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+        data.canData = !!env.STUDIO_DB_URL && !!env.NEWS && (await pcStatus(main)).data;
+      }
       if (!pr) return json({ ...data, pr: null });
       const [review, link, auto] = await Promise.all([reviewPr(env, pr), preview(env, pr), autoOn(main)]);
       const hold = auto && review.state === 'open' ? await prHold(env, pr) : '';
@@ -138,6 +167,13 @@ async function api(env, request, url) {
     if (!post || issue.state !== 'open') return json({ error: 'এই কাজ আর খোলা নেই' }, 409);
     if (task[2] === '/close') {
       await closeIssue(env, issue.number);
+      return json({ ok: true });
+    }
+    if (task[2] === '/data') {
+      if (repo !== main.TARGET_REPO || !env.STUDIO_DB_URL || !env.NEWS) return json({ error: 'ডেটাবেস যুক্ত করা হয়নি' }, 409);
+      const body = `<!-- studio-msg -->\n${DATA_MARK}\nডেটাবেস দেখার অনুমতি দিলাম।`;
+      const made = await ghJson(env, `/issues/${issue.number}/comments`, { method: 'POST', body: JSON.stringify({ body }) });
+      await giveGrant(env, issue.number, made.id);
       return json({ ok: true });
     }
     const { message, id, error } = await taskMessage(env, request);

@@ -1,1 +1,1 @@
-{ "name": "app-automation", "private": true, "type": "module", "scripts": { "test": "node --test", "deploy": "npx wrangler deploy" } }
+{"name":"app-automation","private":true,"type":"module","scripts":{"test":"node --test","deploy":"npx wrangler deploy"},"dependencies":{"postgres":"^3.4.12"}}
