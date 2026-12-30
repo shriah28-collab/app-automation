@@ -46,4 +46,8 @@ test('a typed mention never reaches GitHub as a real mention', async () => {
   finally { globalThis.fetch = real; }
   assert.ok(!sent.includes('@codex'));
   assert.deepEqual(targets(sent), ['codex']);
+  globalThis.fetch = async (url, init) => { sent = JSON.parse(init.body).body; return Response.json({}); };
+  try { await sendTask({ TARGET_REPO: 'me/r' }, 1, 'me@agy.com'); }
+  finally { globalThis.fetch = real; }
+  assert.ok(sent.includes('me@agy.com'));
 });

@@ -311,9 +311,9 @@ function Get-Targets($text) {
 function Invoke-Mention($who, $n, $task, $request, $message, $history) {
     $dir = Join-Path $env:TEMP "chat-$who-$n-$(Get-Date -Format yyyyMMddHHmmss)"
     gh repo clone $Repo $dir -- --quiet
-    if ($LASTEXITCODE -ne 0) { return }
+    if ($LASTEXITCODE -ne 0) { return $false }
     $rules = Get-Instructions
-    if ($null -eq $rules) { return }
+    if ($null -eq $rules) { return $false }
     Push-Location $dir
     try {
         $branch = "claude/task-$n"
@@ -353,7 +353,8 @@ $message
         $ask = 'Read the file studio-request.md in this folder and do what it says.'
         if ($who -eq 'agy') { $ask = "$ask Never run shell or terminal commands, they are denied. Open files only with your file reading tool. Send each bug as its own message and end every message with a line that has only @@@." }
         $script:chatId = $request
-        Watch-Agents $n @(Start-Agent $who $dir $ask $images)
+        Watch-Agents $n @(Start-Agent $who $dir $ask $images) | Out-Null
+        return $true
     } finally {
         $script:chatId = $null
         Pop-Location
@@ -373,7 +374,13 @@ function Invoke-Mentions($n, $task, $own, $asked, $history) {
         if ((Test-Marker $bodies "<!-- $who-chat-done:$request -->") -or (Test-Marker $bodies "<!-- $who-chat-failed:$request -->") -or (Test-Marker $bodies "<!-- $who-chat-nocli:$request -->")) { continue }
         if ($who -eq 'codex' -and -not $codex) { Send-Comment $n "<!-- codex-chat-nocli:$request -->"; continue }
         Write-Host "$who on #$n ..."
-        Invoke-Mention $who $n $task $request $message $history
+        $key = "$who-chat$Repo#$n-$request"
+        $tried[$key]++
+        if (-not @(Invoke-Mention $who $n $task $request $message $history)[-1]) {
+            # Not started. It is read again, and after three tries the owner is told.
+            if ($tried[$key] -ge 3) { Send-Comment $n "<!-- $who-chat-failed:$request -->" }
+            else { $seenTask["$Repo#$n"] = $null }
+        }
     }
 }
 

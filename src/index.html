@@ -444,13 +444,17 @@ function composer(placeholder, submit, withImage, mentions) {
   const names = el('div', { className: 'acts', hidden: true });
   const grow = () => { input.style.height = 'auto'; input.style.height = `${input.scrollHeight}px`; };
   // Typing @ offers the AI names, so the whole name never has to be typed.
+  const beforeCursor = () => input.value.slice(0, input.selectionStart).match(/(^|\s)@([a-z]*)$/i);
   const suggest = () => {
-    const typed = mentions && input.value.slice(0, input.selectionStart).match(/(^|\s)@([a-z]*)$/i);
+    const typed = mentions && beforeCursor();
     const found = typed ? ['codex', 'agy', 'claude'].filter((n) => n.startsWith(typed[2].toLowerCase())) : [];
     names.hidden = !found.length;
     names.replaceChildren(...found.map((n) => btn(`@${n}`, () => {
+      // The cursor may have moved since the buttons were drawn.
+      const now = beforeCursor();
+      if (!now) return suggest();
       const at = input.selectionStart;
-      input.setRangeText(`@${n} `, at - typed[2].length - 1, at, 'end');
+      input.setRangeText(`@${n} `, at - now[2].length - 1, at, 'end');
       input.focus(); grow(); suggest();
     })));
   };
@@ -473,7 +477,7 @@ function composer(placeholder, submit, withImage, mentions) {
     const text = input.value.trim();
     if (!text) return image && alert('ছবির সাথে কী করতে হবে সেটাও লিখুন।');
     send.disabled = true;
-    try { await submit(text, image); input.value = ''; input.style.height = 'auto'; drop(); } catch (e) { alert(e.message); }
+    try { await submit(text, image); input.value = ''; input.style.height = 'auto'; names.hidden = true; drop(); } catch (e) { alert(e.message); }
     send.disabled = false;
   }, { className: 'primary', ariaLabel: 'পাঠান' });
   const clip = withImage && btn(svg('image'), () => file.click(), { className: 'clip', ariaLabel: 'ছবি দিন' });
@@ -562,7 +566,7 @@ function taskRoom(data) {
     fix: data.open && (async (button, text) => {
       if (!confirm('এই সমস্যা ঠিক করতে Claude-কে কাজ দেবেন?')) return;
       button.disabled = true;
-      const quoted = text.replace(/@(?=codex|agy)/gi, '');
+      const quoted = text.replace(/@\u2060?(?=codex|agy)/gi, '');
       try { await call(`${path}/chat`, { text: `অডিটে পাওয়া সমস্যা ঠিক করো। আগে যাচাই করো সমস্যাটা সত্যি কিনা।\n\n${quoted}`.slice(0, 4000) }); load(); }
       catch (e) { alert(e.message); button.disabled = false; }
     }),

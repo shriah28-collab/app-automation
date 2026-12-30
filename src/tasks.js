@@ -18,7 +18,7 @@ export function targets(text = '') {
 }
 
 // A real GitHub mention would wake the cloud bot or notify a stranger, so it is broken invisibly.
-const quiet = (text) => text.replace(/@(?=(codex|agy|claude)(?![A-Za-z0-9_-]))/gi, '@\u2060');
+const quiet = (text) => text.replace(/(?<![A-Za-z0-9_.])@(?=(codex|agy|claude)(?![A-Za-z0-9_-]))/gi, '@\u2060');
 
 export const isTask = (i) => i.title.startsWith('[task] ');
 export const taskOfBranch = (ref = '') => Number(ref.match(/^claude\/task-(\d+)$/)?.[1]) || 0;
