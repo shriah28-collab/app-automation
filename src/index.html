@@ -337,10 +337,10 @@ async function read(path) {
   return data;
 }
 
-async function call(path, body) {
+async function call(path, body, at = repo) {
   // Anything sent may change what the screens show.
   if (body !== undefined) seenData.clear();
-  const headers = repo ? { 'x-repo': repo } : {};
+  const headers = at ? { 'x-repo': at } : {};
   const text = JSON.stringify(body);
   // keepalive finishes sending even if the app is closed right away. Browsers allow it only up to 64 KB, so not for pictures.
   const res = await fetch(path, body === undefined ? { headers } : { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: text, keepalive: text.length < 20000 });
@@ -641,12 +641,15 @@ function updatesRoom(data) {
     e.target.disabled = true;
     const done = latest.messages.filter((m) => m.who === 'claude').slice(-3).map((m) => m.text.slice(0, 600)).join('\n\n');
     const text = `${note.text}${done ? `\n\nআগের আপডেট (শুধু জানার জন্য):\n${done}` : ''}`.replace(/@[@\u2060]*(?=codex|agy|claude)/gi, '').slice(0, 4000);
+    // Both writes stay in the project the note belongs to, also when the owner moves on meanwhile.
+    const at = repo;
+    const mine = seq;
     let number;
-    try { ({ number } = await call('/api/tasks', { text, mode: 'code', who: ['claude'] })); }
+    try { ({ number } = await call('/api/tasks', { text, mode: 'code', who: ['claude'] }, at)); }
     catch (err) { alert(err.message); e.target.disabled = false; return; }
     // The work exists now, so a failed note must not offer to make it again.
-    try { await call('/api/updates', { text: `${HANDED}: চ্যাট #${number}` }); } catch { /* the chat opens anyway */ }
-    openChat('task', number);
+    try { await call('/api/updates', { text: `${HANDED}: চ্যাট #${number}` }, at); } catch { /* the chat opens anyway */ }
+    if (mine === seq) openChat('task', number);
   };
   room({
     data,
