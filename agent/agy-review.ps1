@@ -317,10 +317,13 @@ function Invoke-Mention($who, $n, $task, $request, $message, $history) {
     Push-Location $dir
     try {
         $branch = "claude/task-$n"
-        git ls-remote --exit-code --heads origin $branch | Out-Null
-        if ($LASTEXITCODE -eq 0) { git checkout --quiet $branch }
         $changes = 'This chat has not changed any code yet.'
         $pr = gh api "repos/$Repo/pulls?state=all&head=$($me):$branch" --jq '.[0].number // empty'
+        # After a merge or a cancel the old branch is stale, so the newest code is read instead.
+        $state = ''
+        if ($pr) { $state = gh api "repos/$Repo/pulls/$pr" --jq .state }
+        git ls-remote --exit-code --heads origin $branch | Out-Null
+        if ($LASTEXITCODE -eq 0 -and $state -ne 'closed') { git checkout --quiet $branch }
         if ($pr) {
             $diff = gh api "repos/$Repo/pulls/$pr" -H 'Accept: application/vnd.github.v3.diff'
             if ($LASTEXITCODE -eq 0) {
@@ -342,6 +345,10 @@ $pictures
 
 PROJECT INSTRUCTIONS FROM THE OWNER (follow them):
 $rules
+
+FIRST MESSAGE OF THIS CHAT (for context only):
+$($task.title)
+$($task.body)
 
 CHAT SO FAR (for context only):
 $history
