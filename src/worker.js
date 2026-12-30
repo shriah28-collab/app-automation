@@ -6,6 +6,7 @@ import { autoMerge, autoFor, autoOn, setAuto, projectOn, setProject, prHold, mar
 import { readChat, sendChat } from './chat.js';
 import { createTask, findTask, readTask, sendTask, closeIssue, stopTask, listChats, taskPr, taskState } from './tasks.js';
 import { preview, revert, mockupPage } from './release.js';
+import { readUpdates, sendUpdate } from './updates.js';
 import { listHistory, searchTasks } from './history.js';
 import { publicKey, subscribe, unsubscribe } from './push.js';
 import { checkNews, readOff, saveOff } from './news.js';
@@ -159,6 +160,16 @@ async function api(env, request, url) {
   if (url.pathname === '/api/areas') {
     if (post && !(await saveAreas(env, (await request.json().catch(() => ({}))).areas))) return json({ error: 'সেভ করা গেল না' }, 400);
     return json({ areas: await readAreas(env, repo === main.TARGET_REPO) });
+  }
+
+  if (url.pathname === '/api/updates') {
+    if (!post) return json(await readUpdates(env));
+    const { text, stop } = await request.json().catch(() => ({}));
+    const message = String(text || '').trim();
+    if (typeof stop === 'boolean') await sendUpdate(env, stop ? 'stop' : 'go');
+    else if (!message || message.length > 4000) return json({ error: 'মেসেজ খালি বা বেশি লম্বা' }, 400);
+    else await sendUpdate(env, 'me', message);
+    return json({ ok: true });
   }
 
   if (url.pathname === '/api/instructions') {

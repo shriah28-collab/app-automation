@@ -443,10 +443,10 @@ async function read(path) {
   return data;
 }
 
-async function call(path, body) {
+async function call(path, body, at = repo) {
   // Anything sent may change what the screens show.
   if (body !== undefined) seenData.clear();
-  const headers = repo ? { 'x-repo': repo } : {};
+  const headers = at ? { 'x-repo': at } : {};
   const text = JSON.stringify(body);
   // keepalive finishes sending even if the app is closed right away. Browsers allow it only up to 64 KB, so not for pictures.
   const res = await fetch(path, body === undefined ? { headers } : { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: text, keepalive: text.length < 20000 });
@@ -572,7 +572,7 @@ function chrome(signedIn) {
   $('back').hidden = !signedIn || (!inside && tab === 'open');
   // In a task chat the back button leads out. Home would sit beside the menu button and take the title's room.
   $('home').hidden = !room || kind === 'task';
-  heading(!signedIn ? 'Studio' : inside ? (kind === 'instr' ? t('প্রজেক্টের নির্দেশনা', 'Project instructions') : kind === 'new' ? t('নতুন কাজ', 'New task') : kind === 'settings' ? t('সেটিংস', 'Settings') : `#${current}`) : tab === 'open' ? repoName() || $('heading').dataset.project || 'Studio' : TABS[tab]);
+  heading(!signedIn ? 'Studio' : inside ? (kind === 'instr' ? t('প্রজেক্টের নির্দেশনা', 'Project instructions') : kind === 'new' ? t('নতুন কাজ', 'New task') : kind === 'updates' ? 'Claude App Update' : kind === 'settings' ? t('সেটিংস', 'Settings') : `#${current}`) : tab === 'open' ? repoName() || $('heading').dataset.project || 'Studio' : TABS[tab]);
   const here = inside && (kind === 'new' || kind === 'settings') ? kind : tab;
   for (const b of document.querySelectorAll('[data-tab]')) b.toggleAttribute('aria-current', b.dataset.tab === here);
   paintPc();
@@ -620,7 +620,7 @@ async function load() {
     else if (tab === 'open') { chatList(data.chats, old); $('heading').textContent = $('heading').dataset.project = data.project; nameProject(data.project); }
     else historyList(data);
   };
-  const form = kind === 'instr' || kind === 'new' || kind === 'settings' || (tab === 'audit' && !current);
+  const form = kind === 'instr' || kind === 'new' || kind === 'updates' || kind === 'settings' || (tab === 'audit' && !current);
   // A screen seen before is shown at once, and then brought up to date.
   const before = form ? [] : paths.map((p) => seenData.get(`${repo} ${p}`));
   const old = before.length > 0 && before.every(Boolean);
@@ -630,6 +630,10 @@ async function load() {
     if (kind === 'instr') {
       const { text } = await call('/api/instructions');
       if (mine === seq) instructions(text);
+      return;
+    } else if (kind === 'updates') {
+      const data = await call('/api/updates');
+      if (mine === seq) updatesRoom(data);
       return;
     } else if (kind === 'new') return newTask();
     else if (kind === 'settings') return settings();
@@ -759,6 +763,65 @@ function chatLine(c) {
 const TONES = { ask: 'waiting', working: 'waiting', review: 'waiting', merge: 'pass', fail: 'fail', stopped: 'fail' };
 const ICONS = { ask: 'alert', working: 'refresh', review: 'refresh', merge: 'closed', fail: 'alert', stopped: 'alert', answered: 'chat', chat: 'chat' };
 
+// What a Claude session outside the studio did in this project, and the owner's notes to it.
+// Projects whose hand-over is being sent.
+const handing = new Set();
+function updatesRoom(data) {
+  let latest = data;
+  const flip = (stop) => async (e) => {
+    if (!await ask(stop ? t('থামাতে বলবেন?', 'Ask Claude to stop?') : t('আবার চালু করবেন?', 'Let Claude go on?'), stop ? t('Claude পরের ধাপে থামবে, চলমান ধাপটা শেষ হয়ে যেতে পারে।', 'Claude stops at its next step; the running step may still finish.') : '', stop ? t('থামাও', 'Stop') : t('চালু করো', 'Go on'), stop)) return;
+    e.target.disabled = true;
+    try { await call('/api/updates', { stop }); load(); } catch (err) { say(err.message, true); e.target.disabled = false; }
+  };
+  // The studio's own Claude starts right away, on the last note with the latest updates for context.
+  const hand = async (e) => {
+    // The screen redraws with a fresh button while the first tap is still on its way.
+    if (handing.has(repo)) return;
+    // Only a note newer than the last one handed over, so the same work is not started twice.
+    // This phone also remembers it, in case the receipt could not be written.
+    const key = `handed:${repo}`;
+    let kept = 0;
+    try { kept = Number(localStorage.getItem(key)) || 0; } catch {}
+    const given = Math.max(kept, ...latest.messages.filter((m) => m.handed).map((m) => m.handed));
+    const note = latest.messages.findLast((m) => m.who === 'me' && !m.note && m.id > given);
+    if (!note) return say(t('আগে নিচে লিখে পাঠান কী করতে হবে।', 'First write below what has to be done.'), true);
+    if (!await ask(t('PC-র Claude-কে এই কাজ দেবেন?', "Give this to the PC's Claude?"), note.text, t('কাজ দাও', 'Give it'))) return;
+    if (handing.has(repo)) return;
+    e.target.disabled = true;
+    const done = latest.messages.filter((m) => m.who === 'claude').slice(-3).map((m) => m.text.slice(0, 600)).join('\n\n');
+    const text = `${note.text}${done ? `\n\nআগের আপডেট (শুধু জানার জন্য):\n${done}` : ''}`.replace(/@[@\u2060]*(?=codex|agy|claude)/gi, '').slice(0, 4000);
+    // Both writes stay in the project the note belongs to, also when the owner moves on meanwhile.
+    const at = repo;
+    const mine = seq;
+    let number;
+    handing.add(at);
+    try { ({ number } = await call('/api/tasks', { text, mode: 'code', who: ['claude'] }, at)); }
+    catch (err) { handing.delete(at); say(err.message, true); e.target.disabled = false; return; }
+    // The work exists now, so a failed note must not offer to make it again.
+    try { localStorage.setItem(key, note.id); } catch {}
+    try { await call('/api/updates', { text: `PC-র Claude-কে দেওয়া হয়েছে: চ্যাট #${number}\n<!-- handed:${note.id} -->` }, at); } catch { /* the chat opens anyway */ }
+    handing.delete(at);
+    if (mine === seq) openChat('task', number);
+  };
+  room({
+    data,
+    fetcher: () => read('/api/updates'),
+    messages: (d) => d.messages,
+    pr: () => null,
+    merges: () => [],
+    extraRows: (d) => [
+      !d.messages.length && el('div', { className: 'mark' }, t('এখনো কোনো আপডেট নেই।', 'No updates yet.')),
+      d.stopped && el('div', { className: 'mark waiting' }, t('থামানো আছে। এই সেশনের PR অটো মার্জ হবে না।', 'Stopped. Its pull requests will not merge by themselves.')),
+    ],
+    placeholder: () => t('Claude-এর জন্য নির্দেশনা লিখুন…', 'Write a note for Claude…'),
+    send: (text) => call('/api/updates', { text }),
+    bar: (d) => {
+      latest = d;
+      return el('div', { className: 'acts' }, d.stopped ? btn(t('আবার চালু', 'Go on'), flip(false), { className: 'primary' }) : btn(t('থামাও', 'Stop'), flip(true)), btn(t('PC-র Claude-কে দাও', "Give to the PC's Claude"), hand));
+    },
+  });
+}
+
 function chatList(chats, old) {
   const box = el('div');
   const row = (c) => chatRow(isMockup(c) ? 'mockup' : ICONS[c.state], c.title, [chatLine(c), `#${c.id}`].filter(Boolean).join(' · '), c.at,
@@ -778,6 +841,7 @@ function chatList(chats, old) {
     el('div', {}, el('h2', {}, t('আপনার কাজ', 'Your work')), el('p', { className: 'mute' }, t('সব কাজের খবর এক জায়গায়।', 'Everything in one place.'))),
     btn(t('＋ নতুন কাজ', '＋ New task'), () => openChat('new', 0), { className: 'primary' })),
   find.node,
+  chatRow('chat', 'Claude App Update', t('claude.ai থেকে করা আপডেট', 'Updates from claude.ai'), null, () => openChat('updates', 0), 'pass'),
   chatRow('edit', t('প্রজেক্টের নির্দেশনা', 'Project instructions'), t('সব AI-এর জন্য এক জায়গায়', 'Shared guidance for your AI team'), null, () => openChat('instr', 0)),
   box);
   draw();

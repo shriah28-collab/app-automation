@@ -1,3 +1,5 @@
+import { readUpdates } from './updates.js';
+import { taskOfBranch } from './tasks.js';
 import { gh, ghJson, ghAll, reviewPr, isOwn, searchOwn } from './github.js';
 
 // The switch is an issue only the owner can have created: open means on.
@@ -101,6 +103,8 @@ export async function autoMerge(env, now = Date.now()) {
     if (!isOwn(at, pr) || pr.draft || pr.state !== 'open' || pr.base.ref !== pr.base.repo.default_branch) continue;
     if ((await reviewPr(at, pr)).verdict !== 'pass') continue;
     if (await prHold(at, pr)) continue;
+    // "Stop" in the project's update chat also holds what that session made (its branches are claude/..., not a task).
+    if (pr.head.ref?.startsWith('claude/') && !taskOfBranch(pr.head.ref) && (await readUpdates(at)).stopped) continue;
     if (!(await projectOn(at))) continue;
     const res = await gh(at, `/pulls/${pr.number}/merge`, { method: 'PUT', body: JSON.stringify({ sha: pr.head.sha }) });
     if (!res.ok) continue;
