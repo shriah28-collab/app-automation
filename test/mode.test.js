@@ -12,6 +12,10 @@ test('the Mode button picks the AI and the work, and a typed name comes first', 
   assert.equal(modeOf(compose('x', 'other', 'nobody')), undefined);
   assert.equal(modeOf(compose('build', 'code', 'codex')), 'code');
   assert.equal(modeOf(compose('@codex check', 'code', 'claude')), undefined);
+  assert.deepEqual(targets(compose('ideas', 'plan', ['agy', 'claude', 'codex'])), ['claude', 'codex', 'agy']);
+  assert.deepEqual(targets(compose('check', 'audit', ['codex', 'agy'])), ['codex', 'agy']);
+  assert.deepEqual(targets(compose('build', 'code', ['codex', 'agy'])), ['codex']);
+  assert.equal(compose('ideas', 'plan', ['claude']), 'ideas\n<!-- studio-mode:plan -->');
   const issue = { body: compose('draw', 'mockup', 'codex'), created_at: '2026-01-01T00:00:00Z' };
   const state = taskState(issue, [], 'me');
   assert.deepEqual(state.waiting, ['codex']);

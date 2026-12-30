@@ -88,6 +88,7 @@ body.chat main{padding-bottom:190px}body.chat .wall{min-height:calc(100dvh - 250
 .sheet{background:var(--bar);border-radius:14px;padding:4px 10px;display:grid}.sheet>div{display:flex;gap:8px;align-items:center}
 .compose .sheet button,.sheet button{flex:1;display:flex;gap:10px;align-items:center;justify-content:flex-start;text-align:left;background:none;border:0;border-radius:8px;height:44px;padding:0 4px}
 .sheet select{font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:8px;height:34px}
+.sheet>div>button{min-width:0}.sheet .ais{display:flex;gap:4px}.sheet .ais button{flex:none;height:34px;padding:0 8px;justify-content:center;font-size:13px;border:1px solid var(--line);border-radius:99px;color:var(--mute)}.sheet .ais button.on{border-color:var(--green);color:var(--text)}
 .tag{font-size:12px;color:var(--mute)}
 .picked{display:flex;gap:10px;align-items:center}.picked canvas{height:64px;width:auto;max-width:120px;border-radius:8px}.picked span{flex:1}
 .compose textarea{border-radius:22px;resize:none;max-height:130px;background:var(--in)}
@@ -474,9 +475,12 @@ function chosen() {
   try {
     const saved = JSON.parse(localStorage.getItem('mode'));
     if (MODES[saved?.mode]) pick.mode = saved.mode;
-    for (const key in MODES) if (['claude', 'codex', 'agy'].includes(saved?.by?.[key])) pick.by[key] = saved.by[key];
+    for (const key in MODES) pick.by[key] = ['claude', 'codex', 'agy'].filter((n) => [saved?.by?.[key]].flat().includes(n));
   } catch {}
-  for (const key in MODES) pick.by[key] ||= MODES[key].who;
+  for (const key in MODES) {
+    if (!pick.by[key]?.length) pick.by[key] = [MODES[key].who];
+    if (key === 'code') pick.by[key] = pick.by[key].slice(0, 1);
+  }
   return pick;
 }
 
@@ -486,14 +490,30 @@ function modePicker(input) {
   const button = el('button', { type: 'button', className: 'mode', ariaLabel: 'Mode বদলান' });
   const icon = (key) => { const node = svg(MODES[key].icon); node.classList.add(MODES[key].tone); return node; };
   const draw = () => {
-    button.replaceChildren(icon(pick.mode), `${MODES[pick.mode].name} · ${WHO[pick.by[pick.mode]]} ▾`);
+    const names = pick.by[pick.mode];
+    button.replaceChildren(icon(pick.mode), `${MODES[pick.mode].name} · ${names.length === 3 ? 'সবাই' : names.map((n) => WHO[n]).join(', ')} ▾`);
     input.placeholder = MODES[pick.mode].hint;
     try { localStorage.setItem('mode', JSON.stringify(pick)); } catch {}
   };
   const rows = () => sheet.replaceChildren(...Object.keys(MODES).map((key) => {
-    const who = el('select', { ariaLabel: `${MODES[key].name} কে করবে` }, ...['claude', 'codex', 'agy'].map((n) => el('option', { value: n }, WHO[n])));
-    who.value = pick.by[key];
-    who.onchange = () => { pick.by[key] = who.value; draw(); };
+    // Code has one writer, so two AIs never change the same files. The rest take one or more.
+    let who;
+    if (key === 'code') {
+      who = el('select', { ariaLabel: `${MODES[key].name} কে করবে` }, ...['claude', 'codex', 'agy'].map((n) => el('option', { value: n }, WHO[n])));
+      who.value = pick.by[key][0];
+      who.onchange = () => { pick.by[key] = [who.value]; pick.mode = key; rows(); draw(); };
+    } else {
+      who = el('span', { className: 'ais' }, ...['claude', 'codex', 'agy'].map((n) => {
+        const on = pick.by[key].includes(n);
+        const chip = el('button', { type: 'button', className: on ? 'on' : '', ariaPressed: String(on) }, WHO[n]);
+        chip.onclick = () => {
+          if (on && pick.by[key].length === 1) return;
+          pick.by[key] = ['claude', 'codex', 'agy'].filter((x) => (x === n ? !on : pick.by[key].includes(x)));
+          pick.mode = key; rows(); draw();
+        };
+        return chip;
+      }));
+    }
     const b = btn(icon(key), () => { pick.mode = key; sheet.hidden = true; draw(); });
     b.append(`${MODES[key].name}${key === pick.mode ? ' ✓' : ''}`);
     return el('div', {}, b, who);
@@ -570,7 +590,7 @@ function actions(p, extra) {
     try { await call(path, body); if (!stay) { current = null; kind = null; } load(); } catch (err) { alert(err.message); load(); }
   };
   const list = [];
-  if (p?.mockup) list.push(btn('মকআপ দেখো', () => window.open(p.mockup, '_blank', 'noopener'), { className: 'primary' }));
+  for (const m of p?.mockups || []) list.push(btn(m.name ? `মকআপ: ${m.name}` : 'মকআপ দেখো', () => window.open(m.url, '_blank', 'noopener'), { className: 'primary' }));
   if (p?.preview) {
     list.push(btn('প্রিভিউ', () => {
       if (confirm('প্রিভিউ আসল ডেটাবেসেই চলে। সেখানে কিছু সেভ বা মুছলে সত্যি সত্যি হবে। খুলবেন?')) window.open(p.preview, '_blank', 'noopener');
