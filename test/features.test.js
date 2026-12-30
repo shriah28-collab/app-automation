@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { taskState, taskOfBranch } from '../src/tasks.js';
 import { readBeat } from '../src/status.js';
 import { previewLink, mockupLink, revert } from '../src/release.js';
-import { allowed, publicKey, token } from '../src/push.js';
+import { allowed, publicKey, subscribe, token, unsubscribe } from '../src/push.js';
 import { checkNews } from '../src/news.js';
 
 const at = '2026-01-01T00:00:00Z';
@@ -52,6 +52,15 @@ test('push goes only to push services, signed with our key', async () => {
   const env = { NEWS: kv() };
   assert.equal((await publicKey(env)).length, 87);
   assert.equal((await token(env, 'https://fcm.googleapis.com/x')).split('.').length, 3);
+});
+
+test('turning notifications off removes only that device', async () => {
+  const env = { NEWS: kv() };
+  const [a, b] = ['https://fcm.googleapis.com/a', 'https://fcm.googleapis.com/b'];
+  await subscribe(env, a);
+  await subscribe(env, b);
+  await unsubscribe(env, a);
+  assert.deepEqual(await env.NEWS.get('subs', 'json'), [b]);
 });
 
 test('news is pushed once, and not for what already existed', async () => {

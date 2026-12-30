@@ -5,6 +5,9 @@ Mobile dashboard for pull requests of `TARGET_REPO` (or any other repository of 
 ## Auto merge
 Off by default; switched in the app (stored as the open/closed state of the issue `[setting] auto-merge`). The one switch covers every repository of the owner. A cron runs every 2 minutes and merges at most one passing pull request into its default branch. Changes that look like money, database or permission code are left for the owner.
 
+## Settings
+The settings screen (in the menu) switches auto merge and notifications, and picks one of six themes. Notifications and the theme are per device.
+
 ## Tasks, notifications and the PC light
 - A task is an issue `[task] ...`. The PC agent runs Claude Code on it (file tools only, no commands) and opens a pull request on `claude/task-<issue>`.
 - Live data: with the secret `STUDIO_DB_URL` (pooler address of a read-only role) the owner can allow one answer to read the database. The answer is kept in KV, never on GitHub.
