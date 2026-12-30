@@ -18,6 +18,7 @@
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,"Noto Sans Bengali",sans-serif}
 button,input,textarea,select{font:inherit;color:inherit}
+input,textarea,select{font-size:16px}
 button{cursor:pointer;border:0;background:none;text-align:inherit}
 :focus-visible{outline:2px solid var(--green);outline-offset:2px}
 svg{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
@@ -115,14 +116,17 @@ nav [aria-current=true]{color:var(--green);font-weight:600}nav [aria-current=tru
 .paper{display:grid;gap:7px;padding:12px;background:#f5f7f8;color:#26343c;font-size:11px}.paper i{display:block;height:9px;border-radius:4px;background:#cfd8dc}.paper i:nth-of-type(2n){width:65%}.paper b{color:#b93426}
 .bottom{position:fixed;z-index:2;bottom:0;left:0;right:0;padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line)}
 .bottom>*{max-width:740px;margin-inline:auto}
-.acts{display:flex;gap:8px;margin-bottom:8px}.acts .main{flex:1}.acts .btn{white-space:nowrap}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}.acts .main{flex:1}.acts .btn{white-space:nowrap}
 .box{background:var(--in);border:1px solid var(--line);border-radius:20px;padding:4px 6px 6px}
 .box:focus-within{border-color:var(--green)}
 .box textarea{display:block;width:100%;border:0;background:none;outline:0;resize:none;padding:9px 8px;height:42px}
 .box div{display:flex;gap:4px;align-items:center}
 .mode{min-height:44px;padding:0 12px;border-radius:99px;border:1px solid var(--line);display:flex;gap:7px;align-items:center;font-size:13.5px;min-width:0;white-space:nowrap}
 .mode svg{color:var(--t);width:18px;height:18px}
-.send{margin-left:auto;width:44px;height:44px;border-radius:14px;background:var(--green);color:var(--ink);display:grid;place-items:center}
+#modeSlot{min-width:0}.mode{max-width:100%}.mode span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+/* With the keyboard open, the messages get the room */
+@media (max-height:480px){body:has(#text:focus) :is(.mock,.pin,.acts){display:none}}
+.send{flex:none;margin-left:auto;width:44px;height:44px;border-radius:14px;background:var(--green);color:var(--ink);display:grid;place-items:center}
 
 /* Pages */
 .starts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:18px 0}
@@ -261,7 +265,7 @@ function homeRows() {
 }
 const modeButton = () => {
   const names = my.by[my.mode];
-  return `<button class="mode t-${MODES[my.mode][2]}" ${act('mode')}>${ic(MODES[my.mode][1])}${MODES[my.mode][0]} · ${names.length === 3 ? 'সবাই' : names.map((n) => AI[n][0]).join(', ')}${ic('down')}</button>`;
+  return `<button class="mode t-${MODES[my.mode][2]}" ${act('mode')}>${ic(MODES[my.mode][1])}<span>${MODES[my.mode][0]} · ${names.length === 3 ? 'সবাই' : names.map((n) => AI[n][0]).join(', ')}</span>${ic('down')}</button>`;
 };
 const composer = (hint) => `<div class="box"><textarea id="text" rows="1" aria-label="মেসেজ" placeholder="${hint}"></textarea><div><button class="icon" ${act('toast', 'এখানে ফোনের ছবি বাছাই খুলবে')} aria-label="ছবি দিন">${ic('image')}</button><span id="modeSlot">${modeButton()}</span><button class="send" ${act('send')} aria-label="পাঠান">${ic('send')}</button></div></div>`;
 const says = (who, at, html, copy = true) => `<div class="msg">${face(who, 'big')}<div class="bub"><div class="who t-${who}">${AI[who][0]}<time>${at}</time></div>${html}${copy ? `<button class="quiet" ${act('copy')}>${ic('copy')}কপি</button>` : ''}</div></div>`;
@@ -410,7 +414,14 @@ const DO = {
   go: (v) => { drawer(false); go(v); },
   back: () => go(PAGES[page()][1]().back || 'home'),
   menu: () => drawer(!$('side').classList.contains('open')),
-  reload: () => { $('main').innerHTML = '<div class="skel"></div>'.repeat(5); setTimeout(draw, 1100); },
+  reload: () => {
+    const rules = $('rulesText')?.value;
+    $('main').innerHTML = '<div class="skel"></div>'.repeat(5);
+    setTimeout(() => {
+      draw();
+      if (rules !== undefined && $('rulesText')) { $('rulesText').value = rules; count(); }
+    }, 1100);
+  },
   toast, shut: () => $('sheet').close(),
   copy: () => toast('কপি হয়েছে'),
   ask: (v) => {
@@ -446,7 +457,7 @@ const DO = {
     const text = $('text').value.trim();
     if (!text) return toast('আগে কিছু লিখুন');
     if (page() === 'new') { $('text').value = ''; return toast('কাজ পাঠানো হয়েছে'); }
-    my.sent.push(text); draw(); scrollTo(0, document.body.scrollHeight);
+    my.sent.push(text); $('text').value = ''; draw(); scrollTo(0, document.body.scrollHeight);
   },
   filter: (v) => { my.filter = v; draw(); },
   tab: (v) => { my.tab = v; draw(); },
@@ -462,6 +473,9 @@ function drawer(open) {
 }
 function draw() {
   const name = page();
+  // Drawing the same page again keeps the message that is being typed.
+  const typed = draw.last === name && $('text')?.value;
+  draw.last = name;
   if (name.startsWith('chat-')) my.chat = name.slice(5);
   const p = PAGES[name][1]();
   document.body.classList.toggle('chat', !!p.chat || !!p.foot?.includes('class="save"'));
@@ -472,6 +486,7 @@ function draw() {
   $('pin').innerHTML = p.pin || '';
   $('main').innerHTML = p.html;
   $('foot').innerHTML = p.foot || '';
+  if (typed) { $('text').value = typed; $('text').dispatchEvent(new Event('input', { bubbles: true })); }
   $('jump').value = name;
   const tabs = [['home', 'home', 'হোম'], ['history', 'check', 'ইতিহাস']];
   $('nav').innerHTML = tabs.map(([k, i, n]) => `<button aria-current="${p.nav === k}" ${act('go', k)}><i>${ic(i)}</i>${n}</button>`).join('');

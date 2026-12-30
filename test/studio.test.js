@@ -34,6 +34,14 @@ test('the page script and the PC script have no syntax error', () => {
   if (!ran.error) assert.equal(ran.status, 0, ran.stdout);
 });
 
+test('a chat opened from the audit page is not read as an audit report', () => {
+  const page = readFileSync(new URL('../src/index.html', import.meta.url), 'utf8');
+  const [code] = page.match(/function openChat\([\s\S]*?\n\}/);
+  const open = new Function('tab', `let kind, current; const settle = () => {}, load = () => {}; ${code}; openChat('task', 7); return [tab, kind, current];`);
+  assert.deepEqual(open('audit'), ['open', 'task', 7]);
+  assert.deepEqual(open('closed'), ['closed', 'task', 7]);
+});
+
 test('five wrong passwords lock that address for a while', async () => {
   const env = { NEWS: kv() };
   const now = Date.parse(at);

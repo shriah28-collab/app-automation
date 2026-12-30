@@ -511,6 +511,8 @@ function go(next) {
 }
 function openChat(type, id) {
   settle(false);
+  // The audit tab reads every number as an audit report, so a chat never opens inside it.
+  if (tab === 'audit') tab = 'open';
   kind = type; current = id; load();
 }
 

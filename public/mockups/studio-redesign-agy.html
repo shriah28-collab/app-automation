@@ -55,6 +55,7 @@
 html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Noto Sans Bengali","Segoe UI",sans-serif;min-height:100%}
 body.hide-new .nb{display:none!important}
 button,input,textarea,select{font:inherit;color:var(--text)}
+input,textarea,select{font-size:16px}
 button{cursor:pointer;border:0;background:none;padding:0;transition:transform .12s ease,background-color .15s ease,border-color .15s ease,opacity .15s ease}
 button:active:not(:disabled){transform:scale(.97)}
 button:disabled{opacity:.42;cursor:not-allowed}
@@ -245,7 +246,7 @@ svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
 .acts-row .btn{flex:1 1 auto;min-height:42px;padding:8px 12px;font-size:13.5px}
 .acts-row .btn-more{flex:0 0 42px;width:42px;padding:0}
 .composer{background:var(--card);border:1px solid var(--line-strong);border-radius:18px;padding:7px 8px 6px;display:grid;gap:5px}
-.composer textarea{width:100%;background:none;border:0;outline:0;resize:none;padding:3px 6px;font-size:14.5px;line-height:1.4;max-height:96px}
+.composer textarea{width:100%;background:none;border:0;outline:0;resize:none;padding:3px 6px;font-size:16px;line-height:1.4;max-height:96px}
 .comp-bar{display:flex;align-items:center;gap:6px;min-width:0}
 .comp-ico{flex:0 0 40px;width:40px;height:40px;border-radius:99px;display:grid;place-items:center;background:var(--card-2);color:var(--text)}
 .comp-mode{flex:1 1 auto;min-width:0;height:38px;padding:0 11px;border-radius:99px;background:var(--card-2);border:1px solid var(--line);display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:650;overflow:hidden}
@@ -945,8 +946,11 @@ svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
     );
   }
 
+  // ৪২ and 42 find the same task.
+  const searchText = (text) => text.trim().toLowerCase().replace(/[০-৯]/g, (d) => '০১২৩৪৫৬৭৮৯'.indexOf(d));
+
   function renderChatCards(container) {
-    const q = state.filterText.trim().toLowerCase();
+    const q = searchText(state.filterText);
     const filtered = CHATS.filter((c) =>
       (!q || `${c.title} #${c.id}`.toLowerCase().includes(q)) &&
       (!state.filterState || c.state === state.filterState) &&
@@ -974,7 +978,11 @@ svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
         nodes.push(el('button', {
           type: 'button',
           className: cardCls,
-          onclick: () => { state.chatScenario = c.kind; go('chat'); },
+          // There is no sample chat for work in progress, and another task's chat would confuse.
+          onclick: () => {
+            if (c.state === 'working') return showToast('নমুনা: এখানে চলমান কাজের চ্যাট খুলবে');
+            state.chatScenario = c.kind; go('chat');
+          },
         },
           el('div', { className: `c-ava ${c.tone}` }, avaIcon),
           el('div', { className: 'c-body' },
@@ -1347,7 +1355,7 @@ svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
   }
 
   function renderHistoryList(container) {
-    const q = state.histSearch.trim().toLowerCase();
+    const q = searchText(state.histSearch);
     const rows = HISTORY.filter((r) => (!q || `${r.title} #${r.pr}`.toLowerCase().includes(q)) && (!state.histFilter || r.state === state.histFilter));
     const nodes = [];
     for (const grp of ['আজ', 'আগে']) {
@@ -1359,7 +1367,7 @@ svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
         nodes.push(el('button', {
           type: 'button',
           className: 'chat-card',
-          onclick: () => { state.chatScenario = 'merge'; go('chat'); },
+          onclick: () => showToast('নমুনা: এখানে পুরনো চ্যাট খুলবে'),
         },
           el('div', { className: `c-ava ${r.tone}` }, mark),
           el('div', { className: 'c-body' },
