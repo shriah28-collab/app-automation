@@ -505,7 +505,9 @@ function Test-Marker($bodies, $marker) {
 
 # Stopping a later message also stops the one still running. Comment ids only grow.
 function Test-Stopped($n, $mark, $request) {
-    foreach ($body in @(Get-OwnComments $n)) {
+    # Get-OwnComments hands over one array, so it is stored before it is walked through.
+    $bodies = Get-OwnComments $n
+    foreach ($body in $bodies) {
         if ("$body" -match "^<!-- $($mark):(\d+) -->" -and [long]$Matches[1] -ge [long]$request) { return $true }
     }
     return $false
