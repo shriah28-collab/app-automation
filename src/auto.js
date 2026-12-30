@@ -78,13 +78,17 @@ export function batch(list, now, size = 8) {
 // One switch, in the main repository, covers every repository. One merge per run,
 // so the next one is checked again against the new base.
 // GitHub shows the same account either way, so the studio notes who pressed Merge: 'you' or 'auto'.
-const MERGED_BY = 'merged-by';
-export const mergedBy = async (env) => (await env.NEWS?.get(MERGED_BY, 'json').catch(() => null)) || {};
+// One key for each pull request, so two merges never overwrite each other. The name is kept as metadata too,
+// so that history reads them all with one list call.
+const mergedKey = (repo, number = '') => `merged:${repo}#${number}`;
+export const mergedBy = async (env, repo, number) => (await env.NEWS?.get(mergedKey(repo, number)).catch(() => null)) || '';
+export async function mergedIn(env, repo) {
+  const list = await env.NEWS?.list({ prefix: mergedKey(repo) }).catch(() => null);
+  return Object.fromEntries((list?.keys || []).map((k) => [k.name.slice(mergedKey(repo).length), k.metadata?.by]));
+}
+// The note is only a label, so a failed write must not look like a failed merge.
 export async function markMerged(env, repo, number, by) {
-  const list = Object.entries(await mergedBy(env));
-  list.push([`${repo}#${number}`, by]);
-  // The note is only a label, so a failed write must not look like a failed merge.
-  await env.NEWS?.put(MERGED_BY, JSON.stringify(Object.fromEntries(list.slice(-500)))).catch(() => {});
+  await env.NEWS?.put(mergedKey(repo, number), by, { metadata: { by } }).catch(() => {});
 }
 
 export async function autoMerge(env, now = Date.now()) {

@@ -2,7 +2,7 @@ import page from './index.html';
 import { gh, ghJson, ghAll, reviewPr, callClaude, changedFiles, isOwn, pickRepo, listRepos } from './github.js';
 import { login, loggedIn, logoutAll, takeTry, clearTries } from './auth.js';
 import { AREAS, listAudits, readAudit, createAudit, createFullAudit, running, cancelAudits, readAreas, saveAreas } from './audit.js';
-import { autoMerge, autoFor, autoOn, setAuto, projectOn, setProject, prHold, markMerged, mergedBy } from './auto.js';
+import { autoMerge, autoFor, autoOn, setAuto, projectOn, setProject, prHold, markMerged, mergedBy, mergedIn } from './auto.js';
 import { readChat, sendChat } from './chat.js';
 import { createTask, findTask, readTask, sendTask, closeIssue, stopTask, listChats, taskPr, taskState } from './tasks.js';
 import { preview, revert } from './release.js';
@@ -170,8 +170,8 @@ async function api(env, request, url) {
   if (!post && url.pathname === '/api/chats') return json({ project: repo.split('/')[1], chats: await listChats(env) });
 
   if (!post && url.pathname === '/api/history') {
-    const [rows, by] = await Promise.all([listHistory(env), mergedBy(env)]);
-    return json(rows.map((r) => (r.state === 'live' ? { ...r, by: by[`${repo}#${r.pr}`] } : r)));
+    const [rows, by] = await Promise.all([listHistory(env), mergedIn(env, repo)]);
+    return json(rows.map((r) => (r.state === 'live' ? { ...r, by: by[r.pr] } : r)));
   }
 
   if (!post && url.pathname === '/api/prs') {
@@ -209,7 +209,7 @@ async function api(env, request, url) {
       if (!pr) return json({ ...data, pr: null });
       const [review, link, auto, reviewer] = await Promise.all([reviewPr(env, pr), preview(env, pr), autoFor(main, env), stage(pc, repo, pr.number, 'review')]);
       const hold = auto && review.state === 'open' ? await prHold(env, pr) : '';
-      const by = review.state === 'merged' ? (await mergedBy(env))[`${repo}#${pr.number}`] : undefined;
+      const by = review.state === 'merged' ? await mergedBy(env, repo, pr.number) : undefined;
       return json({ ...data, pr: { ...review, ...link, auto, hold, reviewer, by } });
     }
     if (!post || issue.state !== 'open') return json({ error: 'এই কাজ আর খোলা নেই' }, 409);
@@ -269,7 +269,7 @@ async function api(env, request, url) {
 
   if (!post && !action) {
     const [review, on, link, reviewer] = await Promise.all([reviewPr(env, pr), autoFor(main, env), preview(env, pr), pcStatus(main).then((pc) => stage(pc, repo, pr.number, 'review'))]);
-    const by = review.state === 'merged' ? (await mergedBy(env))[`${repo}#${pr.number}`] : undefined;
+    const by = review.state === 'merged' ? await mergedBy(env, repo, pr.number) : undefined;
     return json({ ...review, ...link, reviewer, by, auto: on, hold: on && review.state === 'open' ? await prHold(env, pr) : '' });
   }
   if (action === '/chat') {
