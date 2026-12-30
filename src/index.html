@@ -679,6 +679,15 @@ function taskRoom(data, old) {
       if (d.partial) return note('বাকি তথ্য আসছে…');
       const row = actions(d.pr, d.open && stop());
       if (d.open && d.canData && !d.working) row.prepend(btn('ডেটা দেখতে দাও', allow));
+      // A failed review goes back to Claude in this chat, which reads the review comments itself.
+      if (d.open && d.pr?.state === 'open' && d.pr.verdict === 'fail' && !d.pr.draft && !d.waiting?.includes('claude')) {
+        row.prepend(btn('Claude-কে ডাকো', async (e) => {
+          if (!confirm('রিভিউয়ের সমস্যাগুলো ঠিক করতে Claude-কে ডাকবেন?')) return;
+          e.target.disabled = true;
+          try { await call(`${path}/chat`, { text: 'রিভিউ ফেল করেছে। রিভিউয়ের মন্তব্যগুলো আগে যাচাই করো, তারপর সত্যি সমস্যাগুলো ঠিক করো।', mode: 'code', who: 'claude' }); load(); }
+          catch (err) { alert(err.message); e.target.disabled = false; }
+        }));
+      }
       return row;
     },
   });
