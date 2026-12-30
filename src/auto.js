@@ -55,6 +55,20 @@ export async function autoFor(main, env) {
 
 export const setAuto = (env, on) => setSwitch(env, TITLE, on, 'App Automation: while this issue is open, auto merge is on.');
 
+// What the owner's own Merge button waits for in a project: every review, one review, or only the code.
+// Auto merge does not look at this and always waits for every review.
+const RULES = ['all', 'one', 'code'];
+const ruleKey = (env) => `merge-rule:${env.TARGET_REPO}`;
+export async function mergeRule(env) {
+  const rule = await env.NEWS?.get(ruleKey(env)).catch(() => null);
+  return RULES.includes(rule) ? rule : 'all';
+}
+export async function setMergeRule(env, rule) {
+  if (!env.NEWS || !RULES.includes(rule)) return false;
+  await env.NEWS.put(ruleKey(env), rule);
+  return true;
+}
+
 async function setSwitch(env, title, on, body) {
   const all = await switches(env, title);
   const set = (i, state) => ghJson(env, `/issues/${i.number}`, { method: 'PATCH', body: JSON.stringify({ state }) });

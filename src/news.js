@@ -1,9 +1,9 @@
-import { ghAll, ghJson, reviewPr, isOwn, searchOwn } from './github.js';
+import { ghAll, ghJson, reviewPr, canMerge, isOwn, searchOwn } from './github.js';
 import { owner } from './settings.js';
 import { isTask, needsData, taskOfBranch, taskState } from './tasks.js';
 import { forRepo } from './data.js';
 import { transcript } from './audit.js';
-import { batch } from './auto.js';
+import { batch, mergeRule } from './auto.js';
 import { ping } from './push.js';
 
 // Main repository keys stay as they were, so nothing old is announced again.
@@ -52,7 +52,7 @@ async function events(env, now) {
     const r = await reviewPr(p.at, pr);
     const task = taskOfBranch(r.ref);
     const url = task ? p.link('task', task) : p.link('pr', r.number);
-    if (r.verdict === 'pass' && !r.mockupOnly) add(p, 'merge', `merge:${r.number}:${r.sha}`, `Merge লাগবে: ${r.title}`, url);
+    if (canMerge(r, await mergeRule(p.at))) add(p, 'merge', `merge:${r.number}:${r.sha}`, `Merge লাগবে: ${r.title}`, url);
     const tests = r.tests === 'fail';
     if (r.verdict === 'fail') add(p, tests ? 'tests' : 'fail', `fail:${r.number}:${r.sha}`, `${tests ? 'টেস্ট' : 'রিভিউ'} ফেল: ${r.title}`, url);
   }
