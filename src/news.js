@@ -25,7 +25,8 @@ async function events(env, now) {
   for (const i of issues.filter((x) => isTask(x) && x.state === 'open' && x.comments > 0).slice(0, 6)) {
     const p = place(env, i.repo);
     const state = taskState(i, await comments(p.at, i), owner(env));
-    if (!state.working) add(p, `task:${i.number}:${state.messages.length}`, `Claude উত্তর দিয়েছে: ${i.title.slice(7)}`);
+    const who = { claude: 'Claude', codex: 'Codex', agy: 'Agy' }[state.messages.findLast((m) => m.who !== 'me')?.who] || 'Claude';
+    if (!state.working) add(p, `task:${i.number}:${state.messages.length}`, `${who} উত্তর দিয়েছে: ${i.title.slice(7)}`);
   }
   const open = await searchOwn(env, 'is:pr is:open draft:false');
   for (const item of batch(open, now, 5)) {
