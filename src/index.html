@@ -817,7 +817,10 @@ function updatesRoom(data) {
     send: (text) => call('/api/updates', { text }),
     bar: (d) => {
       latest = d;
-      return el('div', { className: 'acts' }, d.stopped ? btn(t('আবার চালু', 'Go on'), flip(false), { className: 'primary' }) : btn(t('থামাও', 'Stop'), flip(true)), btn(t('PC-র Claude-কে দাও', "Give to the PC's Claude"), hand));
+      return [
+        d.stopped ? btn(t('আবার চালু', 'Go on'), flip(false), { className: 'primary' }) : btn(t('থামাও', 'Stop'), flip(true), { className: 'keep' }),
+        btn(t('PC-র Claude-কে দাও', "Give to the PC's Claude"), hand, { className: 'keep' }),
+      ];
     },
   });
 }
