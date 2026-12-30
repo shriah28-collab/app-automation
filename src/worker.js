@@ -325,7 +325,7 @@ export default {
     }
     if (url.pathname === '/mockup') {
       const repo = pickRepo(env, url.searchParams.get('repo'));
-      if (!(await loggedIn(env, request))) return new Response('Log in to the studio first.', { status: 401 });
+      if (!(await loggedIn(env, request))) return new Response('<meta charset="utf-8"><meta name="viewport" content="width=device-width"><p>আগে স্টুডিওতে লগইন করুন, তারপর আবার "মকআপ দেখো" চাপুন।</p><a href="/">স্টুডিও খুলুন</a>', { status: 401, headers: { 'content-type': 'text/html; charset=utf-8' } });
       const found = repo && (await mockupPage({ ...env, TARGET_REPO: repo }, url.searchParams.get('sha') || '', url.searchParams.get('path') || ''));
       return found || new Response('Mockup not found.', { status: 404 });
     }

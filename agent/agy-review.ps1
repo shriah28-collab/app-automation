@@ -800,7 +800,8 @@ function Get-PendingReviews {
         # A change that only holds mockup pages needs no review. The studio (src/github.js) skips it the same way.
         if ($mockOnly["$Repo#$sha"]) { continue }
         $files = @(gh api "repos/$Repo/pulls/$n/files?per_page=100" --paginate --jq '.[] | .filename, (.previous_filename // empty)')
-        if ($files.Count -and -not @($files | Where-Object { $_ -notmatch '^public/mockups/[\w-]+(/[\w-]+)*\.html$' }).Count) { $mockOnly["$Repo#$sha"] = $true; continue }
+        # A failed or cut-off list is never read as "only mockups".
+        if ($LASTEXITCODE -eq 0 -and $files.Count -and $files.Count -lt 3000 -and -not @($files | Where-Object { $_ -cnotmatch '^public/mockups/[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*\.html$' }).Count) { $mockOnly["$Repo#$sha"] = $true; continue }
 
         $pr
     }

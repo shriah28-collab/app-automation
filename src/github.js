@@ -182,8 +182,10 @@ export function verdict(codex, agy, tests) {
 
 // A mockup is one self-contained page with made-up data under public/mockups.
 export const MOCKUP = /^public\/mockups\/[\w-]+(\/[\w-]+)*\.html$/;
+// GitHub lists at most 3000 files of a pull request, and a list of pull requests does not say how many there are.
+const listed = (files) => (files.length < 3000 ? files.length : Infinity);
 // A change that holds nothing else needs no review.
-export const onlyMockups = (files, total = files.length) =>
+export const onlyMockups = (files, total = listed(files)) =>
   files.length > 0 && total <= files.length && files.every((f) => MOCKUP.test(f.filename) && (!f.previous_filename || MOCKUP.test(f.previous_filename)));
 
 export async function reviewPr(env, pr) {

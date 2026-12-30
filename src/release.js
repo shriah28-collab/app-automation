@@ -1,4 +1,4 @@
-import { gh, ghAll, ghJson, MOCKUP } from './github.js';
+import { gh, ghAll, ghJson, MOCKUP, onlyMockups } from './github.js';
 
 // Cloudflare comments the preview address of each commit on the pull request.
 export function previewLink(comments, sha) {
@@ -12,14 +12,14 @@ export function previewLink(comments, sha) {
 export function mockupLinks(files, link, repo, sha) {
   const found = files.filter((f) => f.status !== 'removed' && MOCKUP.test(f.filename));
   if (!found.length) return { preview: link, mockups: [] };
-  const onlyMockups = files.every((f) => f.filename.startsWith('public/mockups/'));
+  const bare = onlyMockups(files);
   const mockups = found.map((f, i) => {
     // The PC ends a mockup's file name with the AI that made it.
     const ai = f.filename.match(/-(claude|codex|agy)\.html$/)?.[1];
     const name = found.length === 1 ? '' : ai ? ai[0].toUpperCase() + ai.slice(1) : String(i + 1);
     return { name, url: `/mockup?${new URLSearchParams({ repo, sha, path: f.filename })}` };
   });
-  return { preview: onlyMockups ? '' : link, mockups };
+  return { preview: bare ? '' : link, mockups };
 }
 
 // The page is written by an AI, so it runs sandboxed: no cookie, no API, nothing sent anywhere.
