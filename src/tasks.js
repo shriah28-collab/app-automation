@@ -46,10 +46,12 @@ const AUTOSTOP = 'দুবার চেষ্টার পরও টেস্�
 
 // A request is the issue itself (id 0) or a typed message. It is open until every AI it names answers that id.
 export function taskState(issue, comments, login) {
-  const messages = [{ who: 'me', text: clean(issue.body || ''), at: issue.created_at, img: imageOf(issue.body), mode: modeOf(issue.body) }];
+  // GitHub gives null for an empty issue.
+  const body = issue.body || '';
+  const messages = [{ who: 'me', text: clean(body), at: issue.created_at, img: imageOf(body), mode: modeOf(body) }];
   const latest = {};
   const handled = { claude: new Set(), codex: new Set(), agy: new Set() };
-  for (const who of targets(issue.body || '')) latest[who] = 0;
+  for (const who of targets(body)) latest[who] = 0;
   for (const c of comments) {
     if (c.user.login !== login) continue;
     if (c.body.startsWith('<!-- studio-msg -->')) {
