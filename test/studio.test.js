@@ -42,6 +42,16 @@ test('a chat opened from the audit page is not read as an audit report', () => {
   assert.deepEqual(open('closed'), ['closed', 'task', 7]);
 });
 
+test('review results and merges stand after the message they followed', () => {
+  const page = readFileSync(new URL('../src/index.html', import.meta.url), 'utf8');
+  const [code] = page.match(/function placed\([\s\S]*?\n\}/);
+  const placed = new Function(`${code}; return placed;`)();
+  const day = (n) => `2026-01-0${n}T00:00:00Z`;
+  const messages = [{ who: 'me', at: day(1) }, { who: 'agy', at: day(2), verdict: 'pass' }, { who: 'me', at: day(5) }];
+  const got = placed(messages, [{ mark: 'pass', text: 'merged', at: day(4) }, false, { mark: 'pass', text: 'tests', at: day(3) }, { mark: 'fail', text: 'late', at: day(6) }]);
+  assert.deepEqual(got.map((m) => m.text || (m.review ? `${m.review} ${m.mark}` : m.who)), ['me', 'agy', 'agy pass', 'tests', 'merged', 'me', 'late']);
+});
+
 test('five wrong passwords lock that address for a while', async () => {
   const env = { NEWS: kv() };
   const now = Date.parse(at);

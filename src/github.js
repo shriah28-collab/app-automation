@@ -130,14 +130,16 @@ export async function changedFiles(env, number) {
 export const isOwn = (env, pr) =>
   pr.head.repo?.full_name === env.TARGET_REPO && pr.user.login === env.TARGET_REPO.split('/')[0];
 
+// The last line of a review made on the PC decides.
+export const pcVerdict = (body) => (body.trim().split('\n').pop().replace(/[*`]/g, '').trim() === 'VERDICT: PASS' ? 'pass' : 'fail');
+
 // Only the repository owner may publish an Agy verdict.
 export function agyReview(comments, sha, owner) {
   const c = comments.findLast(
     (x) => x.user.login === owner && x.body.startsWith(`<!-- agy-review:${sha} -->`),
   );
   if (!c) return { status: 'waiting', text: '' };
-  const last = c.body.trim().split('\n').pop().replace(/[*`]/g, '').trim();
-  return { status: last === 'VERDICT: PASS' ? 'pass' : 'fail', text: clean(c.body) };
+  return { status: pcVerdict(c.body), text: clean(c.body) };
 }
 
 export function codexReview(comments, inline, sha) {
@@ -210,10 +212,13 @@ export async function reviewPr(env, pr) {
     ref: pr.head.ref,
     at: pr.updated_at,
     state: pr.merged_at ? 'merged' : pr.state,
+    closedAt: pr.closed_at,
     draft: pr.draft,
     codex,
     agy,
     tests,
+    // When the last test run ended, so the chat can show the result at that place.
+    testsAt: runs.workflow_runs.map((r) => r.updated_at).filter(Boolean).sort().at(-1),
     mockupOnly,
     verdict: mockupOnly ? tests : verdict(codex.status, agy.status, tests),
   };

@@ -77,8 +77,7 @@ nav button[aria-current]{background:var(--soft);color:var(--green);font-weight:8
 .tabs button[aria-current]{background:var(--soft);color:var(--green)}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14.5px/1.55 inherit;font-family:inherit;margin:1px 0}
 .wall{min-height:100vh;padding:10px 12px}
-.status{position:sticky;top:calc(61px + env(safe-area-inset-top));z-index:1;border-left:4px solid currentColor;padding:10px 13px}
-.status b{display:block;color:var(--text)}.status .row{gap:6px;margin-top:6px}
+.mark{margin:-3px 8px 10px;text-align:center;font-size:11.5px;font-weight:600;overflow-wrap:anywhere}
 .day{width:fit-content;max-width:100%;margin:6px auto 12px;background:var(--in);border:1px solid var(--line);color:var(--mute);font-size:12.5px;padding:4px 12px;border-radius:12px}
 .day.waiting{color:var(--wait)}.day.fail{color:var(--fail)}.day.pass{color:var(--pass)}
 .msg{max-width:92%;width:fit-content;margin:0 0 11px;padding:10px 12px 6px;border:1px solid var(--line);border-radius:4px 16px 16px 16px;background:var(--in);overflow-wrap:anywhere}
@@ -150,7 +149,6 @@ dialog>.pad::before{display:none}
 }
 /* With the keyboard open on a phone the messages need the room. */
 @media (max-height:480px){
-.status{position:static}
 .bottom:has(textarea:focus) .bar{display:none}
 }
 @media (max-width:340px){
@@ -1157,11 +1155,26 @@ function actionBar(list) {
   return el('div', { className: 'acts' }, ...sorted.slice(0, 2), more);
 }
 
-const statusCard = (p) => el('section', { className: `card status ${p.verdict}` },
-  el('b', {}, p.state === 'merged' ? mergedLabel(p.by) : why(p) || t('কোড বাতিল হয়েছে', 'The code was discarded')), chips(p));
+// Small lines between the messages: each review result under its own message, tests and merges where they happened.
+function placed(messages, marks) {
+  const left = marks.filter(Boolean).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  const out = [];
+  for (const m of messages) {
+    while (left.length && Date.parse(left[0].at) < Date.parse(m.at)) out.push(left.shift());
+    out.push(m);
+    if (m.verdict) out.push({ mark: m.verdict, review: m.who });
+  }
+  return [...out, ...left];
+}
+const marksOf = (p, merges) => [
+  p && ['pass', 'fail'].includes(p.tests) && { mark: p.tests, at: p.testsAt, text: `${t('টেস্ট', 'Tests')}: ${label[p.tests]}` },
+  p?.state === 'closed' && { mark: 'skipped', at: p.closedAt, text: `${t('কোড বাতিল হয়েছে', 'The code was discarded')} · #${p.number}` },
+  ...merges.map((m) => ({ mark: 'pass', at: m.at, text: `${mergedLabel(m.by)} · #${m.number} · ${when(m.at)}` })),
+];
+const markLine = (m) => el('div', { className: `mark ${m.mark}` }, m.review ? `${WHO[m.review]}: ${label[m.mark]}` : m.text);
 
 // A group chat: the messages refresh by themselves, and the buttons stay at the bottom.
-function room({ data, fetcher, messages, extraRows, placeholder, send, bar, pr, withImage, mentions, fix, old }) {
+function room({ data, fetcher, messages, extraRows, placeholder, send, bar, pr, merges, withImage, mentions, fix, old }) {
   const box = el('div', { className: 'wall' });
   const footer = el('div', { className: 'bottom' });
   const barBox = el('div', { className: 'bar' });
@@ -1169,17 +1182,20 @@ function room({ data, fetcher, messages, extraRows, placeholder, send, bar, pr, 
     const stick = atBottom();
     const p = pr(next);
     shots = p?.mockups || [];
+    const all = messages(next);
     box.replaceChildren(
       ...[
-        p && statusCard(p),
-        p?.auto && p.hold && el('div', { className: 'day waiting' }, `${t('অটো মার্জ হবে না, আপনার Merge লাগবে।', 'It will not merge by itself; you have to merge it.')} ${p.hold}`),
-        ...messages(next).map((m, i, all) => {
+        ...placed(all, marksOf(p, merges(next))).map((m) => {
+          if (m.mark) return markLine(m);
           const node = bubble(m, !!fix && m.fixable, fix);
-          const last = !all.some((x, n) => n > i && x.who === m.who);
+          const last = all.findLast((x) => x.who === m.who) === m;
           const own = last ? shots.filter((s) => s.name === WHO[m.who] && !m.text.includes(shotPath(s))) : [];
           if (own.length) node.querySelector('.foot').before(el('div', { className: 'day' }, ...own.map((s) => el('div', {}, shotLink(s, t('মকআপ খুলুন', 'Open the mockup'))))));
           return node;
         }),
+        // What an open change still waits for is about now, so it stays last.
+        p && why(p) && el('div', { className: `mark ${p.verdict}` }, `${p.agy.status === 'skipped' && !p.mockupOnly ? t('Agy ছাড়া রিভিউ। ', 'Reviewed without Agy. ') : ''}${why(p)}`),
+        p?.auto && p.hold && el('div', { className: 'mark waiting' }, `${t('অটো মার্জ হবে না, আপনার Merge লাগবে।', 'It will not merge by itself; you have to merge it.')} ${p.hold}`),
         ...extraRows(next),
       ].filter(Boolean));
     barBox.replaceChildren(bar(next));
@@ -1255,6 +1271,7 @@ function taskRoom(data, old) {
     fetcher: () => read(path),
     messages: (d) => d.messages,
     pr: (d) => d.pr,
+    merges: (d) => d.merges || [],
     extraRows: (d) => [...(d.open ? (d.waiting || []).map((who) => typing(who, stageText(d.stage?.[who], who), halt(who))) : []), ...asking(d), ...next(d)],
     mentions: true,
     // The problem is fixed in this same chat, by Claude.
@@ -1301,6 +1318,7 @@ function prRoom(p, messages, old) {
     },
     messages: (d) => d.messages,
     pr: (d) => d.p,
+    merges: (d) => d.p.state === 'merged' ? [{ number: d.p.number, at: d.p.closedAt, by: d.p.by }] : [],
     extraRows: () => [],
     placeholder: (d) => d.p.state === 'open' ? WRITE : '',
     send: (text) => call(`${path}/chat`, { text }),
