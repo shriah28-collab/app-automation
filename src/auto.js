@@ -77,6 +77,20 @@ export function batch(list, now, size = 8) {
 
 // One switch, in the main repository, covers every repository. One merge per run,
 // so the next one is checked again against the new base.
+// GitHub shows the same account either way, so the studio notes who pressed Merge: 'you' or 'auto'.
+// One key for each pull request, so two merges never overwrite each other. The name is kept as metadata too,
+// so that history reads them all with one list call.
+const mergedKey = (repo, number = '') => `merged:${repo}#${number}`;
+export const mergedBy = async (env, repo, number) => (await env.NEWS?.get(mergedKey(repo, number)).catch(() => null)) || '';
+export async function mergedIn(env, repo) {
+  const list = await env.NEWS?.list({ prefix: mergedKey(repo) }).catch(() => null);
+  return Object.fromEntries((list?.keys || []).map((k) => [k.name.slice(mergedKey(repo).length), k.metadata?.by]));
+}
+// The note is only a label, so a failed write must not look like a failed merge.
+export async function markMerged(env, repo, number, by) {
+  await env.NEWS?.put(mergedKey(repo, number), by, { metadata: { by } }).catch(() => {});
+}
+
 export async function autoMerge(env, now = Date.now()) {
   if (!(await autoOn(env))) return null;
   const open = await searchOwn(env, 'is:pr is:open draft:false');
@@ -90,6 +104,7 @@ export async function autoMerge(env, now = Date.now()) {
     if (!(await projectOn(at))) continue;
     const res = await gh(at, `/pulls/${pr.number}/merge`, { method: 'PUT', body: JSON.stringify({ sha: pr.head.sha }) });
     if (!res.ok) continue;
+    await markMerged(env, item.repo, pr.number, 'auto');
     return pr.number;
   }
   return null;

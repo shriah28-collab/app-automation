@@ -1,3 +1,4 @@
+import { markMerged, mergedBy, mergedIn } from '../src/auto.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { taskState, taskOfBranch } from '../src/tasks.js';
@@ -140,4 +141,18 @@ test('a mockup opens directly', () => {
   assert.deepEqual(mockupLinks([mock], ''), { preview: '', mockups: [] });
   const many = [{ filename: 'public/mockups/a-codex.html' }, { filename: 'public/mockups/a-agy.html' }];
   assert.deepEqual(mockupLinks(many, link).mockups.map((m) => m.name), ['Codex', 'Agy']);
+});
+
+test('the studio remembers who merged', async () => {
+  const saved = new Map();
+  const env = { NEWS: {
+    get: async (k) => saved.get(k)?.value ?? null,
+    put: async (k, value, o) => saved.set(k, { value, ...o }),
+    list: async ({ prefix }) => ({ keys: [...saved].filter(([k]) => k.startsWith(prefix)).map(([name, v]) => ({ name, metadata: v.metadata })) }),
+  } };
+  await Promise.all([markMerged(env, 'me/a', 1, 'you'), markMerged(env, 'me/a', 2, 'auto'), markMerged(env, 'me/b', 1, 'auto')]);
+  assert.deepEqual(await mergedIn(env, 'me/a'), { 1: 'you', 2: 'auto' });
+  assert.equal(await mergedBy(env, 'me/b', 1), 'auto');
+  assert.equal(await mergedBy({}, 'me/a', 1), '');
+  assert.deepEqual(await mergedIn({}, 'me/a'), {});
 });
