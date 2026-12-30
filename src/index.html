@@ -237,6 +237,7 @@ async function load() {
     if (kind === 'repos') {
       const data = await call('/api/repos');
       if (mine === seq) repoList(data);
+      return;
     } else if (kind === 'new') return newTask();
     if (tab === 'audit') {
       const data = await call(`/api/audits${current ? `/${current}` : ''}`);
