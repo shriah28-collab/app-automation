@@ -14,6 +14,17 @@ test('chat shows only the owner and codex, under the right name', () => {
   assert.equal(toMessage(c('chatgpt-codex-connector[bot]', 'bug'), 'me').who, 'codex');
 });
 
+test('only a finished review carries a result', () => {
+  const codex = (state) => toMessage(c('chatgpt-codex-connector[bot]', `<!-- codex-review-state:v1 ${JSON.stringify({ code_review: state })} -->`), 'me').verdict;
+  assert.equal(codex({ status: 'completed', has_unresolved_findings: false }), 'pass');
+  assert.equal(codex({ status: 'completed', has_unresolved_findings: true }), 'fail');
+  assert.equal(codex({ status: 'failed' }), 'error');
+  assert.equal(codex({ status: 'running' }), undefined);
+  assert.equal(toMessage(c('me', '<!-- agy-review:a -->\nVERDICT: PASS'), 'me').verdict, 'pass');
+  assert.equal(toMessage(c('me', '<!-- agy-review:a -->\nVERDICT: FAIL'), 'me').verdict, 'fail');
+  assert.equal(toMessage(c('me', '<!-- studio-msg -->\nVERDICT: PASS'), 'me').verdict, undefined);
+});
+
 test('a typed message can never be read as an agy verdict', async () => {
   const real = globalThis.fetch;
   let sent;

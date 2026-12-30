@@ -98,20 +98,24 @@ export async function findTask(env, number) {
   return !issue.pull_request && issue.user.login === owner(env) && isTask(issue) ? issue : null;
 }
 
+// Newest first. A chat that goes on after a merge gets another pull request.
+const taskPulls = (env, number) => ghJson(env, `/pulls?state=all&head=${owner(env)}:claude/task-${number}&per_page=30`);
+
 export async function taskPr(env, number) {
-  const list = await ghJson(env, `/pulls?state=all&head=${owner(env)}:claude/task-${number}&per_page=1`);
+  const list = await taskPulls(env, number);
   return list.length ? ghJson(env, `/pulls/${list[0].number}`) : null;
 }
 
 export async function readTask(env, issue) {
-  const [comments, pr] = await Promise.all([ghAll(env, `/issues/${issue.number}/comments`), taskPr(env, issue.number)]);
+  const [comments, pr, pulls] = await Promise.all([ghAll(env, `/issues/${issue.number}/comments`), taskPr(env, issue.number), taskPulls(env, issue.number)]);
+  const merges = pulls.filter((p) => p.merged_at).map((p) => ({ number: p.number, at: p.merged_at }));
   const { messages, waiting, working } = taskState(issue, comments, owner(env));
   if (pr) {
     // The PR's own first message repeats the task, so it is left out.
     messages.push(...(await readChat(env, pr)).slice(1).map((m) => ({ ...m, pr: true })));
     messages.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
   }
-  return { number: issue.number, title: issue.title.slice(7), open: issue.state === 'open', working, waiting, messages, pr };
+  return { number: issue.number, title: issue.title.slice(7), open: issue.state === 'open', working, waiting, messages, merges, pr };
 }
 
 // The marker answers the request, so the PC ends that work and does not start it again.

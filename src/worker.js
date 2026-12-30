@@ -220,8 +220,9 @@ async function api(env, request, url) {
       if (!pr) return json({ ...data, pr: null });
       const [review, link, auto, reviewer] = await Promise.all([reviewPr(env, pr), preview(env, pr), autoFor(main, env), stage(pc, repo, pr.number, 'review')]);
       const hold = auto && review.state === 'open' ? await prHold(env, pr) : '';
-      const by = review.state === 'merged' ? await mergedBy(env, repo, pr.number) : undefined;
-      return json({ ...data, pr: { ...review, ...link, auto, hold, reviewer, by } });
+      const by = data.merges.length ? await mergedIn(env, repo) : {};
+      data.merges = data.merges.map((m) => ({ ...m, by: by[m.number] }));
+      return json({ ...data, pr: { ...review, ...link, auto, hold, reviewer } });
     }
     if (!post || issue.state !== 'open') return json({ error: 'এই কাজ আর খোলা নেই' }, 409);
     if (task[2] === '/close') {

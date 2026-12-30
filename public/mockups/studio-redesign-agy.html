@@ -1,0 +1,1688 @@
+<!doctype html>
+<html lang="bn" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#18232b">
+<title>Studio নতুন ডিজাইন মকআপ (Agy)</title>
+<style>
+:root,[data-theme=dark],[data-theme=black],[data-theme=night]{
+  color-scheme:dark;
+  --bg:#0e161c;--bar:rgba(24,35,43,.88);--bar-solid:#18232b;--card:#19252e;--card-2:#202f3a;
+  --in:#1c2932;--out:#0b4f41;--line:rgba(255,255,255,.09);--line-strong:rgba(255,255,255,.16);
+  --text:#eef3f6;--mute:#8fa3b0;--green:#00c292;--green-soft:rgba(0,194,146,.16);--ink:#04241c;
+  --pass:#38d388;--fail:#ff6b60;--wait:#f2be4b;
+  --claude:#f4a259;--codex:#56c2f5;--agy:#c89bff;
+  --dots:rgba(255,255,255,.045);--shadow:0 8px 24px rgba(0,0,0,.35);--shadow-sm:0 2px 8px rgba(0,0,0,.22);
+  --diff-add:rgba(56,211,136,.13);--diff-del:rgba(255,107,96,.14);
+  --badge-new-bg:#f2be4b;--badge-new-ink:#241800;
+}
+[data-theme=black]{
+  --bg:#000;--bar:rgba(14,14,14,.9);--bar-solid:#0e0e0e;--card:#141414;--card-2:#1d1d1d;
+  --in:#171717;--out:#064538;--line:rgba(255,255,255,.1);--line-strong:rgba(255,255,255,.18);
+  --mute:#9c9c9c;
+}
+[data-theme=night]{
+  --bg:#0c1326;--bar:rgba(21,30,56,.9);--bar-solid:#151e38;--card:#17213e;--card-2:#1f2c50;
+  --in:#1a2545;--out:#243978;--line:rgba(160,185,255,.13);--line-strong:rgba(160,185,255,.24);
+  --text:#edf1ff;--mute:#94a3cc;--green:#7ea4ff;--green-soft:rgba(126,164,255,.18);--ink:#09132e;
+}
+[data-theme=light],[data-theme=cream],[data-theme=sky]{
+  color-scheme:light;
+  --ink:#fff;--pass:#157a44;--fail:#c63326;--wait:#945f00;
+  --claude:#b0540c;--codex:#086c99;--agy:#6f3ab5;
+  --dots:rgba(0,0,0,.05);--shadow:0 10px 28px rgba(15,25,35,.12);--shadow-sm:0 2px 8px rgba(15,25,35,.07);
+  --diff-add:rgba(21,122,68,.11);--diff-del:rgba(198,51,38,.11);
+  --badge-new-bg:#f5b700;--badge-new-ink:#241800;
+}
+[data-theme=light]{
+  --bg:#eef2f5;--bar:rgba(255,255,255,.88);--bar-solid:#fff;--card:#fff;--card-2:#f4f7f9;
+  --in:#fff;--out:#d8f8dc;--line:rgba(17,27,33,.09);--line-strong:rgba(17,27,33,.16);
+  --text:#121d24;--mute:#5a6973;--green:#007a60;--green-soft:rgba(0,122,96,.12);
+}
+[data-theme=cream]{
+  --bg:#f5efe4;--bar:rgba(255,250,240,.9);--bar-solid:#fffaf0;--card:#fffaf0;--card-2:#f2e7d3;
+  --in:#fffdf7;--out:#f3dfb8;--line:rgba(58,47,34,.1);--line-strong:rgba(58,47,34,.18);
+  --text:#382c1f;--mute:#6c5c46;--green:#8f4e15;--green-soft:rgba(143,78,21,.13);
+}
+[data-theme=sky]{
+  --bg:#e9f1fc;--bar:rgba(255,255,255,.9);--bar-solid:#fff;--card:#fff;--card-2:#eff5fd;
+  --in:#fff;--out:#d5e6ff;--line:rgba(20,35,58,.1);--line-strong:rgba(20,35,58,.18);
+  --text:#14233a;--mute:#54657d;--green:#1659b8;--green-soft:rgba(22,89,184,.12);
+}
+
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Noto Sans Bengali","Segoe UI",sans-serif;min-height:100%}
+body.hide-new .nb{display:none!important}
+button,input,textarea,select{font:inherit;color:var(--text)}
+input,textarea,select{font-size:16px}
+button{cursor:pointer;border:0;background:none;padding:0;transition:transform .12s ease,background-color .15s ease,border-color .15s ease,opacity .15s ease}
+button:active:not(:disabled){transform:scale(.97)}
+button:disabled{opacity:.42;cursor:not-allowed}
+svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
+[hidden]{display:none!important}
+
+/* Phone frame on desktop, full width on phone */
+.shell{position:relative;max-width:440px;min-height:100dvh;margin:0 auto;background:var(--bg);display:flex;flex-direction:column}
+@media(min-width:520px){
+  body{background:color-mix(in srgb,var(--bg) 78%,#000);padding:12px 0}
+  .shell{min-height:calc(100dvh - 24px);border-radius:26px;border:1px solid var(--line-strong);box-shadow:var(--shadow);overflow:clip}
+}
+
+/* Sticky top group (prevents any overlap at any font size) */
+.top-sticky{position:sticky;top:0;z-index:20}
+
+/* Mockup switcher bar */
+.mbar{background:linear-gradient(135deg,#2a1f4a,#1a2744);color:#f3f0ff;padding:8px 10px 7px;border-bottom:1px solid rgba(255,255,255,.14)}
+.mbar-top{display:flex;align-items:center;gap:6px;margin-bottom:6px;font-size:12px}
+.mbar-title{font-weight:700;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mbar-btn{background:rgba(255,255,255,.13);color:#fff;border:1px solid rgba(255,255,255,.18);border-radius:99px;padding:4px 9px;font-size:11.5px;font-weight:600;white-space:nowrap}
+.mbar-btn.on{background:#f2be4b;color:#241800;border-color:#f2be4b}
+.mbar-tabs{display:flex;gap:5px;overflow-x:auto;scrollbar-width:none;padding-bottom:1px}
+.mbar-tabs::-webkit-scrollbar{display:none}
+.mbar-tabs button{flex:none;background:rgba(255,255,255,.1);color:#e4dfff;border:1px solid rgba(255,255,255,.12);border-radius:99px;padding:5px 10px;font-size:12px;font-weight:600;white-space:nowrap}
+.mbar-tabs button[aria-current=page]{background:#fff;color:#1b1536;border-color:#fff}
+
+/* "নতুন" label badge */
+.nb{display:inline-flex;align-items:center;gap:3px;font-size:10.5px;font-weight:800;line-height:1;padding:3px 6px;border-radius:99px;background:var(--badge-new-bg);color:var(--badge-new-ink);vertical-align:middle;letter-spacing:.01em;flex:none}
+.nb-abs{position:absolute;top:-7px;right:8px;z-index:2;box-shadow:0 2px 6px rgba(0,0,0,.28)}
+
+/* Glass App Header */
+.app-head{background:var(--bar);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--line);padding:8px 10px;display:flex;align-items:center;gap:8px;min-height:58px}
+.hbtn{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;color:var(--text);flex:none}
+.hbtn:hover{background:var(--card-2)}
+.head-mid{flex:1;min-width:0}
+.head-title{font-size:16.5px;font-weight:750;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:6px}
+.head-sub{font-size:12px;color:var(--mute);margin-top:2px;display:flex;align-items:center;gap:6px;min-width:0}
+.pc-pill{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:99px;background:var(--card-2);border:1px solid var(--line);font-size:11.5px;color:var(--text);max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dot{width:8px;height:8px;border-radius:99px;background:var(--fail);flex:none}
+.dot.on{background:var(--pass);box-shadow:0 0 0 3px color-mix(in srgb,var(--pass) 25%,transparent)}
+.shut-btn{min-height:36px;padding:0 11px;border-radius:99px;font-size:12px;font-weight:650;color:var(--fail);background:color-mix(in srgb,var(--fail) 12%,transparent);border:1px solid color-mix(in srgb,var(--fail) 26%,transparent);flex:none;white-space:nowrap}
+
+/* Main scrolling area */
+.screen{flex:1;display:flex;flex-direction:column;padding-bottom:84px}
+.screen.is-chat{padding-bottom:195px}
+.pad{padding:12px}
+
+/* Button system */
+.btn{min-height:44px;padding:9px 14px;border-radius:12px;font-weight:650;font-size:14px;display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid var(--line-strong);background:var(--card-2);color:var(--text)}
+.btn-primary{background:var(--green);color:var(--ink);border-color:transparent;box-shadow:0 4px 14px color-mix(in srgb,var(--green) 32%,transparent)}
+.btn-tinted{background:var(--green-soft);color:var(--green);border-color:color-mix(in srgb,var(--green) 30%,transparent)}
+.btn-danger{background:color-mix(in srgb,var(--fail) 14%,transparent);color:var(--fail);border-color:color-mix(in srgb,var(--fail) 34%,transparent)}
+.btn-danger-solid{background:var(--fail);color:#fff;border-color:transparent;box-shadow:0 4px 14px color-mix(in srgb,var(--fail) 30%,transparent)}
+.btn-ghost{background:transparent;border-color:var(--line)}
+.btn-sm{min-height:36px;padding:6px 11px;font-size:12.5px;border-radius:10px}
+
+/* Inputs */
+.field{width:100%;min-height:44px;background:var(--card);border:1px solid var(--line-strong);border-radius:12px;padding:10px 12px;outline:0}
+.field:focus{border-color:var(--green);box-shadow:0 0 0 3px var(--green-soft)}
+.select-field{min-height:44px;background:var(--card);border:1px solid var(--line-strong);border-radius:12px;padding:0 10px;outline:0;max-width:104px}
+
+/* Cards & section labels */
+.sec-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 14px 6px;font-size:12px;font-weight:750;color:var(--mute);letter-spacing:.02em}
+.card{position:relative;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:13px;box-shadow:var(--shadow-sm);margin-bottom:10px}
+
+/* Search & filter bar */
+.find-wrap{padding:10px 12px 6px;display:grid;gap:8px}
+.find-row{display:flex;gap:8px;align-items:center}
+.search-box{position:relative;flex:1;min-width:0}
+.search-box svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);width:17px;height:17px;color:var(--mute);pointer-events:none}
+.search-box input{padding-left:36px}
+.chips-scroll{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px 0}
+.chips-scroll::-webkit-scrollbar{display:none}
+.fchip{flex:none;min-height:34px;padding:5px 11px;border-radius:99px;font-size:12.5px;font-weight:650;background:var(--card);border:1px solid var(--line-strong);color:var(--mute);display:inline-flex;align-items:center;gap:5px}
+.fchip[aria-pressed=true]{background:var(--green-soft);border-color:var(--green);color:var(--green)}
+.fchip .cnt{font-size:11px;padding:1px 6px;border-radius:99px;background:var(--card-2);color:var(--text)}
+
+/* Pinned instructions banner */
+.pin-banner{position:relative;margin:4px 12px 6px;width:calc(100% - 24px);text-align:left;display:flex;align-items:center;gap:11px;padding:11px 13px;border-radius:15px;background:linear-gradient(135deg,var(--green-soft),var(--card));border:1px solid color-mix(in srgb,var(--green) 28%,var(--line))}
+.pin-ico{width:38px;height:38px;border-radius:11px;background:var(--green);color:var(--ink);display:grid;place-items:center;flex:none}
+.pin-mid{flex:1;min-width:0}
+.pin-mid b{display:flex;align-items:center;gap:6px;font-size:14px}
+.pin-mid span{display:block;font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* Modern chat list cards */
+.chat-card{position:relative;width:calc(100% - 24px);margin:0 12px 9px;text-align:left;display:flex;gap:11px;align-items:flex-start;padding:12px;border-radius:16px;background:var(--card);border:1px solid var(--line);box-shadow:var(--shadow-sm)}
+.chat-card.urgent{border-color:color-mix(in srgb,var(--wait) 42%,var(--line))}
+.chat-card.ready{border-color:color-mix(in srgb,var(--pass) 38%,var(--line))}
+.c-ava{width:42px;height:42px;border-radius:13px;display:grid;place-items:center;font-weight:800;font-size:15px;flex:none;background:var(--card-2);color:var(--green)}
+.c-ava.pass{background:color-mix(in srgb,var(--pass) 16%,transparent);color:var(--pass)}
+.c-ava.wait{background:color-mix(in srgb,var(--wait) 18%,transparent);color:var(--wait)}
+.c-ava.fail{background:color-mix(in srgb,var(--fail) 16%,transparent);color:var(--fail)}
+.c-body{flex:1;min-width:0}
+.c-top{display:flex;align-items:baseline;gap:8px}
+.c-top b{flex:1;min-width:0;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c-top time{font-size:11.5px;color:var(--mute);flex:none}
+.c-sub{font-size:12.5px;color:var(--mute);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c-meta{display:flex;align-items:center;flex-wrap:wrap;gap:5px;margin-top:7px}
+.pill{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:99px;background:var(--card-2);color:var(--mute)}
+.pill.pass{background:color-mix(in srgb,var(--pass) 16%,transparent);color:var(--pass)}
+.pill.wait{background:color-mix(in srgb,var(--wait) 18%,transparent);color:var(--wait)}
+.pill.fail{background:color-mix(in srgb,var(--fail) 16%,transparent);color:var(--fail)}
+.pill.claude{background:color-mix(in srgb,var(--claude) 16%,transparent);color:var(--claude)}
+.pill.codex{background:color-mix(in srgb,var(--codex) 16%,transparent);color:var(--codex)}
+.pill.agy{background:color-mix(in srgb,var(--agy) 16%,transparent);color:var(--agy)}
+.ai-dots{display:inline-flex;gap:4px;margin-left:auto}
+.ai-tag{font-size:10.5px;font-weight:700;padding:2px 6px;border-radius:6px;background:var(--card-2)}
+.ai-tag.claude{color:var(--claude)}.ai-tag.codex{color:var(--codex)}.ai-tag.agy{color:var(--agy)}
+
+/* Skeleton shimmer */
+.skel-card{margin:0 12px 10px;padding:13px;border-radius:16px;background:var(--card);border:1px solid var(--line);display:flex;gap:11px;align-items:center}
+.skel{border-radius:10px;background:linear-gradient(90deg,var(--card-2) 25%,color-mix(in srgb,var(--text) 9%,var(--card-2)) 50%,var(--card-2) 75%);background-size:200% 100%;animation:shimmer 1.1s infinite linear}
+@keyframes shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
+
+/* Floating Action Button */
+.fab{position:fixed;right:max(16px,calc(50% - 204px));bottom:calc(82px + env(safe-area-inset-bottom));width:56px;height:56px;border-radius:18px;background:var(--green);color:var(--ink);display:grid;place-items:center;box-shadow:0 8px 22px color-mix(in srgb,var(--green) 42%,rgba(0,0,0,.45));z-index:11}
+.fab svg{width:24px;height:24px;stroke-width:2.3}
+
+/* Bottom Navigation */
+.bnav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:440px;z-index:11;background:var(--bar);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--line);padding:6px 12px calc(7px + env(safe-area-inset-bottom));display:flex;gap:10px}
+.bnav button{flex:1;min-height:48px;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11.5px;font-weight:650;color:var(--mute)}
+.bnav button[aria-current=page]{background:var(--green-soft);color:var(--green)}
+
+/* Sidebar Drawer */
+.drawer-bg{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.55);backdrop-filter:blur(4px);display:flex}
+.drawer{width:min(300px,84vw);height:100%;background:var(--bar-solid);border-right:1px solid var(--line-strong);padding:16px 12px;display:flex;flex-direction:column;gap:6px;overflow-y:auto;box-shadow:var(--shadow)}
+.brand-row{display:flex;align-items:center;gap:10px;padding:4px 6px 10px}
+.brand-ico{width:36px;height:36px;border-radius:11px;background:var(--green);color:var(--ink);display:grid;place-items:center;font-weight:900}
+.proj-card{position:relative;width:100%;text-align:left;padding:11px 12px;border-radius:14px;background:var(--card-2);border:1px solid var(--line-strong);display:flex;align-items:center;gap:10px;margin-bottom:6px}
+.proj-card .pm{flex:1;min-width:0}
+.proj-card b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.proj-card span{font-size:11.5px;color:var(--mute)}
+.ditem{width:100%;min-height:44px;padding:0 12px;border-radius:12px;display:flex;align-items:center;gap:11px;font-size:14px;font-weight:600;color:var(--text);text-align:left}
+.ditem:hover,.ditem.active{background:var(--green-soft);color:var(--green)}
+.ditem.danger{color:var(--fail);margin-top:auto}
+.proj-list{display:grid;gap:4px;padding:4px 0 8px 10px}
+.proj-opt{min-height:40px;padding:6px 10px;border-radius:10px;text-align:left;font-size:13.5px;display:flex;align-items:center;justify-content:space-between;background:var(--card);border:1px solid var(--line)}
+.proj-opt.on{border-color:var(--green);color:var(--green);font-weight:700}
+
+/* Chat Room */
+.chat-state-bar{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:8px 12px 2px}
+.chat-state-bar::-webkit-scrollbar{display:none}
+.chat-state-bar button{flex:none;font-size:11.5px;font-weight:650;padding:5px 10px;border-radius:99px;background:var(--card);border:1px solid var(--line);color:var(--mute)}
+.chat-state-bar button.on{background:var(--green-soft);color:var(--green);border-color:var(--green)}
+
+.pr-sticky{margin:8px 12px 6px;padding:11px 12px;border-radius:16px;background:var(--card);border:1px solid var(--line-strong);box-shadow:var(--shadow-sm)}
+.pr-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.pr-verdict{font-size:13.5px;font-weight:750;display:flex;align-items:center;gap:6px;min-width:0}
+.pr-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+
+.wall{flex:1;padding:6px 12px 14px;background-image:radial-gradient(var(--dots) 1.2px,transparent 1.4px);background-size:20px 20px}
+.day-pill{width:fit-content;margin:6px auto 12px;padding:4px 12px;border-radius:99px;background:var(--card);border:1px solid var(--line);font-size:11.5px;color:var(--mute)}
+
+/* Modern rounded chat bubbles */
+.msg-wrap{display:flex;gap:8px;align-items:flex-end;margin-bottom:11px}
+.msg-wrap.me{justify-content:flex-end}
+.ai-ava{width:28px;height:28px;border-radius:10px;display:grid;place-items:center;font-size:11px;font-weight:800;flex:none;margin-bottom:2px}
+.ai-ava.claude{background:color-mix(in srgb,var(--claude) 20%,transparent);color:var(--claude)}
+.ai-ava.codex{background:color-mix(in srgb,var(--codex) 20%,transparent);color:var(--codex)}
+.ai-ava.agy{background:color-mix(in srgb,var(--agy) 20%,transparent);color:var(--agy)}
+.bubble{position:relative;max-width:84%;padding:10px 12px 8px;border-radius:18px 18px 18px 6px;background:var(--in);border:1px solid var(--line);box-shadow:var(--shadow-sm);overflow-wrap:anywhere}
+.msg-wrap.me .bubble{border-radius:18px 18px 6px 18px;background:var(--out);border-color:color-mix(in srgb,var(--green) 24%,transparent)}
+.b-who{font-size:12px;font-weight:750;margin-bottom:3px;display:flex;align-items:center;gap:6px}
+.b-who.claude{color:var(--claude)}.b-who.codex{color:var(--codex)}.b-who.agy{color:var(--agy)}
+.b-text{font-size:14px;line-height:1.55;margin:0}
+.b-code{position:relative;margin:8px 0 4px;border-radius:12px;background:color-mix(in srgb,var(--bg) 72%,#000);border:1px solid var(--line);overflow:hidden}
+.b-code-head{display:flex;align-items:center;justify-content:space-between;padding:5px 10px;font-size:11px;color:var(--mute);border-bottom:1px solid var(--line)}
+.b-code pre{margin:0;padding:9px 10px;font:12.5px/1.5 ui-monospace,Consolas,monospace;overflow-x:auto;white-space:pre;color:var(--text)}
+.b-shot{display:block;width:100%;max-width:240px;border-radius:12px;border:1px solid var(--line-strong);overflow:hidden;margin:6px 0;background:var(--card-2);cursor:pointer;text-align:left}
+.b-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px}
+.b-copy{font-size:11.5px;color:var(--mute);padding:3px 7px;border-radius:7px;background:color-mix(in srgb,var(--text) 6%,transparent)}
+.b-time{font-size:11px;color:var(--mute);margin-left:auto}
+
+/* Typing dots animation */
+.dots-anim{display:inline-flex;gap:4px;align-items:center;margin-right:6px}
+.dots-anim i{width:6px;height:6px;border-radius:99px;background:currentColor;animation:bounce 1.2s infinite ease-in-out}
+.dots-anim i:nth-child(2){animation-delay:.18s}
+.dots-anim i:nth-child(3){animation-delay:.36s}
+@keyframes bounce{0%,80%,100%{opacity:.3;transform:translateY(0)}40%{opacity:1;transform:translateY(-4px)}}
+
+/* Permission request bubble card */
+.perm-card{margin:4px 0 10px;padding:12px;border-radius:16px;background:linear-gradient(135deg,color-mix(in srgb,var(--wait) 14%,var(--card)),var(--card));border:1px solid color-mix(in srgb,var(--wait) 38%,var(--line))}
+
+/* Fixed chat bottom bar */
+.chat-dock{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:440px;z-index:12;background:var(--bar);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--line);padding:8px 10px calc(8px + env(safe-area-inset-bottom));display:grid;gap:8px}
+.acts-row{display:flex;flex-wrap:wrap;gap:7px;align-items:center}
+.acts-row .btn{flex:1 1 auto;min-height:42px;padding:8px 12px;font-size:13.5px}
+.acts-row .btn-more{flex:0 0 42px;width:42px;padding:0}
+.composer{background:var(--card);border:1px solid var(--line-strong);border-radius:18px;padding:7px 8px 6px;display:grid;gap:5px}
+.composer textarea{width:100%;background:none;border:0;outline:0;resize:none;padding:3px 6px;font-size:16px;line-height:1.4;max-height:96px}
+.comp-bar{display:flex;align-items:center;gap:6px;min-width:0}
+.comp-ico{flex:0 0 40px;width:40px;height:40px;border-radius:99px;display:grid;place-items:center;background:var(--card-2);color:var(--text)}
+.comp-mode{flex:1 1 auto;min-width:0;height:38px;padding:0 11px;border-radius:99px;background:var(--card-2);border:1px solid var(--line);display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:650;overflow:hidden}
+.comp-mode .mode-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.comp-send{flex:0 0 42px;width:42px;height:42px;border-radius:99px;display:grid;place-items:center;background:var(--green);color:var(--ink);box-shadow:0 3px 10px color-mix(in srgb,var(--green) 35%,transparent)}
+
+/* Compact mode when mobile keyboard shrinks viewport height */
+@media(max-height:520px){
+  .top-sticky{position:static}
+  .app-head{min-height:48px;padding:4px 8px}
+  .pr-sticky{margin:6px 12px}
+  .acts-row{gap:5px}
+  .acts-row .btn{min-height:36px;padding:5px 10px;font-size:12.5px}
+}
+
+/* Quick-start mode grid (New Task) */
+.qs-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:10px}
+.qs-card{position:relative;text-align:left;padding:13px 12px;border-radius:16px;background:var(--card);border:1.5px solid var(--line);display:grid;gap:6px;box-shadow:var(--shadow-sm)}
+.qs-card.active{border-color:var(--green);background:linear-gradient(150deg,var(--green-soft),var(--card))}
+.qs-ico{width:38px;height:38px;border-radius:12px;display:grid;place-items:center}
+.qs-card b{font-size:14px}
+.qs-card span{font-size:12px;color:var(--mute);line-height:1.35}
+
+/* Settings & switches */
+.set-group{position:relative;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:6px 12px;margin-bottom:12px;box-shadow:var(--shadow-sm)}
+.set-gtitle{font-size:12px;font-weight:750;color:var(--green);padding:8px 2px 6px;display:flex;align-items:center;gap:6px}
+.set-row{width:100%;text-align:left;display:flex;align-items:center;gap:12px;padding:11px 2px;border-top:1px solid var(--line);min-height:54px}
+.set-row:first-of-type{border-top:0}
+.set-row .sb{flex:1;min-width:0}
+.set-row b{display:block;font-size:14px}
+.set-row span{display:block;font-size:12px;color:var(--mute)}
+.switch{flex:0 0 48px;width:48px;height:28px;border-radius:99px;padding:3px;background:var(--line-strong);transition:background .18s}
+.switch::after{content:"";display:block;width:22px;height:22px;border-radius:99px;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.3);transition:transform .18s}
+.set-row[aria-checked=true] .switch{background:var(--green)}
+.set-row[aria-checked=true] .switch::after{transform:translateX(20px)}
+.theme-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:6px 0 10px}
+.theme-btn{padding:8px 6px;border-radius:13px;border:1.5px solid var(--line);background:var(--bg);display:grid;gap:6px;justify-items:center;font-size:12px;font-weight:650;color:var(--text)}
+.theme-btn[aria-pressed=true]{border-color:var(--green);box-shadow:0 0 0 2px var(--green-soft)}
+.theme-sw{width:100%;height:26px;border-radius:8px;background:linear-gradient(90deg,var(--in) 50%,var(--out) 50%);border-bottom:5px solid var(--green)}
+
+/* Audit summary bar */
+.audit-sum{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.audit-stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 8px;text-align:center}
+.audit-stat strong{display:block;font-size:20px;line-height:1.1}
+.audit-stat span{font-size:12px;color:var(--mute)}
+.tabs-pill{display:flex;gap:5px;background:var(--card);border:1px solid var(--line);padding:4px;border-radius:13px;margin-bottom:12px}
+.tabs-pill button{flex:1;min-height:38px;border-radius:10px;font-size:13px;font-weight:700;color:var(--mute)}
+.tabs-pill button[aria-current=true]{background:var(--green-soft);color:var(--green)}
+
+/* Login Card */
+.login-wrap{flex:1;display:grid;place-items:center;padding:24px 16px}
+.login-card{position:relative;width:100%;max-width:360px;background:var(--card);border:1px solid var(--line-strong);border-radius:22px;padding:24px 18px 20px;box-shadow:var(--shadow)}
+.login-logo{width:56px;height:56px;border-radius:18px;background:linear-gradient(135deg,var(--green),color-mix(in srgb,var(--green) 55%,#004d40));color:var(--ink);display:grid;place-items:center;margin:0 auto 12px;box-shadow:0 8px 20px color-mix(in srgb,var(--green) 35%,transparent)}
+.pass-wrap{position:relative;margin-bottom:12px}
+.pass-wrap input{padding-right:46px}
+.eye-btn{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:38px;height:38px;border-radius:10px;display:grid;place-items:center;color:var(--mute)}
+
+/* Fullscreen Overlays (Diff / Compare / Lightbox) */
+.overlay{position:fixed;inset:0;z-index:45;background:var(--bg);display:flex;flex-direction:column;max-width:440px;margin:0 auto}
+@media(min-width:520px){.overlay{border-left:1px solid var(--line-strong);border-right:1px solid var(--line-strong)}}
+.ov-head{display:flex;align-items:center;gap:8px;padding:8px 10px;background:var(--bar-solid);border-bottom:1px solid var(--line);min-height:56px}
+.ov-body{flex:1;overflow-y:auto;padding:12px}
+.diff-box{font:12px/1.6 ui-monospace,Consolas,monospace;overflow-x:auto;border-radius:12px;border:1px solid var(--line);margin-top:8px;background:var(--bg)}
+.diff-line{padding:1px 10px;white-space:pre;min-width:max-content}
+.diff-line.add{background:var(--diff-add);color:var(--pass)}
+.diff-line.del{background:var(--diff-del);color:var(--fail)}
+.diff-line.hunk{color:var(--mute);background:var(--card-2)}
+
+/* Bottom Sheet Modal (backdrop separate from sheet so inner taps never close it) */
+.sheet-backdrop{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.58);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);display:flex;align-items:flex-end;justify-content:center;animation:fadeIn .16s ease}
+.sheet-panel{width:100%;max-width:440px;background:var(--bar-solid);border-top:1px solid var(--line-strong);border-radius:22px 22px 0 0;padding:10px 16px calc(18px + env(safe-area-inset-bottom));box-shadow:0 -12px 36px rgba(0,0,0,.4);animation:slideUp .18s ease;max-height:86dvh;overflow-y:auto}
+.sheet-handle{width:40px;height:4px;border-radius:99px;background:var(--line-strong);margin:0 auto 12px}
+.sheet-title{font-size:17px;font-weight:800;margin:0 0 6px;display:flex;align-items:center;gap:8px}
+.sheet-desc{font-size:13.5px;color:var(--mute);margin:0 0 16px;line-height:1.5}
+.sheet-actions{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.sheet-list{display:grid;gap:8px}
+.mode-opt{padding:11px 12px;border-radius:14px;background:var(--card);border:1.5px solid var(--line);display:grid;gap:8px}
+.mode-opt.on{border-color:var(--green);background:linear-gradient(145deg,var(--green-soft),var(--card))}
+.mode-opt-top{display:flex;align-items:center;gap:10px;text-align:left;width:100%}
+.ai-chips{display:flex;flex-wrap:wrap;gap:6px;padding-left:32px}
+.ai-chip{min-height:32px;padding:4px 11px;border-radius:99px;font-size:12.5px;font-weight:700;background:var(--card-2);border:1px solid var(--line-strong);color:var(--mute)}
+.ai-chip.on{border-color:var(--green);color:var(--text);background:var(--green-soft)}
+.ai-chip.on.claude{border-color:var(--claude);color:var(--claude);background:color-mix(in srgb,var(--claude) 15%,transparent)}
+.ai-chip.on.codex{border-color:var(--codex);color:var(--codex);background:color-mix(in srgb,var(--codex) 15%,transparent)}
+.ai-chip.on.agy{border-color:var(--agy);color:var(--agy);background:color-mix(in srgb,var(--agy) 15%,transparent)}
+
+/* Lightbox modal */
+.lb-backdrop{position:fixed;inset:0;z-index:55;background:rgba(0,0,0,.88);backdrop-filter:blur(8px);display:flex;flex-direction:column;justify-content:center;align-items:center;padding:18px}
+.lb-card{width:100%;max-width:400px;background:var(--card);border-radius:18px;border:1px solid var(--line-strong);overflow:hidden;box-shadow:var(--shadow)}
+
+/* Floating Toast */
+.toast{position:fixed;left:50%;bottom:calc(88px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(18px);z-index:60;background:var(--text);color:var(--bg);padding:10px 16px;border-radius:99px;font-size:13px;font-weight:700;box-shadow:var(--shadow);opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;max-width:90vw;text-align:center}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes slideUp{from{transform:translateY(26px);opacity:.7}to{transform:none;opacity:1}}
+</style>
+</head>
+<body>
+<div class="shell" id="shell">
+  <div class="top-sticky">
+    <!-- Mockup Navigation Bar -->
+    <div class="mbar">
+      <div class="mbar-top">
+        <span class="mbar-title">Studio মকআপ (Agy) · সব বোতাম কাজ করে</span>
+        <button type="button" class="mbar-btn on" id="toggleNewBtn">নতুন চিহ্ন: চালু</button>
+        <button type="button" class="mbar-btn" id="quickThemeBtn">থিম বদলান</button>
+      </div>
+      <div class="mbar-tabs" id="mbarTabs"></div>
+    </div>
+
+    <!-- App Header -->
+    <header class="app-head" id="appHead"></header>
+  </div>
+
+  <!-- Main Screen Container -->
+  <main class="screen" id="screen"></main>
+
+  <!-- Bottom Nav (Home/History) -->
+  <nav class="bnav" id="bnav" hidden></nav>
+
+  <!-- FAB (Home) -->
+  <button type="button" class="fab" id="fab" hidden aria-label="নতুন কাজ"></button>
+
+  <!-- Chat Dock -->
+  <div class="chat-dock" id="chatDock" hidden></div>
+</div>
+
+<!-- Dynamic Portals -->
+<div id="drawerRoot"></div>
+<div id="overlayRoot"></div>
+<div id="sheetRoot"></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+
+  // Inline SVG icons (100% self-contained)
+  const ICONS = {
+    menu: 'M4 6h16M4 12h16M4 18h16',
+    back: 'M15 5l-7 7 7 7',
+    refresh: 'M20 11a8 8 0 10-2 6M20 5v6h-6',
+    home: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z',
+    history: 'M5 12l4 4 10-10',
+    plus: 'M12 5v14M5 12h14',
+    search: 'M11 4a7 7 0 100 14 7 7 0 000-14zM20 20l-4.2-4.2',
+    send: 'M4 12l16-8-6 16-3-6z',
+    image: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.5 9h.01',
+    code: 'M9 8l-5 4 5 4M15 8l5 4-5 4',
+    plan: 'M9 18h6M10 21h4M12 3a6 6 0 00-3 11v1h6v-1a6 6 0 00-3-11z',
+    mockup: 'M4 5h16v14H4zM4 10h16M10 10v9',
+    audit: 'M11 4a7 7 0 100 14 7 7 0 000-14zM16 16l4 4',
+    settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5a2 2 0 100 4 2 2 0 000-4zM9 15a2 2 0 100 4 2 2 0 000-4z',
+    repo: 'M6 4h13v16H6a2 2 0 01-2-2V6a2 2 0 012-2zM4 17a2 2 0 012-2h13',
+    out: 'M10 5H5v14h5M14 8l4 4-4 4M9 12h9',
+    more: 'M5 12h.01M12 12h.01M19 12h.01',
+    chev: 'M9 6l6 6-6 6',
+    lock: 'M7 11V7a5 5 0 0110 0v4M5 11h14v9H5z',
+    eye: 'M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6zM12 9a3 3 0 100 6 3 3 0 000-6z',
+    eyeOff: 'M3 3l18 18M10.6 10.6a3 3 0 004.2 4.2M9.9 5.2A10.6 10.6 0 0112 5c6.5 0 10 7 10 7a17 17 0 01-4.1 4.7M6.6 6.6A17 17 0 002 12s3.5 7 10 7a10 10 0 004.4-1',
+    check: 'M5 13l4 4L19 7',
+    alert: 'M12 9v4M12 17h.01M10.3 3.9L2.6 17.5A2 2 0 004.3 20.5h15.4a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z',
+    edit: 'M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z',
+    copy: 'M9 9h10v10H9zM5 15H4a1 1 0 01-1-1V4a1 1 0 011-1h10a1 1 0 011 1v1',
+    close: 'M6 6l12 12M18 6l-12 12',
+    spark: 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z',
+  };
+
+  function icon(name, cls = '') {
+    const ns = 'http://www.w3.org/2000/svg';
+    const s = document.createElementNS(ns, 'svg');
+    s.setAttribute('viewBox', '0 0 24 24');
+    if (cls) s.setAttribute('class', cls);
+    const p = document.createElementNS(ns, 'path');
+    p.setAttribute('d', ICONS[name] || ICONS.spark);
+    s.append(p);
+    return s;
+  }
+
+  function el(tag, props = {}, ...kids) {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(props)) {
+      if (v === undefined || v === null) continue;
+      if (k.startsWith('aria')) node.setAttribute(`aria-${k.slice(4).toLowerCase()}`, String(v));
+      else if (k === 'role' || k === 'style') node.setAttribute(k, String(v));
+      else node[k] = v;
+    }
+    for (const k of kids.flat()) {
+      if (k !== null && k !== undefined && k !== false) node.append(k);
+    }
+    return node;
+  }
+
+  function nb(abs = false) {
+    return el('span', { className: abs ? 'nb nb-abs' : 'nb' }, 'নতুন');
+  }
+
+  const bnNum = (n) => Number(n).toLocaleString('bn-BD');
+
+  let toastTimer = null;
+  function showToast(msg) {
+    const t = $('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 2400);
+  }
+
+  // Mock state
+  const state = {
+    page: 'home',
+    project: 'finalshriah',
+    projects: ['finalshriah', 'pos-shop-app', 'studio-web'],
+    pcOnline: true,
+    busyJobs: 1,
+    maxJobs: 4,
+    loadingHome: false,
+    filterText: '',
+    filterState: '',
+    filterAi: '',
+    chatScenario: 'merge', // merge | ask | fail | answer
+    mergedDone: false,
+    dataAllowed: false,
+    stoppedWork: false,
+    mode: 'code',
+    modeBy: { code: ['claude'], plan: ['claude', 'agy'], mockup: ['agy'], audit: ['codex', 'agy'] },
+    extraMsgs: { merge: [], ask: [], fail: [], answer: [] },
+    histSearch: '',
+    histFilter: '',
+    auditTab: 'summary',
+    instrText: 'সবসময় সহজ বাংলায় উত্তর দেবে। মোবাইলে ৩৬০ পিক্সেল স্ক্রিনে আগে ঠিক দেখাতে হবে। টাকার হিসাব ও স্টকের বদলে আগে আমার অনুমতি নেবে।',
+    settings: { autoAll: false, autoProj: true, push: true, nAnswer: true, nData: true, nMerge: true, nFail: true },
+    theme: 'dark',
+    showPass: false,
+    drawerOpen: false,
+    drawerProjOpen: false,
+    hideNew: false,
+  };
+
+  const WHO = { claude: 'Claude', codex: 'Codex', agy: 'Agy' };
+  const MODES = {
+    code: { name: 'কোড', desc: 'সরাসরি কোড লিখে PR বানাবে (একজন AI)', icon: 'code', tone: 'claude', hint: 'কী বানাতে বা ঠিক করতে হবে?' },
+    plan: { name: 'পরিকল্পনা', desc: 'কোড না বদলে ধাপে ধাপে প্ল্যান দেবে', icon: 'plan', tone: 'wait', hint: 'কিসের প্ল্যান চান?' },
+    mockup: { name: 'মকআপ', desc: 'আগে ফোনের স্ক্রিনে ডিজাইন দেখাবে', icon: 'mockup', tone: 'agy', hint: 'কোন পেজের নমুনা চান?' },
+    audit: { name: 'অডিট', desc: 'বাগ, নিরাপত্তা ও হিসাব যাচাই করবে', icon: 'audit', tone: 'codex', hint: 'কোন অংশ যাচাই করব?' },
+  };
+
+  const CHATS = [
+    { id: 42, kind: 'merge', group: 'action', title: 'স্টক পেজের হিসাব ঠিক করা', sub: 'সব পাস · লাইভে Merge করা যাবে', time: '১০:৩২', state: 'merge', tone: 'pass', badge: 'Merge তৈরি', ais: ['claude', 'codex', 'agy'], pr: 42 },
+    { id: 45, kind: 'ask', group: 'action', title: 'বিক্রির রিপোর্টে গরমিল চেক', sub: 'Claude আসল ডেটাবেস দেখার অনুমতি চেয়েছে', time: '০৯:৫০', state: 'ask', tone: 'wait', badge: 'অনুমতি লাগবে', ais: ['claude'], pr: null },
+    { id: 44, kind: 'fail', group: 'action', title: 'পেমেন্ট ভাউচার প্রিন্ট বাগ', sub: 'টেস্ট ফেল করেছে · Codex ১টা সমস্যা পেয়েছে', time: 'গতকাল', state: 'fail', tone: 'fail', badge: 'ফেল', ais: ['claude', 'codex'], pr: 44 },
+    { id: 46, kind: 'fail', group: 'working', title: 'কাস্টমার বকেয়া রিমাইন্ডার', sub: 'Claude কাজ করছে… (PC চালু)', time: 'এইমাত্র', state: 'working', tone: 'wait', badge: 'কাজ চলছে', ais: ['claude'], pr: null },
+    { id: 41, kind: 'answer', group: 'other', title: 'Studio পুরো UI আধুনিক করা', sub: 'Claude ও Agy উত্তর দিয়েছে · তুলনা করা যাবে', time: 'গতকাল', state: 'answered', tone: 'agy', badge: 'উত্তর এসেছে', ais: ['claude', 'codex', 'agy'], pr: null },
+  ];
+
+  const HISTORY = [
+    { id: 39, title: 'মোবাইল মেনু ফিক্স', group: 'আজ', state: 'live', badge: 'লাইভ হয়েছে · You Merged', tone: 'pass', pr: 39, time: 'দুপুর ২:১৫' },
+    { id: 38, title: 'ইনভয়েস পিডিএফ বাংলা ফন্ট', group: 'আজ', state: 'live', badge: 'লাইভ হয়েছে · Auto Merged', tone: 'pass', pr: 38, time: 'সকাল ১১:১০' },
+    { id: 36, title: 'সাপ্লায়ার রিটার্ন এন্ট্রি', group: 'আগে', state: 'merge', badge: 'Merge বাকি', tone: 'wait', pr: 36, time: '২৮ ডিসে' },
+    { id: 34, title: 'পুরনো এক্সপোর্ট বাটন বদল', group: 'আগে', state: 'cancelled', badge: 'বাতিল', tone: 'fail', pr: 34, time: '২৫ ডিসে' },
+  ];
+
+  const AUDIT_ITEMS = [
+    { sev: 'HIGH', tone: 'fail', label: 'গুরুতর', who: 'codex', file: 'src/invoice.js:118', text: 'ডিসকাউন্ট নেগেটিভ দিলে মোট বিল বেড়ে যাচ্ছে। সার্ভারে ন্যূনতম ০ চেক করা দরকার।' },
+    { sev: 'HIGH', tone: 'fail', label: 'গুরুতর', who: 'agy', file: 'src/auth.js:42', text: 'পাসওয়ার্ড বদলের পর পুরনো সেশন টোকেন বাতিল হচ্ছে না।' },
+    { sev: 'MEDIUM', tone: 'wait', label: 'মাঝারি', who: 'codex', file: 'src/stock.js:87', text: 'একসাথে দুইবার সাবমিট চাপলে স্টক দুইবার কমতে পারে।' },
+    { sev: 'MEDIUM', tone: 'wait', label: 'মাঝারি', who: 'agy', file: 'src/report.js:204', text: 'বেশি ডেটা থাকলে মোবাইলে টেবিল ডানদিকে কেটে যাচ্ছে।' },
+    { sev: 'LOW', tone: 'pass', label: 'ছোট', who: 'codex', file: 'src/ui.css:19', text: 'ফিল্টার বাটনের ফোকাস আউটলাইন আরেকটু স্পষ্ট করা ভালো।' },
+  ];
+
+  const THEMES = {
+    'ডার্ক থিম': { dark: 'সবুজ ডার্ক', black: 'কালো', night: 'নীল রাত' },
+    'লাইট থিম': { light: 'সাদা', cream: 'ক্রিম', sky: 'আকাশি' },
+  };
+  const THEME_ORDER = ['dark', 'light', 'night', 'cream', 'sky', 'black'];
+
+  const PAGE_TABS = [
+    ['home', 'হোম'],
+    ['chat', 'চ্যাট ও পপআপ'],
+    ['new', 'নতুন কাজ'],
+    ['history', 'ইতিহাস'],
+    ['instructions', 'নির্দেশনা'],
+    ['settings', 'সেটিংস'],
+    ['audit', 'অডিট'],
+    ['login', 'লগইন'],
+  ];
+
+  function applyTheme(t) {
+    state.theme = t;
+    document.documentElement.dataset.theme = t;
+    const barColor = getComputedStyle(document.documentElement).getPropertyValue('--bar-solid').trim();
+    const meta = document.querySelector('meta[name=theme-color]');
+    if (meta && barColor) meta.content = barColor;
+  }
+
+  // Safe Bottom Sheet Modal (tapping sheet body/padding NEVER closes modal)
+  function openSheet({ title, desc, body, actions, badgeNew = true }) {
+    closeSheet();
+    const backdrop = el('div', { className: 'sheet-backdrop' });
+    const panel = el('div', { className: 'sheet-panel', role: 'dialog', ariaModal: 'true' },
+      el('div', { className: 'sheet-handle' }),
+      el('h3', { className: 'sheet-title' }, title, badgeNew && nb()),
+      desc && el('p', { className: 'sheet-desc' }, desc),
+      body,
+      actions && el('div', { className: 'sheet-actions' }, ...actions)
+    );
+    backdrop.addEventListener('click', (e) => {
+      if (e.target === backdrop) closeSheet();
+    });
+    backdrop.append(panel);
+    $('sheetRoot').replaceChildren(backdrop);
+  }
+  function closeSheet() {
+    $('sheetRoot').replaceChildren();
+  }
+
+  // Confirmation Bottom Sheet (replaces window.confirm)
+  function confirmSheet({ title, desc, okText = 'নিশ্চিত করুন', danger = false, onOk }) {
+    openSheet({
+      title,
+      desc,
+      actions: [
+        el('button', { type: 'button', className: 'btn btn-ghost', onclick: closeSheet }, 'বাতিল'),
+        el('button', {
+          type: 'button',
+          className: danger ? 'btn btn-danger-solid' : 'btn btn-primary',
+          onclick: () => { closeSheet(); onOk(); },
+        }, okText),
+      ],
+    });
+  }
+
+  // Fullscreen Lightbox for chat screenshot
+  function openLightbox() {
+    const lb = el('div', { className: 'lb-backdrop' });
+    const card = el('div', { className: 'lb-card' },
+      el('div', { className: 'ov-head' },
+        el('b', { style: 'flex:1;font-size:14.5px;display:flex;align-items:center;gap:6px' }, 'স্ক্রিনশট প্রিভিউ', nb()),
+        el('button', { type: 'button', className: 'hbtn', ariaLabel: 'বন্ধ', onclick: () => $('overlayRoot').replaceChildren() }, icon('close'))
+      ),
+      mockScreenshotSvg(360, 230),
+      el('div', { className: 'pad', style: 'font-size:12.5px;color:var(--mute);display:flex;justify-content:space-between;align-items:center' },
+        el('span', {}, 'অ্যাপের ভেতরেই ফুল-স্ক্রিন জুম ভিউ'),
+        el('button', { type: 'button', className: 'btn btn-sm btn-tinted', onclick: () => { $('overlayRoot').replaceChildren(); showToast('লাইটবক্স বন্ধ হয়েছে'); } }, 'ঠিক আছে')
+      )
+    );
+    lb.addEventListener('click', (e) => { if (e.target === lb) $('overlayRoot').replaceChildren(); });
+    lb.append(card);
+    $('overlayRoot').replaceChildren(lb);
+  }
+
+  // Inline SVG fake screenshot so image preview is 100% self-contained
+  function mockScreenshotSvg(w = 240, h = 138) {
+    const wrap = el('div', { style: `width:100%;aspect-ratio:${w}/${h};background:linear-gradient(145deg,#182b3a,#0f1a24);padding:12px;display:flex;flex-direction:column;gap:8px;color:#e9f4ff` });
+    wrap.append(
+      el('div', { style: 'display:flex;justify-content:space-between;font-size:11px;opacity:.75' }, el('span', {}, 'স্টক ড্যাশবোর্ড'), el('span', { style: 'color:#38d388' }, '● লাইভ')),
+      el('div', { style: 'display:grid;grid-template-columns:1fr 1fr;gap:7px' },
+        el('div', { style: 'background:rgba(255,255,255,.08);border-radius:10px;padding:8px' }, el('div', { style: 'font-size:10px;opacity:.7' }, 'মোট পণ্য'), el('b', { style: 'font-size:15px' }, '১,২৪৮')),
+        el('div', { style: 'background:rgba(0,194,146,.18);border-radius:10px;padding:8px' }, el('div', { style: 'font-size:10px;opacity:.8' }, 'আজকের বিক্রি'), el('b', { style: 'font-size:15px;color:#38d388' }, '৳৪৮,৫০০'))
+      ),
+      el('div', { style: 'flex:1;background:rgba(255,255,255,.06);border-radius:10px;padding:8px;display:flex;align-items:flex-end;gap:6px' },
+        ...[42, 68, 55, 86, 72, 95].map((pct) => el('div', { style: `flex:1;height:${pct}%;border-radius:5px 5px 2px 2px;background:linear-gradient(180deg,#00c292,#0b5d4a)` }))
+      )
+    );
+    return wrap;
+  }
+
+  // Diff Overlay ("কী বদলেছে")
+  function openDiffOverlay() {
+    const close = () => $('overlayRoot').replaceChildren();
+    const lines = [
+      ['hunk', '@@ -41,7 +41,9 @@ function calcStockTotal(items) {'],
+      ['', '  let total = 0;'],
+      ['del', '- for (const it of items) total += it.qty * it.price;'],
+      ['add', '+ for (const it of items) {'],
+      ['add', '+   const qty = Math.max(0, Number(it.qty) || 0);'],
+      ['add', '+   total += qty * (Number(it.price) || 0);'],
+      ['add', '+ }'],
+      ['', '  return Math.round(total * 100) / 100;'],
+    ];
+    const ov = el('div', { className: 'overlay' },
+      el('div', { className: 'ov-head' },
+        el('button', { type: 'button', className: 'hbtn', ariaLabel: 'পেছনে', onclick: close }, icon('back')),
+        el('div', { className: 'head-mid' }, el('b', { style: 'font-size:15.5px;display:flex;align-items:center;gap:6px' }, '#৪২: কী বদলেছে', nb()))
+      ),
+      el('div', { className: 'ov-body' },
+        el('div', { className: 'card' },
+          el('b', {}, 'স্টক পেজের হিসাব ঠিক করা'),
+          el('div', { style: 'font-size:12.5px;color:var(--mute);margin-top:3px' }, '২টা ফাইল · +৫ লাইন যোগ · −১ লাইন বাদ'),
+          el('div', { className: 'pr-chips' },
+            el('span', { className: 'pill pass' }, '✓ Codex: পাস'),
+            el('span', { className: 'pill pass' }, '✓ Agy: পাস'),
+            el('span', { className: 'pill pass' }, '✓ টেস্ট: পাস')
+          )
+        ),
+        el('div', { className: 'card' },
+          el('div', { style: 'display:flex;justify-content:space-between;align-items:center;font-size:13px' },
+            el('b', {}, 'src/stock/calc.js'),
+            el('span', {}, el('span', { style: 'color:var(--pass);font-weight:700' }, '+৪ '), el('span', { style: 'color:var(--fail);font-weight:700' }, '−১'))
+          ),
+          el('div', { className: 'diff-box' }, ...lines.map(([cls, txt]) => el('div', { className: `diff-line ${cls}` }, txt)))
+        )
+      )
+    );
+    $('overlayRoot').replaceChildren(ov);
+  }
+
+  // Compare Answers Overlay ("উত্তর তুলনা")
+  function openCompareOverlay() {
+    let activeAi = 'claude';
+    const answers = {
+      claude: '১. আগে পপআপ, বোতাম ও টোস্ট ঠিক করব।\n২. হোমে "আপনার কাজ বাকি" সবার উপরে আনব।\n৩. চ্যাটে একটা প্রধান বোতাম আর বাকিগুলো ⋯ মেনুতে রাখব।',
+      codex: '১. একই ডিজাইন সিস্টেম ও বাংলা টাইপোগ্রাফি ঠিক করব।\n২. মোবাইল বটম নেভ ও ফর্ম স্টেট পরিষ্কার করব।\n৩. প্রতিটি ধাপে টেস্ট করে অনুমোদন নেব।',
+      agy: '১. গ্লাস হেডার, PC স্ট্যাটাস পিল ও স্কেলেটন লোডিং যোগ করব।\n২. ছবির লাইটবক্স, রঙিন Diff ও কাস্টম বটম-শিট বানাব।\n৩. সেটিংসকে ৪টি পরিষ্কার কার্ডে ভাগ করব।',
+    };
+    const close = () => $('overlayRoot').replaceChildren();
+    const body = el('div', { className: 'ov-body' });
+    const renderBody = () => {
+      body.replaceChildren(
+        el('div', { className: 'tabs-pill' }, ...['claude', 'codex', 'agy'].map((k) =>
+          el('button', { type: 'button', ariaCurrent: String(activeAi === k), onclick: () => { activeAi = k; renderBody(); } }, WHO[k])
+        )),
+        el('div', { className: 'card' },
+          el('div', { className: `b-who ${activeAi}` }, WHO[activeAi], ' · পরিকল্পনা'),
+          el('pre', { className: 'b-text', style: 'white-space:pre-wrap;font-family:inherit;margin-top:6px' }, answers[activeAi])
+        ),
+        el('button', {
+          type: 'button',
+          className: 'btn btn-primary',
+          style: 'width:100%',
+          onclick: () => confirmSheet({
+            title: `${WHO[activeAi]}-এর প্ল্যানে কাজ শুরু করবেন?`,
+            desc: 'পছন্দের কোড লেখার AI এই প্ল্যান অনুযায়ী কোড লিখতে শুরু করবে।',
+            okText: 'কাজ শুরু করো',
+            onOk: () => { close(); showToast(`${WHO[activeAi]}-এর প্ল্যানে কাজ শুরু হয়েছে`); },
+          }),
+        }, `${WHO[activeAi]}-এর প্ল্যানে কাজ শুরু করো`)
+      );
+    };
+    renderBody();
+    const ov = el('div', { className: 'overlay' },
+      el('div', { className: 'ov-head' },
+        el('button', { type: 'button', className: 'hbtn', ariaLabel: 'পেছনে', onclick: close }, icon('back')),
+        el('div', { className: 'head-mid' }, el('b', { style: 'font-size:15.5px;display:flex;align-items:center;gap:6px' }, 'উত্তর তুলনা', nb()))
+      ),
+      body
+    );
+    $('overlayRoot').replaceChildren(ov);
+  }
+
+  // Mode Picker Bottom Sheet
+  function openModeSheet() {
+    const list = el('div', { className: 'sheet-list' });
+    const renderList = () => {
+      list.replaceChildren(...Object.entries(MODES).map(([key, info]) => {
+        const active = state.mode === key;
+        const chosen = state.modeBy[key];
+        const card = el('div', { className: `mode-opt ${active ? 'on' : ''}` },
+          el('button', {
+            type: 'button',
+            className: 'mode-opt-top',
+            onclick: () => { state.mode = key; renderList(); renderChatDock(); if (state.page === 'new') renderScreen(); },
+          },
+            icon(info.icon),
+            el('div', { style: 'flex:1;min-width:0' },
+              el('b', { style: 'display:block;font-size:14.5px' }, info.name),
+              el('span', { style: 'display:block;font-size:12px;color:var(--mute)' }, info.desc)
+            ),
+            active && icon('check')
+          ),
+          el('div', { className: 'ai-chips' }, ...['claude', 'codex', 'agy'].map((ai) => {
+            const on = chosen.includes(ai);
+            return el('button', {
+              type: 'button',
+              className: `ai-chip ${on ? `on ${ai}` : ''}`,
+              onclick: () => {
+                if (key === 'code') {
+                  state.modeBy[key] = [ai];
+                } else {
+                  const has = chosen.includes(ai);
+                  if (has && chosen.length === 1) return showToast('অন্তত একজন AI চালু রাখতে হবে');
+                  state.modeBy[key] = has ? chosen.filter((x) => x !== ai) : [...chosen, ai];
+                }
+                state.mode = key;
+                renderList();
+                renderChatDock();
+                if (state.page === 'new') renderScreen();
+              },
+            }, WHO[ai]);
+          }))
+        );
+        return card;
+      }));
+    };
+    renderList();
+    openSheet({
+      title: 'কাজের ধরন ও AI বাছাই',
+      desc: 'কোড মোডে একজন AI কাজ করে, বাকি মোডে একাধিক AI বেছে নিতে পারবেন।',
+      body: list,
+      actions: [
+        el('button', { type: 'button', className: 'btn btn-primary', style: 'grid-column:1/-1', onclick: () => { closeSheet(); showToast(`মোড সেট হয়েছে: ${MODES[state.mode].name}`); } }, 'ঠিক আছে'),
+      ],
+    });
+  }
+
+  // Sidebar Drawer with Project Switcher Card
+  function renderDrawer() {
+    if (!state.drawerOpen) { $('drawerRoot').replaceChildren(); return; }
+    const bg = el('div', { className: 'drawer-bg' });
+    const projCard = el('button', {
+      type: 'button',
+      className: 'proj-card',
+      onclick: () => { state.drawerProjOpen = !state.drawerProjOpen; renderDrawer(); },
+    },
+      icon('repo'),
+      el('div', { className: 'pm' }, el('span', {}, 'বর্তমান প্রজেক্ট'), el('b', {}, state.project)),
+      nb(),
+      icon('chev')
+    );
+
+    const projList = state.drawerProjOpen && el('div', { className: 'proj-list' }, ...state.projects.map((p) =>
+      el('button', {
+        type: 'button',
+        className: `proj-opt ${p === state.project ? 'on' : ''}`,
+        onclick: () => { state.project = p; state.drawerProjOpen = false; state.drawerOpen = false; renderAll(); showToast(`প্রজেক্ট বদলেছে: ${p}`); },
+      }, p, p === state.project && icon('check'))
+    ));
+
+    const drawer = el('aside', { className: 'drawer' },
+      el('div', { className: 'brand-row' },
+        el('div', { className: 'brand-ico' }, 'S'),
+        el('div', {}, el('b', { style: 'display:block;font-size:15.5px' }, 'Studio'), el('span', { style: 'font-size:11.5px;color:var(--mute)' }, 'App Automation'))
+      ),
+      projCard,
+      projList,
+      el('button', { type: 'button', className: `ditem ${state.page === 'home' ? 'active' : ''}`, onclick: () => { state.drawerOpen = false; go('home'); } }, icon('home'), 'হোম'),
+      el('button', { type: 'button', className: `ditem ${state.page === 'history' ? 'active' : ''}`, onclick: () => { state.drawerOpen = false; go('history'); } }, icon('history'), 'ইতিহাস'),
+      el('button', { type: 'button', className: `ditem ${state.page === 'audit' ? 'active' : ''}`, onclick: () => { state.drawerOpen = false; go('audit'); } }, icon('audit'), 'অডিট রিপোর্ট'),
+      el('button', { type: 'button', className: `ditem ${state.page === 'settings' ? 'active' : ''}`, onclick: () => { state.drawerOpen = false; go('settings'); } }, icon('settings'), 'সেটিংস'),
+      el('button', {
+        type: 'button',
+        className: 'ditem danger',
+        onclick: () => {
+          state.drawerOpen = false;
+          renderDrawer();
+          confirmSheet({
+            title: 'লগআউট করবেন?',
+            desc: 'এই ডিভাইস থেকে বের হয়ে লগইন স্ক্রিনে চলে যাবেন।',
+            okText: 'লগআউট',
+            danger: true,
+            onOk: () => { go('login'); showToast('লগআউট হয়েছে'); },
+          });
+        },
+      }, icon('out'), 'লগআউট')
+    );
+
+    bg.addEventListener('click', (e) => { if (e.target === bg) { state.drawerOpen = false; renderDrawer(); } });
+    bg.append(drawer);
+    $('drawerRoot').replaceChildren(bg);
+  }
+
+  // Render Header
+  function renderHeader() {
+    const h = $('appHead');
+    if (state.page === 'login') { h.hidden = true; return; }
+    h.hidden = false;
+
+    const isRoot = state.page === 'home' || state.page === 'history';
+    const leftBtn = isRoot
+      ? el('button', { type: 'button', className: 'hbtn', ariaLabel: 'মেনু', onclick: () => { state.drawerOpen = true; renderDrawer(); } }, icon('menu'))
+      : el('button', { type: 'button', className: 'hbtn', ariaLabel: 'পেছনে', onclick: () => go('home') }, icon('back'));
+
+    const titles = {
+      home: state.project,
+      chat: { merge: 'স্টক পেজের হিসাব ঠিক করা', ask: 'বিক্রির রিপোর্টে গরমিল চেক', fail: 'পেমেন্ট ভাউচার প্রিন্ট বাগ', answer: 'Studio পুরো UI আধুনিক করা' }[state.chatScenario],
+      new: 'নতুন কাজ',
+      history: 'ইতিহাস',
+      instructions: 'প্রজেক্টের নির্দেশনা',
+      settings: 'সেটিংস',
+      audit: 'অডিট: হিসাব ও সিকিউরিটি',
+    };
+
+    const pcPill = el('button', {
+      type: 'button',
+      className: 'pc-pill',
+      onclick: () => { state.pcOnline = !state.pcOnline; renderHeader(); showToast(state.pcOnline ? 'PC চালু দেখানো হচ্ছে' : 'PC বন্ধ দেখানো হচ্ছে'); },
+    },
+      el('span', { className: `dot ${state.pcOnline ? 'on' : ''}` }),
+      state.pcOnline ? `PC চালু · ${bnNum(state.busyJobs)}/${bnNum(state.maxJobs)}` : 'PC বন্ধ'
+    );
+
+    const sub = state.page === 'chat'
+      ? el('div', { className: 'head-sub' }, 'আপনি, Claude, Codex, Agy')
+      : el('div', { className: 'head-sub' }, pcPill, state.page === 'home' && nb());
+
+    const rightNodes = [];
+    if (state.page === 'chat') {
+      rightNodes.push(el('button', {
+        type: 'button',
+        className: 'shut-btn',
+        onclick: () => confirmSheet({
+          title: 'এই চ্যাট বন্ধ করবেন?',
+          desc: 'চ্যাট ইতিহাসে চলে যাবে, আর মেসেজ দেওয়া যাবে না। Merge না হওয়া কোডও বাতিল হবে।',
+          okText: 'চ্যাট বন্ধ করো',
+          danger: true,
+          onOk: () => { go('home'); showToast('চ্যাট বন্ধ করে ইতিহাসে রাখা হয়েছে'); },
+        }),
+      }, 'চ্যাট বন্ধ'));
+    }
+    rightNodes.push(el('button', {
+      type: 'button',
+      className: 'hbtn',
+      ariaLabel: 'রিফ্রেশ',
+      onclick: () => {
+        if (state.page === 'home') {
+          state.loadingHome = true;
+          renderScreen();
+          setTimeout(() => { state.loadingHome = false; renderScreen(); showToast('তালিকা আপডেট হয়েছে'); }, 900);
+        } else {
+          showToast('আপডেট হয়েছে');
+        }
+      },
+    }, icon('refresh')));
+
+    h.replaceChildren(leftBtn, el('div', { className: 'head-mid' }, el('h1', { className: 'head-title' }, titles[state.page]), sub), ...rightNodes);
+  }
+
+  // Render Home
+  function renderHome() {
+    const sc = $('screen');
+    const searchInput = el('input', {
+      type: 'search',
+      className: 'field',
+      value: state.filterText,
+      placeholder: 'নাম বা নম্বর খুঁজুন…',
+      oninput: (e) => { state.filterText = e.target.value; renderChatCards(listWrap); },
+    });
+    const aiSel = el('select', {
+      className: 'select-field',
+      ariaLabel: 'কোন AI',
+      onchange: (e) => { state.filterAi = e.target.value; renderChatCards(listWrap); },
+    }, el('option', { value: '' }, 'সব AI'), ...['claude', 'codex', 'agy'].map((a) => el('option', { value: a, selected: state.filterAi === a }, WHO[a])));
+
+    const filterChips = [
+      ['', 'সব', CHATS.length],
+      ['ask', 'অনুমতি', 1],
+      ['merge', 'Merge তৈরি', 1],
+      ['fail', 'ফেল', 1],
+      ['working', 'কাজ চলছে', 1],
+    ];
+    const chipBar = el('div', { className: 'chips-scroll' }, ...filterChips.map(([k, lbl, cnt]) =>
+      el('button', {
+        type: 'button',
+        className: 'fchip',
+        ariaPressed: String(state.filterState === k),
+        onclick: () => { state.filterState = k; renderHome(); },
+      }, lbl, el('span', { className: 'cnt' }, bnNum(cnt)))
+    ));
+
+    const pinBanner = el('button', {
+      type: 'button',
+      className: 'pin-banner',
+      onclick: () => go('instructions'),
+    },
+      el('div', { className: 'pin-ico' }, icon('edit')),
+      el('div', { className: 'pin-mid' },
+        el('b', {}, 'প্রজেক্টের নির্দেশনা', nb()),
+        el('span', {}, 'সেট করা আছে · সব চ্যাটে Claude এটা মেনে চলবে')
+      ),
+      icon('chev')
+    );
+
+    const listWrap = el('div');
+    if (state.loadingHome) {
+      listWrap.append(
+        el('div', { className: 'sec-head' }, el('span', {}, 'লোড হচ্ছে (শিমার স্কেলেটন)'), nb()),
+        ...[1, 2, 3].map(() => el('div', { className: 'skel-card' },
+          el('div', { className: 'skel', style: 'width:42px;height:42px;border-radius:13px;flex:none' }),
+          el('div', { style: 'flex:1;display:grid;gap:7px' },
+            el('div', { className: 'skel', style: 'height:14px;width:68%' }),
+            el('div', { className: 'skel', style: 'height:11px;width:90%' })
+          )
+        ))
+      );
+    } else {
+      renderChatCards(listWrap);
+    }
+
+    sc.replaceChildren(
+      el('div', { className: 'find-wrap' },
+        el('div', { className: 'find-row' }, el('div', { className: 'search-box' }, icon('search'), searchInput), aiSel),
+        chipBar
+      ),
+      pinBanner,
+      listWrap
+    );
+  }
+
+  // ৪২ and 42 find the same task.
+  const searchText = (text) => text.trim().toLowerCase().replace(/[০-৯]/g, (d) => '০১২৩৪৫৬৭৮৯'.indexOf(d));
+
+  function renderChatCards(container) {
+    const q = searchText(state.filterText);
+    const filtered = CHATS.filter((c) =>
+      (!q || `${c.title} #${c.id}`.toLowerCase().includes(q)) &&
+      (!state.filterState || c.state === state.filterState) &&
+      (!state.filterAi || c.ais.includes(state.filterAi))
+    );
+
+    if (!filtered.length) {
+      container.replaceChildren(el('div', { className: 'pad', style: 'text-align:center;color:var(--mute);padding:34px 16px' }, 'এই ফিল্টারে কোনো কাজ পাওয়া যায়নি।'));
+      return;
+    }
+
+    const groups = [
+      ['action', 'আপনার কাজ বাকি', true],
+      ['working', 'চলছে', false],
+      ['other', 'অন্যান্য চ্যাট', false],
+    ];
+    const nodes = [];
+    for (const [gKey, gTitle, isNew] of groups) {
+      const items = filtered.filter((c) => c.group === gKey);
+      if (!items.length) continue;
+      nodes.push(el('div', { className: 'sec-head' }, el('span', {}, gTitle), isNew && nb()));
+      for (const c of items) {
+        const cardCls = `chat-card ${c.state === 'merge' ? 'ready' : c.state === 'ask' ? 'urgent' : ''}`;
+        const avaIcon = c.state === 'merge' ? '✓' : c.state === 'ask' ? '!' : c.state === 'fail' ? '✕' : c.state === 'working' ? '◌' : 'C';
+        nodes.push(el('button', {
+          type: 'button',
+          className: cardCls,
+          // There is no sample chat for work in progress, and another task's chat would confuse.
+          onclick: () => {
+            if (c.state === 'working') return showToast('নমুনা: এখানে চলমান কাজের চ্যাট খুলবে');
+            state.chatScenario = c.kind; go('chat');
+          },
+        },
+          el('div', { className: `c-ava ${c.tone}` }, avaIcon),
+          el('div', { className: 'c-body' },
+            el('div', { className: 'c-top' }, el('b', {}, c.title), el('time', {}, c.time)),
+            el('div', { className: 'c-sub' }, c.sub),
+            el('div', { className: 'c-meta' },
+              el('span', { className: `pill ${c.tone}` }, c.badge),
+              c.pr && el('span', { className: 'pill' }, `PR #${bnNum(c.pr)}`),
+              el('span', { className: 'ai-dots' }, ...c.ais.map((a) => el('span', { className: `ai-tag ${a}` }, WHO[a])))
+            )
+          )
+        ));
+      }
+    }
+    container.replaceChildren(...nodes);
+  }
+
+  // Render Chat Room
+  function renderChat() {
+    const sc = $('screen');
+    const scenarios = [
+      ['merge', 'Merge তৈরি'],
+      ['ask', 'অনুমতি লাগবে'],
+      ['fail', 'ফেল + চলছে'],
+      ['answer', 'উত্তর + ছবি'],
+    ];
+
+    const stateBar = el('div', { className: 'chat-state-bar' }, ...scenarios.map(([k, lbl]) =>
+      el('button', {
+        type: 'button',
+        className: state.chatScenario === k ? 'on' : '',
+        onclick: () => { state.chatScenario = k; renderHeader(); renderChat(); renderChatDock(); },
+      }, lbl)
+    ));
+
+    // Sticky PR summary card
+    let prCard = null;
+    if (state.chatScenario === 'merge') {
+      prCard = el('div', { className: 'pr-sticky' },
+        el('div', { className: 'pr-top' },
+          el('span', { className: 'pr-verdict' },
+            el('span', { style: 'color:var(--pass)' }, state.mergedDone ? '✓ লাইভ হয়েছে (You Merged)' : '✓ সব পাস, Merge করা যায়'),
+            nb()
+          ),
+          el('span', { className: 'pill' }, 'PR #৪২')
+        ),
+        el('div', { className: 'pr-chips' },
+          el('span', { className: 'pill pass' }, '✓ Codex'),
+          el('span', { className: 'pill pass' }, '✓ Agy'),
+          el('span', { className: 'pill pass' }, '✓ টেস্ট')
+        )
+      );
+    } else if (state.chatScenario === 'fail') {
+      prCard = el('div', { className: 'pr-sticky' },
+        el('div', { className: 'pr-top' },
+          el('span', { className: 'pr-verdict' }, el('span', { style: 'color:var(--fail)' }, '✕ টেস্ট ও Codex রিভিউ ফেল'), nb()),
+          el('span', { className: 'pill' }, 'PR #৪৪')
+        ),
+        el('div', { className: 'pr-chips' },
+          el('span', { className: 'pill fail' }, '✕ Codex'),
+          el('span', { className: 'pill pass' }, '✓ Agy'),
+          el('span', { className: 'pill fail' }, '✕ টেস্ট')
+        )
+      );
+    }
+
+    const wall = el('div', { className: 'wall' }, el('div', { className: 'day-pill' }, 'আজ'));
+
+    const addMsg = ({ who, text, time, code, shot }) => {
+      const isMe = who === 'me';
+      const avaLabel = who === 'claude' ? 'Cl' : who === 'codex' ? 'Cx' : 'Ag';
+      const bub = el('div', { className: 'bubble' },
+        !isMe && el('div', { className: `b-who ${who}` }, WHO[who]),
+        shot && el('button', { type: 'button', className: 'b-shot', onclick: openLightbox },
+          mockScreenshotSvg(240, 132),
+          el('div', { style: 'padding:6px 9px;font-size:11.5px;color:var(--mute);display:flex;justify-content:space-between;align-items:center' },
+            el('span', {}, 'বড় করে দেখতে ট্যাপ করুন'), nb()
+          )
+        ),
+        el('p', { className: 'b-text' }, text),
+        code && el('div', { className: 'b-code' },
+          el('div', { className: 'b-code-head' },
+            el('span', {}, 'src/stock/calc.js'),
+            el('button', { type: 'button', className: 'b-copy', onclick: () => showToast('কোড কপি হয়েছে') }, 'কপি')
+          ),
+          el('pre', {}, code)
+        ),
+        el('div', { className: 'b-foot' },
+          el('button', { type: 'button', className: 'b-copy', onclick: () => showToast('বার্তা কপি হয়েছে') }, 'কপি'),
+          el('span', { className: 'b-time' }, time)
+        )
+      );
+      wall.append(el('div', { className: `msg-wrap ${isMe ? 'me' : ''}` },
+        !isMe && el('div', { className: `ai-ava ${who}` }, avaLabel),
+        bub
+      ));
+    };
+
+    if (state.chatScenario === 'merge') {
+      addMsg({ who: 'me', text: 'স্টক পেজে নেগেটিভ সংখ্যা দিলে মোট দাম ভুল আসছে, ঠিক করে দাও।', time: '১০:১৫' });
+      addMsg({
+        who: 'claude',
+        text: 'সমস্যাটা ঠিক করেছি। এখন ০-এর কম সংখ্যা নিলে নিরাপদে ০ ধরা হবে এবং সব টেস্ট পাস করেছে।',
+        code: 'const qty = Math.max(0, Number(it.qty) || 0);\ntotal += qty * (Number(it.price) || 0);',
+        time: '১০:২৯',
+      });
+      addMsg({ who: 'agy', text: 'রিভিউ শেষ — হিসাব ও নিরাপত্তায় কোনো সমস্যা নেই। এখন Merge করতে পারবেন।', time: '১০:৩২' });
+    } else if (state.chatScenario === 'ask') {
+      addMsg({ who: 'me', text: 'গতকালের বিক্রির রিপোর্টে ৪৫০ টাকা কম দেখাচ্ছে কেন, চেক করো।', time: '০৯:৪৪' });
+      addMsg({ who: 'claude', text: 'কোড দেখে সব ঠিক মনে হচ্ছে। আসল কারণ বের করতে গতকালের রিটার্ন টেবিলটা একবার পড়ে দেখতে হবে।', time: '০৯:৪৯' });
+      if (!state.dataAllowed) {
+        wall.append(el('div', { className: 'perm-card' },
+          el('div', { style: 'display:flex;align-items:center;gap:6px;font-weight:750;font-size:14px;color:var(--wait)' }, icon('lock'), 'ডেটা দেখার অনুমতি দরকার', nb()),
+          el('p', { style: 'font-size:13px;color:var(--mute);margin:6px 0 10px' }, 'Claude শুধু পড়ার জন্য ১৫ মিনিট ডেটাবেস দেখতে পারবে। কোনো কিছু বদলাতে পারবে না।'),
+          el('button', {
+            type: 'button',
+            className: 'btn btn-primary btn-sm',
+            onclick: () => confirmSheet({
+              title: 'আসল ডেটাবেস পড়ার অনুমতি দেবেন?',
+              desc: 'Claude একটা উত্তরের জন্য ১৫ মিনিটের মধ্যে শুধু ডেটা পড়তে পারবে। উত্তর শুধু এই অ্যাপে থাকবে।',
+              okText: 'অনুমতি দাও',
+              onOk: () => { state.dataAllowed = true; renderChat(); showToast('অনুমতি দেওয়া হয়েছে — Claude চেক করছে'); },
+            }),
+          }, 'অনুমতি দাও')
+        ));
+      } else {
+        addMsg({ who: 'claude', text: '🔒 গোপন উত্তর: ইনভয়েস #১০৪২-এ ৪৫০ টাকা রিটার্ন এন্ট্রি হয়েছে, তাই নিট বিক্রি ঠিকই আছে।', time: '০৯:৫৩' });
+      }
+    } else if (state.chatScenario === 'fail') {
+      addMsg({ who: 'me', text: 'পেমেন্ট ভাউচার প্রিন্ট করার সময় তারিখ ভেঙে যাচ্ছে।', time: 'গতকাল' });
+      addMsg({ who: 'codex', text: 'রিভিউয়ে সমস্যা: প্রিন্ট ফাংশনে তারিখ ফরম্যাটার খালি ভ্যালু পেলে ক্র্যাশ করছে।', time: 'গতকাল' });
+      if (!state.stoppedWork) {
+        wall.append(el('div', { className: 'msg-wrap' },
+          el('div', { className: 'ai-ava claude' }, 'Cl'),
+          el('div', { className: 'bubble' },
+            el('div', { className: 'b-who claude' }, 'Claude', nb()),
+            el('div', { style: 'display:flex;align-items:center;font-size:13.5px;color:var(--mute)' },
+              el('span', { className: 'dots-anim' }, el('i'), el('i'), el('i')),
+              'রিভিউয়ের সমস্যা ঠিক করছে…'
+            ),
+            el('button', {
+              type: 'button',
+              className: 'btn btn-danger btn-sm',
+              style: 'margin-top:8px',
+              onclick: () => confirmSheet({
+                title: 'Claude-এর কাজ থামাবেন?',
+                desc: 'চলমান কাজটি এখনই থেমে যাবে।',
+                okText: 'থামাও',
+                danger: true,
+                onOk: () => { state.stoppedWork = true; renderChat(); showToast('Claude-এর কাজ থামানো হয়েছে'); },
+              }),
+            }, 'থামাও')
+          )
+        ));
+      }
+    } else {
+      addMsg({ who: 'me', text: 'Studio-র নতুন ড্যাশবোর্ড কেমন হবে, প্ল্যান আর স্ক্রিনশট দেখাও।', time: 'গতকাল' });
+      addMsg({ who: 'agy', text: 'নতুন কার্ড লেআউট ও লাইটবক্স প্রিভিউ বানিয়েছি। ছবির ওপর ট্যাপ করে বড় করে দেখতে পারবেন।', shot: true, time: 'গতকাল' });
+      addMsg({ who: 'claude', text: 'আমার প্ল্যানও তৈরি। নিচে "উত্তর তুলনা" চেপে দুজনের প্ল্যান পাশাপাশি মিলিয়ে দেখুন।', time: 'গতকাল' });
+    }
+
+    for (const m of state.extraMsgs[state.chatScenario]) addMsg(m);
+
+    sc.replaceChildren(...[stateBar, prCard, wall].filter(Boolean));
+  }
+
+  // Render Chat Dock (Actions + Composer)
+  function renderChatDock() {
+    const dock = $('chatDock');
+    const showDock = state.page === 'chat' || state.page === 'new';
+    dock.hidden = !showDock;
+    if (!showDock) return;
+
+    const nodes = [];
+    if (state.page === 'chat') {
+      const acts = el('div', { className: 'acts-row' });
+      if (state.chatScenario === 'merge') {
+        acts.append(
+          el('button', { type: 'button', className: 'btn btn-tinted', onclick: openDiffOverlay }, 'কী বদলেছে'),
+          state.mergedDone
+            ? el('button', {
+              type: 'button',
+              className: 'btn btn-danger',
+              onclick: () => confirmSheet({
+                title: 'আগের অবস্থায় ফেরাবেন?',
+                desc: '#৪২-এর আগের অবস্থায় লাইভ অ্যাপ ফিরে যাবে। ডেটাবেসের বদল ফিরবে না।',
+                okText: 'ফেরাও',
+                danger: true,
+                onOk: () => { state.mergedDone = false; renderChat(); renderChatDock(); showToast('আগের অবস্থায় ফেরানো হয়েছে'); },
+              }),
+            }, 'আগের অবস্থায় ফেরাও')
+            : el('button', {
+              type: 'button',
+              className: 'btn btn-primary',
+              onclick: () => confirmSheet({
+                title: '#৪২ লাইভ অ্যাপে Merge করবেন?',
+                desc: 'সব রিভিউ ও টেস্ট পাস করেছে। এতে মূল ব্রাঞ্চ ও লাইভ অ্যাপ বদলে যাবে।',
+                okText: '✓ Merge করুন',
+                onOk: () => { state.mergedDone = true; renderChat(); renderChatDock(); showToast('সফলভাবে লাইভে Merge হয়েছে!'); },
+              }),
+            }, icon('check'), 'Merge')
+        );
+      } else if (state.chatScenario === 'fail') {
+        acts.append(
+          el('button', { type: 'button', className: 'btn btn-tinted', onclick: openDiffOverlay }, 'কী বদলেছে'),
+          el('button', {
+            type: 'button',
+            className: 'btn btn-primary',
+            onclick: () => confirmSheet({
+              title: 'Claude-কে ঠিক করতে ডাকবেন?',
+              desc: 'রিভিউয়ের সমস্যাগুলো যাচাই করে Claude নতুন করে কোড ঠিক করবে।',
+              okText: 'ডাকো',
+              onOk: () => { state.stoppedWork = false; renderChat(); showToast('Claude-কে ডাকা হয়েছে'); },
+            }),
+          }, 'Claude-কে ডাকো')
+        );
+      } else if (state.chatScenario === 'answer') {
+        acts.append(
+          el('button', { type: 'button', className: 'btn btn-tinted', onclick: openCompareOverlay }, 'উত্তর তুলনা'),
+          el('button', {
+            type: 'button',
+            className: 'btn btn-primary',
+            onclick: () => confirmSheet({
+              title: 'এই প্ল্যানে কাজ শুরু করবেন?',
+              desc: `${WHO[state.modeBy.code[0]]} এই প্ল্যান অনুযায়ী কোড লেখা শুরু করবে।`,
+              okText: 'শুরু করো',
+              onOk: () => showToast('প্ল্যান অনুযায়ী কোড লেখা শুরু হয়েছে'),
+            }),
+          }, 'প্ল্যানে কাজ শুরু')
+        );
+      } else {
+        acts.append(
+          el('button', {
+            type: 'button',
+            className: 'btn btn-primary',
+            onclick: () => confirmSheet({
+              title: 'আসল ডেটাবেস পড়ার অনুমতি দেবেন?',
+              desc: 'Claude শুধু ১৫ মিনিটের জন্য ডেটা পড়তে পারবে।',
+              okText: 'অনুমতি দাও',
+              onOk: () => { state.dataAllowed = true; renderChat(); showToast('অনুমতি দেওয়া হয়েছে'); },
+            }),
+          }, 'ডেটা দেখতে দাও')
+        );
+      }
+
+      // Secondary overflow menu button (⋯) keeps bottom clean on small phones
+      acts.append(el('button', {
+        type: 'button',
+        className: 'btn btn-more',
+        ariaLabel: 'আরও কাজ',
+        onclick: () => openSheet({
+          title: 'আরও কাজ',
+          desc: 'অতিরিক্ত অপশনগুলো এক জায়গায় সাজানো।',
+          body: el('div', { className: 'sheet-list' },
+            el('button', {
+              type: 'button',
+              className: 'btn',
+              onclick: () => confirmSheet({
+                title: 'প্রিভিউ খুলবেন?',
+                desc: 'প্রিভিউ আসল ডেটাবেসেই চলে। সেখানে কিছু সেভ বা মুছলে সত্যি সত্যি হবে।',
+                okText: 'প্রিভিউ খুলুন',
+                onOk: () => showToast('নমুনা: প্রিভিউ ওপেন হতো'),
+              }),
+            }, 'লাইভ প্রিভিউ দেখুন'),
+            el('button', { type: 'button', className: 'btn', onclick: () => { closeSheet(); openCompareOverlay(); } }, 'AI-দের উত্তর তুলনা'),
+            el('button', {
+              type: 'button',
+              className: 'btn btn-danger',
+              onclick: () => confirmSheet({
+                title: 'এই PR বাতিল করবেন?',
+                desc: 'Merge না হওয়া কোড বাতিল হবে, তবে চ্যাট খোলা থাকবে।',
+                okText: 'বাতিল করো',
+                danger: true,
+                onOk: () => showToast('PR বাতিল করা হয়েছে'),
+              }),
+            }, 'PR বাতিল করো')
+          ),
+        }),
+      }, icon('more')));
+
+      nodes.push(acts);
+    }
+
+    // What is being typed stays when the mode or the AI changes.
+    const input = el('textarea', { rows: 1, placeholder: MODES[state.mode].hint, value: dock.querySelector('textarea')?.value || '' });
+    input.addEventListener('input', () => {
+      input.style.height = 'auto';
+      input.style.height = `${Math.min(input.scrollHeight, 92)}px`;
+    });
+
+    const chosenAis = state.modeBy[state.mode];
+    const aiText = chosenAis.length === 3 ? 'সবাই' : chosenAis.map((n) => WHO[n]).join(', ');
+
+    const sendMsg = () => {
+      const txt = input.value.trim();
+      if (!txt) return showToast('আগে কিছু লিখুন');
+      if (state.page === 'new') {
+        state.chatScenario = 'merge';
+        state.extraMsgs.merge.push({ who: 'me', text: txt, time: 'এইমাত্র' });
+        input.value = '';
+        go('chat');
+        showToast(`নতুন কাজ পাঠানো হয়েছে (${MODES[state.mode].name})`);
+      } else {
+        state.extraMsgs[state.chatScenario].push({ who: 'me', text: txt, time: 'এইমাত্র' });
+        input.value = '';
+        input.style.height = 'auto';
+        renderChat();
+        showToast('মেসেজ পাঠানো হয়েছে');
+      }
+    };
+
+    const composer = el('div', { className: 'composer' },
+      input,
+      el('div', { className: 'comp-bar' },
+        el('button', { type: 'button', className: 'comp-ico', ariaLabel: 'ছবি যোগ করুন', onclick: () => showToast('নমুনা: গ্যালারি থেকে ছবি বাছা যাবে') }, icon('image')),
+        el('button', { type: 'button', className: 'comp-mode', onclick: openModeSheet },
+          icon(MODES[state.mode].icon),
+          el('span', { className: 'mode-text' }, `${MODES[state.mode].name} · ${aiText} ▾`)
+        ),
+        el('button', { type: 'button', className: 'comp-send', ariaLabel: 'পাঠান', onclick: sendMsg }, icon('send'))
+      )
+    );
+    nodes.push(composer);
+    dock.replaceChildren(...nodes);
+  }
+
+  // Render New Task (Quick-Start Cards)
+  function renderNewTask() {
+    const sc = $('screen');
+    const qsColors = { code: 'claude', plan: 'wait', mockup: 'agy', audit: 'codex' };
+    sc.replaceChildren(el('div', { className: 'pad' },
+      el('div', { className: 'card', style: 'text-align:center;padding:18px 14px' },
+        el('div', { style: 'display:inline-flex;align-items:center;gap:6px;margin-bottom:6px' }, el('b', { style: 'font-size:16px' }, 'আজ কী কাজ করবেন?'), nb()),
+        el('div', { style: 'font-size:13px;color:var(--mute)' }, 'নিচ থেকে একটা ধরন বেছে নিন, তারপর সহজ বাংলায় লিখে পাঠান।')
+      ),
+      el('div', { className: 'qs-grid' }, ...Object.entries(MODES).map(([k, info]) => {
+        const tone = qsColors[k];
+        return el('button', {
+          type: 'button',
+          className: `qs-card ${state.mode === k ? 'active' : ''}`,
+          onclick: () => { state.mode = k; renderNewTask(); renderChatDock(); showToast(`মোড বাছা হয়েছে: ${info.name}`); },
+        },
+          el('div', { className: `qs-ico pill ${tone}` }, icon(info.icon)),
+          el('b', {}, info.name),
+          el('span', {}, info.desc)
+        );
+      }))
+    ));
+  }
+
+  // Render History
+  function renderHistory() {
+    const sc = $('screen');
+    const search = el('input', {
+      type: 'search',
+      className: 'field',
+      value: state.histSearch,
+      placeholder: 'পুরনো কাজ বা PR নম্বর খুঁজুন…',
+      oninput: (e) => { state.histSearch = e.target.value; renderHistoryList(list); },
+    });
+    const chips = el('div', { className: 'chips-scroll' }, ...[['', 'সব'], ['live', 'লাইভ হয়েছে'], ['merge', 'Merge বাকি'], ['cancelled', 'বাতিল']].map(([k, lbl]) =>
+      el('button', { type: 'button', className: 'fchip', ariaPressed: String(state.histFilter === k), onclick: () => { state.histFilter = k; renderHistory(); } }, lbl)
+    ));
+    const list = el('div');
+    renderHistoryList(list);
+    sc.replaceChildren(
+      el('div', { className: 'find-wrap' }, el('div', { className: 'search-box' }, icon('search'), search), chips),
+      list
+    );
+  }
+
+  function renderHistoryList(container) {
+    const q = searchText(state.histSearch);
+    const rows = HISTORY.filter((r) => (!q || `${r.title} #${r.pr}`.toLowerCase().includes(q)) && (!state.histFilter || r.state === state.histFilter));
+    const nodes = [];
+    for (const grp of ['আজ', 'আগে']) {
+      const items = rows.filter((r) => r.group === grp);
+      if (!items.length) continue;
+      nodes.push(el('div', { className: 'sec-head' }, el('span', {}, grp), grp === 'আজ' && nb()));
+      for (const r of items) {
+        const mark = r.state === 'live' ? '✓' : r.state === 'merge' ? '…' : '✕';
+        nodes.push(el('button', {
+          type: 'button',
+          className: 'chat-card',
+          onclick: () => showToast('নমুনা: এখানে পুরনো চ্যাট খুলবে'),
+        },
+          el('div', { className: `c-ava ${r.tone}` }, mark),
+          el('div', { className: 'c-body' },
+            el('div', { className: 'c-top' }, el('b', {}, r.title), el('time', {}, r.time)),
+            el('div', { className: 'c-meta' },
+              el('span', { className: `pill ${r.tone}` }, r.badge),
+              el('span', { className: 'pill' }, `PR #${bnNum(r.pr)}`)
+            )
+          )
+        ));
+      }
+    }
+    container.replaceChildren(...(nodes.length ? nodes : [el('div', { className: 'pad', style: 'text-align:center;color:var(--mute)' }, 'কোনো ইতিহাস পাওয়া যায়নি।')]));
+  }
+
+  // Render Project Instructions
+  function renderInstructions() {
+    const sc = $('screen');
+    const counter = el('span', { style: 'font-size:12px;color:var(--mute)' }, `${bnNum(state.instrText.length)} / ৮,০০০ অক্ষর`);
+    const area = el('textarea', {
+      className: 'field',
+      rows: 7,
+      maxLength: 8000,
+      value: state.instrText,
+      oninput: (e) => { state.instrText = e.target.value; counter.textContent = `${bnNum(state.instrText.length)} / ৮,০০০ অক্ষর`; },
+    });
+
+    sc.replaceChildren(el('div', { className: 'pad' },
+      el('div', { className: 'card' },
+        el('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px' },
+          el('b', { style: 'display:flex;align-items:center;gap:6px' }, 'AI প্রম্পট হেল্পার', nb()),
+          el('button', { type: 'button', className: 'btn btn-tinted btn-sm', onclick: () => showToast('প্রম্পট কপি হয়েছে') }, icon('copy'), 'প্রম্পট কপি')
+        ),
+        el('p', { style: 'font-size:12.5px;color:var(--mute);margin:0' }, 'প্রম্পট কপি করে Claude-কে দিন; উত্তরটা নিচের ঘরে বসিয়ে সেভ করলেই সব চ্যাটে প্রযোজ্য হবে।')
+      ),
+      el('div', { className: 'card' },
+        el('div', { style: 'display:flex;justify-content:space-between;align-items:center;margin-bottom:8px' },
+          el('b', {}, 'নির্দেশনা এডিটর'),
+          el('span', { style: 'display:inline-flex;align-items:center;gap:6px' }, counter, nb())
+        ),
+        area,
+        el('button', {
+          type: 'button',
+          className: 'btn btn-primary',
+          style: 'width:100%;margin-top:10px',
+          onclick: () => showToast('প্রজেক্টের নির্দেশনা সেভ হয়েছে'),
+        }, 'সেভ করো')
+      )
+    ));
+  }
+
+  // Render Settings (4 grouped cards)
+  function renderSettings() {
+    const sc = $('screen');
+    const makeSwitch = (key, title, desc, confirmOn = false) => el('button', {
+      type: 'button',
+      className: 'set-row',
+      role: 'switch',
+      ariaChecked: String(state.settings[key]),
+      onclick: () => {
+        const next = !state.settings[key];
+        if (confirmOn && next) {
+          confirmSheet({
+            title: 'অটো মার্জ চালু করবেন?',
+            desc: 'রিভিউ ও টেস্ট পাস করলে সব প্রজেক্টের PR নিজে থেকেই লাইভে চলে যাবে। টাকা, ডেটাবেস ও পারমিশনের বদলে আপনার Merge লাগবে।',
+            okText: 'চালু করো',
+            onOk: () => { state.settings[key] = true; renderSettings(); showToast('অটো মার্জ চালু হয়েছে'); },
+          });
+        } else {
+          state.settings[key] = next;
+          renderSettings();
+          showToast(`${title}: ${next ? 'চালু' : 'বন্ধ'}`);
+        }
+      },
+    }, el('div', { className: 'sb' }, el('b', {}, title), el('span', {}, desc)), el('span', { className: 'switch' }));
+
+    const themeGroups = Object.entries(THEMES).flatMap(([gTitle, map]) => [
+      el('div', { style: 'font-size:12px;color:var(--mute);margin-top:4px' }, gTitle),
+      el('div', { className: 'theme-grid' }, ...Object.entries(map).map(([k, name]) => {
+        const b = el('button', {
+          type: 'button',
+          className: 'theme-btn',
+          ariaPressed: String(state.theme === k),
+          onclick: () => { applyTheme(k); renderSettings(); showToast(`থিম: ${name}`); },
+        }, el('span', { className: 'theme-sw' }), name);
+        b.dataset.theme = k;
+        return b;
+      })),
+    ]);
+
+    sc.replaceChildren(el('div', { className: 'pad' },
+      el('div', { className: 'set-group' },
+        el('div', { className: 'set-gtitle' }, '১. অটোমেশন', nb()),
+        makeSwitch('autoAll', 'অটো মার্জ (মূল সুইচ)', 'সব প্রজেক্টের জন্য। রিভিউ পাস করলে নিজে থেকে লাইভে যাবে।', true),
+        makeSwitch('autoProj', `${state.project}-এ অটো মার্জ`, 'মূল সুইচ চালু থাকলেই এটা কাজ করবে।')
+      ),
+      el('div', { className: 'set-group' },
+        el('div', { className: 'set-gtitle' }, '২. নোটিফিকেশন'),
+        makeSwitch('push', 'ফোনে নোটিফিকেশন', 'অনুমতি, Merge বা ফেল হলে সাথে সাথে জানাবে।'),
+        makeSwitch('nMerge', 'Merge তৈরি হলে খবর', 'সব রিভিউ ও টেস্ট পাস করলে নোটিফিকেশন।')
+      ),
+      el('div', { className: 'set-group' },
+        el('div', { className: 'set-gtitle' }, '৩. প্রজেক্ট ও অডিট'),
+        el('button', { type: 'button', className: 'set-row', onclick: () => go('audit') },
+          el('div', { className: 'sb' }, el('b', {}, 'পুরনো অডিট রিপোর্ট'), el('span', {}, 'আগের সব নিরাপত্তা ও হিসাব যাচাই দেখুন')),
+          icon('chev')
+        ),
+        el('button', { type: 'button', className: 'set-row', onclick: () => go('instructions') },
+          el('div', { className: 'sb' }, el('b', {}, 'প্রজেক্টের নির্দেশনা'), el('span', {}, 'Claude-এর কাজের নিয়ম বদলান')),
+          icon('chev')
+        )
+      ),
+      el('div', { className: 'set-group' },
+        el('div', { className: 'set-gtitle' }, '৪. থিম ও নিরাপত্তা', nb()),
+        ...themeGroups,
+        el('button', {
+          type: 'button',
+          className: 'btn btn-danger',
+          style: 'width:100%;margin:8px 0 6px',
+          onclick: () => confirmSheet({
+            title: 'সব ডিভাইস থেকে লগআউট করবেন?',
+            desc: 'সব ফোন ও কম্পিউটার থেকে লগআউট হয়ে যাবে এবং আবার পাসওয়ার্ড দিতে হবে।',
+            okText: 'সব ডিভাইস লগআউট',
+            danger: true,
+            onOk: () => { go('login'); showToast('সব ডিভাইস থেকে লগআউট হয়েছে'); },
+          }),
+        }, icon('out'), 'সব ডিভাইস থেকে লগআউট')
+      )
+    ));
+  }
+
+  // Render Audit Report
+  function renderAudit() {
+    const sc = $('screen');
+    const counts = { HIGH: 2, MEDIUM: 2, LOW: 1 };
+    const cards = AUDIT_ITEMS.map((it) => el('div', { className: 'card' },
+      el('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px' },
+        el('span', { className: `pill ${it.tone}` }, it.label),
+        el('span', { className: `ai-tag ${it.who}` }, WHO[it.who])
+      ),
+      el('div', { style: 'font-size:12px;color:var(--mute);font-family:ui-monospace,monospace;margin-bottom:4px' }, it.file),
+      el('div', { style: 'font-size:13.5px;margin-bottom:10px' }, it.text),
+      el('button', {
+        type: 'button',
+        className: 'btn btn-tinted btn-sm',
+        onclick: () => confirmSheet({
+          title: 'এই সমস্যা ঠিক করতে Claude-কে কাজ দেবেন?',
+          desc: `${it.file}-এর সমস্যাটি যাচাই করে ঠিক করার জন্য নতুন চ্যাট খুলবে।`,
+          okText: 'ঠিক করতে দাও',
+          onOk: () => { state.chatScenario = 'merge'; go('chat'); showToast('সমস্যা ঠিক করার কাজ শুরু হয়েছে'); },
+        }),
+      }, 'ঠিক করো')
+    ));
+
+    const chatBubbles = AUDIT_ITEMS.map((it, idx) => {
+      const avaLabel = it.who === 'codex' ? 'Cx' : 'Ag';
+      return el('div', { className: 'msg-wrap' },
+        el('div', { className: `ai-ava ${it.who}` }, avaLabel),
+        el('div', { className: 'bubble' },
+          el('div', { className: `b-who ${it.who}` }, WHO[it.who], el('span', { className: `pill ${it.tone}`, style: 'margin-left:4px' }, it.label)),
+          el('div', { style: 'font-size:12px;color:var(--mute);font-family:ui-monospace,monospace;margin-bottom:3px' }, it.file),
+          el('p', { className: 'b-text' }, it.text),
+          el('div', { className: 'b-foot' },
+            el('button', {
+              type: 'button',
+              className: 'btn btn-tinted btn-sm',
+              onclick: () => confirmSheet({
+                title: 'এই সমস্যা ঠিক করতে Claude-কে কাজ দেবেন?',
+                desc: `${it.file}-এর সমস্যাটি যাচাই করে ঠিক করার জন্য নতুন চ্যাট খুলবে।`,
+                okText: 'ঠিক করতে দাও',
+                onOk: () => { state.chatScenario = 'merge'; go('chat'); showToast('সমস্যা ঠিক করার কাজ শুরু হয়েছে'); },
+              }),
+            }, 'ঠিক করো'),
+            el('span', { className: 'b-time' }, `১০:${bnNum(12 + idx * 3)}`)
+          )
+        )
+      );
+    });
+
+    sc.replaceChildren(el('div', { className: 'pad' },
+      el('div', { style: 'display:flex;align-items:center;justify-content:space-between;margin-bottom:8px' },
+        el('b', { style: 'font-size:13.5px' }, 'অডিট সারাংশ'), nb()
+      ),
+      el('div', { className: 'audit-sum' },
+        el('div', { className: 'audit-stat' }, el('strong', { style: 'color:var(--fail)' }, bnNum(counts.HIGH)), el('span', {}, 'গুরুতর')),
+        el('div', { className: 'audit-stat' }, el('strong', { style: 'color:var(--wait)' }, bnNum(counts.MEDIUM)), el('span', {}, 'মাঝারি')),
+        el('div', { className: 'audit-stat' }, el('strong', { style: 'color:var(--pass)' }, bnNum(counts.LOW)), el('span', {}, 'ছোট'))
+      ),
+      el('div', { className: 'tabs-pill' },
+        el('button', { type: 'button', ariaCurrent: String(state.auditTab === 'summary'), onclick: () => { state.auditTab = 'summary'; renderAudit(); } }, 'সারাংশ'),
+        el('button', { type: 'button', ariaCurrent: String(state.auditTab === 'chat'), onclick: () => { state.auditTab = 'chat'; renderAudit(); } }, 'চ্যাট ভিউ')
+      ),
+      ...(state.auditTab === 'summary' ? cards : chatBubbles)
+    ));
+  }
+
+  // Render Login
+  function renderLogin() {
+    const sc = $('screen');
+    const passInput = el('input', {
+      type: state.showPass ? 'text' : 'password',
+      className: 'field',
+      placeholder: 'পাসওয়ার্ড লিখুন',
+    });
+    const form = el('form', {
+      className: 'login-card',
+      onsubmit: (e) => { e.preventDefault(); go('home'); showToast('স্বাগতম! লগইন সফল হয়েছে'); },
+    },
+      nb(true),
+      el('div', { className: 'login-logo' }, icon('spark')),
+      el('h2', { style: 'text-align:center;margin:0 0 4px;font-size:20px' }, 'App Automation'),
+      el('p', { style: 'text-align:center;margin:0 0 18px;font-size:13px;color:var(--mute)' }, 'চালিয়ে যেতে আপনার পাসওয়ার্ড দিন'),
+      el('div', { className: 'pass-wrap' },
+        passInput,
+        el('button', {
+          type: 'button',
+          className: 'eye-btn',
+          ariaLabel: state.showPass ? 'পাসওয়ার্ড লুকান' : 'পাসওয়ার্ড দেখুন',
+          onclick: () => { state.showPass = !state.showPass; renderLogin(); },
+        }, icon(state.showPass ? 'eyeOff' : 'eye'))
+      ),
+      el('button', { type: 'submit', className: 'btn btn-primary', style: 'width:100%' }, 'ঢুকুন')
+    );
+    sc.replaceChildren(el('div', { className: 'login-wrap' }, form));
+  }
+
+  const PAGES = {
+    home: renderHome,
+    chat: renderChat,
+    new: renderNewTask,
+    history: renderHistory,
+    instructions: renderInstructions,
+    settings: renderSettings,
+    audit: renderAudit,
+    login: renderLogin,
+  };
+
+  function renderScreen() {
+    const sc = $('screen');
+    sc.classList.toggle('is-chat', state.page === 'chat' || state.page === 'new');
+    const fn = Object.hasOwn(PAGES, state.page) ? PAGES[state.page] : renderHome;
+    fn();
+  }
+
+  function renderChrome() {
+    // Mockup tabs
+    $('mbarTabs').replaceChildren(...PAGE_TABS.map(([key, label]) =>
+      el('button', {
+        type: 'button',
+        ariaCurrent: state.page === key ? 'page' : 'false',
+        onclick: () => go(key),
+      }, label)
+    ));
+
+    // Bottom nav & FAB
+    const showNav = state.page === 'home' || state.page === 'history';
+    $('bnav').hidden = !showNav;
+    if (showNav) {
+      $('bnav').replaceChildren(
+        el('button', { type: 'button', ariaCurrent: state.page === 'home' ? 'page' : 'false', onclick: () => go('home') }, icon('home'), el('span', {}, 'হোম')),
+        el('button', { type: 'button', ariaCurrent: state.page === 'history' ? 'page' : 'false', onclick: () => go('history') }, icon('history'), el('span', {}, 'ইতিহাস'))
+      );
+    }
+
+    $('fab').hidden = state.page !== 'home';
+    $('fab').replaceChildren(icon('plus'));
+    $('fab').onclick = () => go('new');
+  }
+
+  function go(next) {
+    state.page = Object.hasOwn(PAGES, next) ? next : 'home';
+    closeSheet();
+    $('overlayRoot').replaceChildren();
+    renderAll();
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }
+
+  function renderAll() {
+    renderChrome();
+    renderHeader();
+    renderScreen();
+    renderChatDock();
+    renderDrawer();
+  }
+
+  // Top mockup bar buttons
+  $('toggleNewBtn').onclick = () => {
+    state.hideNew = !state.hideNew;
+    document.body.classList.toggle('hide-new', state.hideNew);
+    $('toggleNewBtn').textContent = state.hideNew ? 'নতুন চিহ্ন: বন্ধ' : 'নতুন চিহ্ন: চালু';
+    $('toggleNewBtn').classList.toggle('on', !state.hideNew);
+  };
+
+  $('quickThemeBtn').onclick = () => {
+    const idx = (THEME_ORDER.indexOf(state.theme) + 1) % THEME_ORDER.length;
+    applyTheme(THEME_ORDER[idx]);
+    if (state.page === 'settings') renderSettings();
+    showToast('থিম বদলানো হয়েছে');
+  };
+
+  // Safe Escape key close
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if ($('sheetRoot').childElementCount) return closeSheet();
+    if ($('overlayRoot').childElementCount) return $('overlayRoot').replaceChildren();
+    if (state.drawerOpen) { state.drawerOpen = false; renderDrawer(); }
+  });
+
+  // Safe hash initialization (Object.hasOwn prevents prototype crashes)
+  const initialHash = location.hash.slice(1);
+  if (Object.hasOwn(PAGES, initialHash)) state.page = initialHash;
+
+  applyTheme('dark');
+  renderAll();
+})();
+</script>
+</body>
+</html>
