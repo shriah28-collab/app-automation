@@ -1,10 +1,10 @@
 import page from './index.html';
-import { gh, ghJson, reviewPr, callClaude, isOwn, pickRepo, listRepos } from './github.js';
+import { gh, ghJson, ghAll, reviewPr, callClaude, isOwn, pickRepo, listRepos } from './github.js';
 import { login, loggedIn } from './auth.js';
 import { AREAS, listAudits, readAudit, createAudit, createFullAudit, running, cancelAudits } from './audit.js';
 import { autoMerge, autoOn, setAuto, prHold } from './auto.js';
 import { readChat, sendChat } from './chat.js';
-import { createTask, findTask, readTask, sendTask, closeIssue, listChats } from './tasks.js';
+import { createTask, findTask, readTask, sendTask, closeIssue, listChats, taskPr, taskState } from './tasks.js';
 import { preview, revert } from './release.js';
 import { publicKey, subscribe, unsubscribe } from './push.js';
 import { checkNews } from './news.js';
@@ -38,6 +38,18 @@ const icon =
 
 const json = (data, status = 200, headers = {}) =>
   Response.json(data, { status, headers: { ...SECURITY, ...headers } });
+
+// A chat needs many GitHub reads. They are started together, and env.memo hands them to the code below.
+function warm(env, main, number) {
+  const jobs = [
+    ghAll(env, `/issues/${number}/comments`),
+    autoOn(main),
+    pcStatus(main),
+    taskPr(env, number).then((pr) => pr && Promise.all([reviewPr(env, pr), preview(env, pr), prHold(env, pr)])),
+  ];
+  // A failure shows up again where the result is used.
+  for (const job of jobs) job.catch(() => {});
+}
 
 // The text of a task message, with its screenshot already stored.
 async function taskMessage(env, request) {
@@ -152,8 +164,16 @@ async function api(env, request, url) {
   }
   const task = url.pathname.match(/^\/api\/tasks\/(\d+)(\/chat|\/close|\/data)?$/);
   if (task) {
+    const quick = !post && !task[2] && url.searchParams.has('quick');
+    if (!post && !task[2] && !quick) warm(env, main, task[1]);
+    // The quick answer is only the chat itself, so the screen fills while the rest is read.
+    if (quick) ghAll(env, `/issues/${task[1]}/comments`).catch(() => {});
     const issue = await findTask(env, task[1]);
     if (!issue) return json({ error: 'Not found' }, 404);
+    if (quick) {
+      const { messages } = taskState(issue, await ghAll(env, `/issues/${issue.number}/comments`), main.TARGET_REPO.split('/')[0]);
+      return json({ number: issue.number, title: issue.title.slice(7), open: issue.state === 'open', working: false, waiting: [], messages, pr: null, partial: true });
+    }
     if (!post && !task[2]) {
       const { pr, ...data } = await readTask(env, issue);
       // Data belongs to the main repository only; private answers join the chat here.
@@ -263,7 +283,7 @@ export default {
     const url = new URL(request.url);
     if (url.pathname.startsWith('/api/')) {
       try {
-        return await api(env, request, url);
+        return await api({ ...env, memo: new Map() }, request, url);
       } catch (e) {
         return json({ error: e.message }, 502);
       }
