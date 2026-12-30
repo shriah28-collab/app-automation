@@ -35,6 +35,11 @@ export async function subscribe(env, endpoint) {
   return true;
 }
 
+export async function unsubscribe(env, endpoint) {
+  const list = (await env.NEWS.get('subs', 'json')) || [];
+  if (list.includes(endpoint)) await env.NEWS.put('subs', JSON.stringify(list.filter((e) => e !== endpoint)));
+}
+
 export async function token(env, endpoint, now = Date.now()) {
   const { jwk } = await keys(env);
   const key = await crypto.subtle.importKey('jwk', jwk, EC, false, ['sign']);

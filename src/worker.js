@@ -6,7 +6,7 @@ import { autoMerge, autoOn, setAuto, prHold } from './auto.js';
 import { readChat, sendChat } from './chat.js';
 import { createTask, findTask, readTask, sendTask, closeIssue, listChats } from './tasks.js';
 import { preview, revert } from './release.js';
-import { publicKey, subscribe } from './push.js';
+import { publicKey, subscribe, unsubscribe } from './push.js';
 import { checkNews } from './news.js';
 import { pcStatus } from './status.js';
 import { validImage, saveImage, readImage, isPc } from './images.js';
@@ -113,7 +113,11 @@ async function api(env, request, url) {
   if (url.pathname === '/api/push') {
     if (!env.NEWS) return json({ error: 'নোটিফিকেশন চালু করা যায়নি' }, 503);
     if (!post) return json({ key: await publicKey(env) });
-    const { endpoint } = await request.json().catch(() => ({}));
+    const { endpoint, off } = await request.json().catch(() => ({}));
+    if (off === true) {
+      await unsubscribe(env, String(endpoint));
+      return json({ ok: true });
+    }
     return (await subscribe(env, String(endpoint))) ? json({ ok: true }) : json({ error: 'এই ব্রাউজারে হবে না' }, 400);
   }
 
