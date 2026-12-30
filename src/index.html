@@ -117,7 +117,7 @@ code,.code{font-family:ui-monospace,monospace;font-size:13px;background:color-mi
 .foot{display:flex;gap:8px;align-items:center;justify-content:flex-end}.msg .copy{background:none;border:0;padding:6px 8px;margin:-2px auto -2px -8px;font-size:12px;color:var(--mute)}
 #over{position:fixed;inset:0;z-index:5;background:var(--bg);overflow-y:auto;overscroll-behavior:contain}#over>.pad{max-width:760px;margin:auto}#over h2{font-size:17px;margin:0;overflow-wrap:anywhere}
 #over.view{display:flex;flex-direction:column}#over.view>.pad{flex:1;max-width:none;width:100%;padding:0;display:flex}#over.view iframe{flex:1;border:0;background:#fff}
-.md a,.day a{color:var(--codex);text-decoration:underline;overflow-wrap:anywhere}
+.md a,.day a{color:var(--codex);text-decoration:underline;overflow-wrap:anywhere}.day>div>a{display:inline-block;padding:11px 8px}
 summary{cursor:pointer;padding:6px 0;overflow-wrap:anywhere}
 .diff{font:12px/1.5 ui-monospace,monospace;overflow-x:auto;white-space:pre;overflow-wrap:normal}.diff div{width:max-content;min-width:100%}
 .find{padding:10px 12px 4px;display:grid;gap:8px}.find>div:first-child{display:flex;gap:8px}.find input{flex:1;min-width:0}
@@ -182,13 +182,17 @@ const num = (n) => Number(n).toLocaleString('bn-BD');
 // The mockups of the open chat. A message that names one of them becomes a link to it.
 let shots = [];
 const shotPath = (m) => new URLSearchParams(m.url.split('?')[1]).get('path');
+// The folders written must fit too, so that another file with the same name never opens. A bare name must fit one mockup only.
 function shot(text) {
-  const name = text.match(/[\w/-]+\.html/)?.[0].replace(/^\/+/, '');
-  return name && shots.find((m) => `/${name}`.endsWith(`/${shotPath(m).split('/').pop()}`));
+  if (/^https?:/.test(text)) return shots.find((m) => text.includes(`/${shotPath(m)}`));
+  const name = text.match(/^\/?([\w/-]+\.html)$/)?.[1];
+  if (!name) return;
+  const found = shots.filter((m) => `/${shotPath(m)}`.endsWith(`/${name}`));
+  return found.length === 1 ? found[0] : undefined;
 }
 // A mockup opens inside the studio, so it has the login and the back button closes it.
 function viewShot(m) {
-  overlay(`মকআপ${m.name ? `: ${m.name}` : ''}`, el('iframe', { src: m.url, sandbox: 'allow-scripts allow-modals allow-forms', title: 'মকআপ' }));
+  overlay(`মকআপ${m.name ? `: ${m.name}` : ''}`, el('iframe', { src: m.url, sandbox: 'allow-scripts allow-forms', title: 'মকআপ' }));
   $('over').classList.add('view');
 }
 const shotLink = (m, ...text) => el('a', { href: m.url, onclick: (e) => { e.preventDefault(); viewShot(m); } }, ...text);
@@ -200,7 +204,7 @@ function inline(text) {
     const code = /^`.+`$/.test(part);
     const bare = code ? part.slice(1, -1) : part;
     const found = shot(bare);
-    if (found && !/\s/.test(bare)) return shotLink(found, bare);
+    if (found) return shotLink(found, bare);
     if (code) return el('code', {}, bare);
     if (/^https?:\/\//.test(part)) return el('a', { href: part, target: '_blank', rel: 'noopener noreferrer' }, part);
     return part.replaceAll('**', '');
@@ -313,6 +317,7 @@ function show(...nodes) {
   document.querySelector('.bottom')?.remove();
   document.querySelector('.fab')?.remove();
   $('over')?.remove();
+  shots = [];
   $('main').replaceChildren(...nodes.filter(Boolean));
 }
 
@@ -561,7 +566,7 @@ const STATES = { ask: 'অনুমতি লাগবে', merge: 'Merge-এর
 function chatStateOf(c) {
   if (c.chat?.waiting.length) return 'working';
   if (c.chat?.ask) return 'ask';
-  if (c.pr?.mockupOnly && c.pr.verdict === 'pass') return 'answered';
+  if (c.pr?.mockupOnly && c.pr.verdict === 'pass' && !c.pr.draft) return 'answered';
   if (c.pr) return c.pr.verdict === 'waiting' || c.pr.draft ? 'review' : c.pr.verdict === 'pass' ? 'merge' : 'fail';
   if (!c.chat || c.chat.last === 'me') return 'chat';
   return c.chat.note ? 'stopped' : 'answered';
