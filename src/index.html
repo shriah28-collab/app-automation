@@ -88,7 +88,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14.5px/1.55 inherit;font-fa
 .msg .fix{margin:6px 0 4px;padding:5px 14px;font-size:13px;background:var(--soft);color:var(--green);border-color:var(--green)}
 .sev{font-size:12px;font-weight:700}
 .typing{color:var(--mute);font-size:13px;font-style:italic;white-space:pre-line}
-.bottom{position:fixed;bottom:0;left:0;right:0;z-index:2;padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line);display:grid;gap:8px}
+.bottom{position:fixed;bottom:0;left:0;right:0;z-index:2;padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line);display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
 .bottom>*{width:100%;max-width:744px;margin:auto}
 .bottom>:empty,.bottom>.bar:has(>.acts:empty),.bottom:has(>.bar:only-child>.acts:empty){display:none}
 .acts{display:flex;gap:7px;overflow-x:auto}
