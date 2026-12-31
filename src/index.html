@@ -539,7 +539,7 @@ function pcSheet() {
     btn(t('ঠিক আছে', 'OK'), () => closePopup(), { className: 'primary' })));
 }
 
-// The last few things Claude did, the newest one last. The PC sends each as "Tool file".
+// The last few things an AI did, the newest one last. The PC sends each as "Tool file".
 function stepText(step = '') {
   const lines = step.split('\n').filter(Boolean);
   return lines.map((line, i) => {
@@ -548,6 +548,7 @@ function stepText(step = '') {
     const now = i === lines.length - 1;
     const say = {
       Read: t(`${file} ফাইল পড়ছে`, `Reading ${file}`),
+      Run: file ? t(`${file} ফাইল দেখছে`, `Looking at ${file}`) : t('কোড ঘেঁটে দেখছে', 'Looking through the code'),
       Edit: t(`${file} ফাইল বদলাচ্ছে`, `Editing ${file}`),
       Write: t(`${file} ফাইল লিখছে`, `Writing ${file}`),
       Grep: t('কোডের ভেতরে খুঁজছে', 'Searching the code'),
@@ -555,7 +556,7 @@ function stepText(step = '') {
       WebSearch: t('ওয়েবে খুঁজছে', 'Searching the web'),
       WebFetch: t('ওয়েব পেজ পড়ছে', 'Reading a web page'),
     }[tool] || t('কাজ করছে', 'Working');
-    return `${now ? '▶' : '✓'} ${say}${now ? '…' : ''}`;
+    return `${now ? '▶' : '✓'} ${say.replace(/ +/g, ' ').trim()}${now ? '…' : ''}`;
   }).join('\n');
 }
 
