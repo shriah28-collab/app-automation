@@ -37,6 +37,7 @@ $fixSeen = @{}
 $reviewAsked = @{}
 $reviewFailed = @{}
 $auditSaid = @{}
+$auditRest = @{}
 $mockOnly = @{}
 $Studio = 'https://app-automation.sh-ri-ah28.workers.dev'
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
@@ -71,7 +72,7 @@ function Remove-Folder($path) {
 function Clear-Temp {
     # No job lives longer than 45 minutes, so two hours is safe. Only this script's own names match.
     $old = (Get-Date).AddHours(-2)
-    $names = '^((task-\d+|chat-(claude|codex|agy)-\d+|audit-\d+)-\d{14}|audit-\d+-comment-\d+\.md|studio-(instructions|reply)-\d+\.(txt|json))$'
+    $names = '^((task-\d+|chat-(claude|codex|agy)-\d+|audit-\d+)-\d{14}|audit-\d+-comment-\d+\.md|studio-(instructions|reply)-\d+\.(txt|json)|studio-error-\d+-\w+\.txt)$'
     foreach ($item in @(Get-ChildItem -LiteralPath $env:TEMP -Force -ErrorAction SilentlyContinue)) {
         if ($item.Name -match $names -and $item.LastWriteTime -lt $old -and $item.CreationTime -lt $old) { Remove-Folder $item.FullName }
     }
@@ -126,9 +127,9 @@ function Get-Step($use) {
     return "$($use.name) $file".Trim()
 }
 
-# Why Claude gave up, as a code for one of the fixed texts below. Its own words are never posted.
+# Why an AI gave up, as a code for one of the fixed texts of the studio (src/tasks.js). Its own words are never posted.
 function Get-Reason($text) {
-    if ($text -match '(?i)usage limit|rate.?limit|hit your limit|429') { return 'limit' }
+    if ($text -match '(?i)usage limit|rate.?limit|hit your limit|quota|RESOURCE_EXHAUSTED|\b429\b') { return 'limit' }
     if ($text -match '(?i)max.?turns') { return 'turns' }
     if ($text -match '(?i)ENOTFOUND|ECONN|network|timed? ?out|fetch failed') { return 'net' }
     if ($text -match '(?i)authenticat|log ?in|401') { return 'login' }
@@ -240,6 +241,7 @@ function Invoke-Task($n, $title, $body, $request, $said, $history, $who, $mode) 
         if ($LASTEXITCODE -ne 0) { return $false }
         # A chat goes on after its work is merged, so an old branch first takes the newest code.
         $cancelled = ''
+        $clash = @()
         if ($exists) {
             $last = @(gh api "repos/$Repo/pulls?state=all&head=$($owner):$branch" --jq '.[0] | select(.closed_at != null and .merged_at == null) | .number, .head.sha')
             if ($LASTEXITCODE -ne 0) { return $false }
@@ -254,7 +256,19 @@ function Invoke-Task($n, $title, $body, $request, $said, $history, $who, $mode) 
                 if ($LASTEXITCODE -ne 0) { return $false }
             } else {
                 git -c core.hooksPath=NUL -c user.name=Claude -c user.email=noreply@anthropic.com merge --quiet --no-edit "origin/$base"
-                if ($LASTEXITCODE -ne 0) { git merge --abort }
+                if ($LASTEXITCODE -ne 0) {
+                    $clash = @(git -c core.quotepath=off diff --name-only --diff-filter=U)
+                    # Only a run that writes code can solve a conflict, and never one in the files it may not change.
+                    if ($readOnly -or $mode -eq 'mockup' -or -not $clash.Count -or @($clash | Where-Object { $_ -match '^\.(github|claude)/' }).Count) {
+                        $clash = @()
+                        git merge --abort
+                    } else {
+                        # The merge is written down with its conflict marks, only here. It is not pushed while a mark is left.
+                        git add -A
+                        git -c core.hooksPath=NUL -c user.name=Claude -c user.email=noreply@anthropic.com commit --quiet --no-verify -m "Take in the newest code of $base"
+                        if ($LASTEXITCODE -ne 0) { return $false }
+                    }
+                }
             }
         }
 
@@ -266,6 +280,7 @@ function Invoke-Task($n, $title, $body, $request, $said, $history, $who, $mode) 
         if ($mode) { $note = $modeNotes[$mode] }
         # The owner may ask several AIs for a mockup, so each keeps its own file.
         if ($mode -eq 'mockup') { $note = "$note A new file name ends with -$who.html. Leave another AI's mockup as it is unless the owner asks you to change it." }
+        if ($clash.Count) { $note = "$note`nMERGE CONFLICT: the newest live code and the code of this chat changed the same places. These files hold conflict marks (<<<<<<<, =======, >>>>>>>): $($clash -join ', '). Solve every one of them first: keep what both sides were meant to do and leave no mark behind. A file without marks was deleted on one side; decide whether it is still needed. Then do what the owner asks." }
         $notes = ''
         if ($pr -and -not $cancelled) {
             $notes = gh api "repos/$Repo/pulls/$pr/comments" --paginate --jq '.[] | select(.user.login == \"chatgpt-codex-connector[bot]\") | .path + \": \" + .body' | Out-String
@@ -332,13 +347,20 @@ $notes
                 }
             }
         }
+        foreach ($file in $clash) {
+            if ((Test-Path -LiteralPath $file) -and (Select-String -LiteralPath $file -Pattern '^(<<<<<<<|>>>>>>>) ' -Quiet)) { $script:why = 'conflict'; return $false }
+        }
         git diff --cached --quiet
-        if ($LASTEXITCODE -eq 0) {
+        $same = $LASTEXITCODE -eq 0
+        # A solved conflict is pushed even when nothing more had to change.
+        if ($same -and -not $clash.Count) {
             Send-Comment $n "<!-- $mark-done:$request -->"
             return $true
         }
-        git -c core.hooksPath=NUL -c user.name=$name -c user.email=noreply@anthropic.com commit --quiet --no-verify -m "Task #$n from App Automation"
-        if ($LASTEXITCODE -ne 0) { return $false }
+        if (-not $same) {
+            git -c core.hooksPath=NUL -c user.name=$name -c user.email=noreply@anthropic.com commit --quiet --no-verify -m "Task #$n from App Automation"
+            if ($LASTEXITCODE -ne 0) { return $false }
+        }
         git -c core.hooksPath=NUL -c credential.helper= -c "credential.helper=!gh auth git-credential" push --quiet origin $branch
         if ($LASTEXITCODE -ne 0) { return $false }
         $open = gh api "repos/$Repo/pulls?state=open&head=$($owner):$branch" --jq '.[0].number // empty'
@@ -644,7 +666,8 @@ function Get-Pending($task, $own) {
 }
 
 # The next message of an audit that goes on by itself: fix what this part found, the next part, or the end.
-# $null when there is nothing to do. Call it only when no request is waiting. The studio (src/tasks.js) writes and reads the same marks.
+# $null when there is nothing to do, 'WAIT' while a used-up limit or a lost connection gets time to come back.
+# Call it only when no request is waiting. The studio (src/tasks.js) writes and reads the same marks.
 function Get-AuditNext($task, $own) {
     $asked = @([pscustomobject]@{ id = 0; body = "$($task.body)"; at = -1 })
     for ($i = 0; $i -lt $own.Count; $i++) {
@@ -656,38 +679,65 @@ function Get-AuditNext($task, $own) {
     $parts = @([regex]::Matches($start.body, '<!-- studio-part:(.+?) -->') | ForEach-Object { $_.Groups[1].Value })
     $fix = $start.body.Contains('<!-- studio-loop -->')
     if (-not $fix -and $parts.Count -lt 2) { return $null }
-    $last = $asked[-1]
+    # Fixing a failed review is no step of the audit.
+    $last = @($asked | Where-Object { -not $_.body.Contains('<!-- studio-autofix:') })[-1]
     $good = $false
+    $over = $false
+    $resume = $false
+    $why = ''
+    $failedAt = $null
     $serious = $false
     $fixing = $false
     $step = 1
     $count = @{ HIGH = 0; MEDIUM = 0; LOW = 0 }
     for ($i = $start.at + 1; $i -lt $own.Count; $i++) {
         $body = $own[$i].body
-        # The owner pressed Stop, or the audit is over.
-        if ($body -match '^<!-- (task|codex-chat|agy-chat)-stopped:' -or $body.Contains('<!-- studio-audit-end:')) { return $null }
+        # The owner pressed Stop, or the audit is over. Only his "go on with the rest" starts it again.
+        if ($body -match '^<!-- (task|codex-chat|agy-chat)-stopped:' -or $body.Contains('<!-- studio-audit-end:')) { $over = $true; $resume = $false; continue }
+        if ($body.StartsWith('<!-- studio-resume -->')) { $over = $false; $resume = $true; continue }
         if ($body.StartsWith('<!-- studio-msg -->')) {
-            $fixing = $body.Contains('<!-- studio-auditfix -->')
+            $resume = $false
+            $review = $body.Contains('<!-- studio-autofix:')
+            $fixing = $review -or $body.Contains('<!-- studio-auditfix -->')
+            # What a step found before it was cut off still counts when the step is tried again.
+            if (-not $review -and -not $body.Contains('<!-- studio-retry:')) { $serious = $false }
             if ($body -match '<!-- studio-step:(\d+)/') { $step = [int]$Matches[1] }
         } elseif ($body -match "^<!-- (task|codex-chat|agy-chat)-done:$($last.id) -->") { $good = $true }
+        elseif ($body -match "^<!-- (task|codex-chat|agy-chat)-failed:$($last.id) -->\s+<!-- why:(limit|net) -->") { $why = $Matches[2]; $failedAt = $own[$i].when }
         elseif (-not $fixing -and $body -match '^<!-- (task-part|(codex|agy)-chat-part:\d+) -->') {
             # "1. HIGH:" is a finding too, but "2 HIGH" in a summary is not.
             foreach ($m in [regex]::Matches($body, '(?m)^[^\p{L}\p{N}\r\n]*(?:\d+[^\p{L}\p{N}\s][^\p{L}\p{N}\r\n]*)?(HIGH|MEDIUM|LOW)\b')) {
                 $level = $m.Groups[1].Value
                 $count[$level]++
-                if ($level -ne 'LOW' -and $i -gt $last.at) { $serious = $true }
+                if ($level -ne 'LOW') { $serious = $true }
             }
         }
     }
+    if ($over) { return $null }
     $sum = "$($count.HIGH):$($count.MEDIUM):$($count.LOW)"
-    # Nobody finished this step (a used-up limit, most often), so the rest would fail as well.
-    if (-not $good) { return "<!-- task-part -->`n<!-- studio-audit-end:failed:$sum -->`nThe audit stopped." }
+    $fixAsk = 'The answers to the last audit request are in the chat. Check every HIGH and MEDIUM finding against the code first, then fix only the real ones. Leave the LOW ones. In your answer say which were real and are fixed, which were not real, and what the owner has to decide.'
+    # A plain @name would call the cloud bot, so it is broken with an invisible sign.
+    $names = (@(Get-Targets $start.body) | ForEach-Object { "@$([char]0x2060)$_" }) -join ' '
+    if (-not $good) {
+        # Nobody finished this step. After a used-up limit it is tried again every hour, after a lost connection every
+        # ten minutes, at most six times. Anything else would fail for the rest as well.
+        $tries = 0
+        if ($last.body -match '<!-- studio-retry:(\d+) -->') { $tries = [int]$Matches[1] }
+        if ($resume) { $tries = -1 }
+        elseif (-not $why -or $tries -ge 6) { return "<!-- task-part -->`n<!-- studio-audit-end:failed:$sum -->`nThe audit stopped." }
+        else {
+            $pause = if ($why -eq 'limit') { 60 } else { 10 }
+            if ($failedAt -and ([datetime]$failedAt).ToUniversalTime().AddMinutes($pause) -gt [datetime]::UtcNow) { return 'WAIT' }
+        }
+        $again = "<!-- studio-retry:$($tries + 1) -->"
+        if ($last.body.Contains('<!-- studio-auditfix -->')) { return "<!-- studio-msg -->`n<!-- studio-auditfix -->`n$again`n$fixAsk" }
+        $part = if ($parts.Count) { "`n<!-- studio-part:$($parts[$step - 1]) -->" } else { '' }
+        return "<!-- studio-msg -->`n<!-- studio-step:$step/$([Math]::Max($parts.Count, 1)) -->`n$again`n<!-- studio-mode:audit -->$part`n$names The last audit request in this chat was not finished. Do it again now, and do not repeat what was already reported."
+    }
     if ($fix -and $serious -and -not $last.body.Contains('<!-- studio-auditfix -->')) {
-        return "<!-- studio-msg -->`n<!-- studio-auditfix -->`nThe answers to the last audit request are in the chat. Check every HIGH and MEDIUM finding against the code first, then fix only the real ones. Leave the LOW ones. In your answer say which were real and are fixed, which were not real, and what the owner has to decide."
+        return "<!-- studio-msg -->`n<!-- studio-auditfix -->`n$fixAsk"
     }
     if ($parts.Count -gt $step) {
-        # A plain @name would call the cloud bot, so it is broken with an invisible sign.
-        $names = (@(Get-Targets $start.body) | ForEach-Object { "@$([char]0x2060)$_" }) -join ' '
         return "<!-- studio-msg -->`n<!-- studio-step:$($step + 1)/$($parts.Count) -->`n<!-- studio-mode:audit -->`n<!-- studio-part:$($parts[$step]) -->`n$names The next part of the audit."
     }
     return "<!-- task-part -->`n<!-- studio-audit-end:done:$sum -->`nThe audit is finished."
@@ -695,7 +745,7 @@ function Get-AuditNext($task, $own) {
 
 # Every comment of the owner in one chat. $null means GitHub failed.
 function Get-ChatComments($n) {
-    $lines = gh api "repos/$Repo/issues/$n/comments" --paginate --jq '.[] | {id, login: .user.login, body} | @json'
+    $lines = gh api "repos/$Repo/issues/$n/comments" --paginate --jq '.[] | {id, login: .user.login, body, when: .created_at} | @json'
     if ($LASTEXITCODE -ne 0) { return $null }
     return , @($lines | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.login -eq $me })
 }
@@ -731,7 +781,7 @@ function Invoke-One($who, $n) {
     }
     if ($who -eq 'codex' -and -not $codex) { Send-Comment $n "<!-- codex-chat-nocli:$request -->"; return }
     if ($work.writes) {
-        if (-not @(Invoke-Task $n $task.title $task.body $request $work.message $history $who $work.mode)[-1]) { Send-Comment $n "<!-- $who-chat-failed:$request -->" }
+        if (-not @(Invoke-Task $n $task.title $task.body $request $work.message $history $who $work.mode)[-1]) { Send-Comment $n "<!-- $who-chat-failed:$request -->`n<!-- why:$script:why -->" }
         return
     }
     # Not started. It is tried again, and after three tries the owner is told.
@@ -779,21 +829,24 @@ function Send-Part($n, $who, $text) {
 }
 
 # Each job prints the JSON lines of its CLI as they come, then its exit code.
+# What it writes as an error goes to a file outside the project, only to find out why it failed.
+function Get-ErrorFile($who) { Join-Path $env:TEMP "studio-error-$PID-$who.txt" }
+
 function Start-Agent($who, $dir, $ask, $images, $text, $write) {
-    Start-Job -Name $who -ArgumentList $who, $dir, $ask, $images, $text, $write -ScriptBlock {
-        param($who, $dir, $ask, $images, $text, $write)
+    Start-Job -Name $who -ArgumentList $who, $dir, $ask, $images, $text, $write, (Get-ErrorFile $who) -ScriptBlock {
+        param($who, $dir, $ask, $images, $text, $write, $errorFile)
         [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
         $OutputEncoding = [Console]::OutputEncoding
         Set-Location $dir
         $agyMode = 'plan'
         $sandbox = 'read-only'
         if ($write) { $agyMode = 'accept-edits'; $sandbox = 'workspace-write' }
-        if ($who -eq 'agy') { $null | agy -p $ask --mode $agyMode --output-format stream-json 2>$null }
+        if ($who -eq 'agy') { $null | agy -p $ask --mode $agyMode --output-format stream-json 2>$errorFile }
         else {
             $pictures = @($images | Where-Object { $_ } | ForEach-Object { "--image=$_" })
             # A chat request goes in through stdin: Bangla that Codex reads with a command arrives as question marks.
-            if ($text) { $text | codex exec --json --sandbox $sandbox @pictures - 2>$null }
-            else { $null | codex exec --json --sandbox $sandbox @pictures $ask 2>$null }
+            if ($text) { $text | codex exec --json --sandbox $sandbox @pictures - 2>$errorFile }
+            else { $null | codex exec --json --sandbox $sandbox @pictures $ask 2>$errorFile }
         }
         "EXIT $LASTEXITCODE"
     }
@@ -836,7 +889,9 @@ function Get-AgentStep($who, $e) {
 # Turns one output line into finished messages. Agy streams pieces, Codex sends whole messages.
 function Read-Line($state, $n, $line) {
     if ($line -match '^EXIT (-?\d+)$') { $state.code = [int]$Matches[1]; return }
-    try { $e = $line | ConvertFrom-Json } catch { return }
+    # A line that is no JSON, or tells of an error, may say why the work ends.
+    try { $e = $line | ConvertFrom-Json } catch { $state.trouble = "$($state.trouble) $line"; return }
+    if ($e.type -in 'error', 'turn.failed' -or $e.event -eq 'error') { $state.trouble = "$($state.trouble) $line" }
     $step = Get-AgentStep $state.who $e
     if ($step -and $step -ne @($state.steps)[-1]) { $state.steps = @(@($state.steps) + $step | Where-Object { $_ } | Select-Object -Last 4) }
     if ($state.who -eq 'codex') {
@@ -877,11 +932,18 @@ function Watch-Agents($n, $jobs, [switch]$Writing) {
             Send-Part $n $who $state.text
             Send-Live $n $who $script:chatId ''
             $good = $state.code -eq 0 -and ($state.sent -gt 0 -or $state.text.Trim())
+            $errorFile = Get-ErrorFile $who
+            if (-not $good) {
+                $script:why = Get-Reason $state.trouble
+                # Windows PowerShell breaks long error lines, so the words are joined again.
+                if (-not $script:why -and (Test-Path -LiteralPath $errorFile)) { $script:why = Get-Reason ((Get-Content -LiteralPath $errorFile -Tail 40) -join ' ') }
+            }
+            Remove-Item -LiteralPath $errorFile -Force -ErrorAction SilentlyContinue
             if ($Writing) {
                 [bool]$good
             } elseif ($null -ne $script:chatId) {
-                $kind = if ($good) { 'done' } else { 'failed' }
-                Send-Comment $n "<!-- $who-chat-$($kind):$($script:chatId) -->"
+                $end = if ($good) { "<!-- $who-chat-done:$($script:chatId) -->" } else { "<!-- $who-chat-failed:$($script:chatId) -->`n<!-- why:$script:why -->" }
+                Send-Comment $n $end
             } elseif ($good) {
                 Send-Comment $n "<!-- $who-audit-done -->`nAudit finished."
             } elseif ($Attempt -ge 3) {
@@ -1083,12 +1145,16 @@ function Find-Tasks {
         $task = $row | ConvertFrom-Json
         $n = $task.number
         if ($seenTask["$Repo#$n"] -eq "$($task.updated_at)") { continue }
+        # An audit that waits for a limit is looked at every five minutes, unless something new was written.
+        $rest = $auditRest["$Repo#$n"]
+        if ($rest -and $rest.seen -eq "$($task.updated_at)" -and (Get-Date) -lt $rest.until) { continue }
         $own = Get-ChatComments $n
         if ($null -eq $own) { continue }
         $waits = $false
         $pending = @(Get-Pending $task $own)
         if (-not $pending.Count) {
             $say = Get-AuditNext $task $own
+            if ($say -eq 'WAIT') { $auditRest["$Repo#$n"] = @{ seen = "$($task.updated_at)"; until = (Get-Date).AddMinutes(5) }; continue }
             # GitHub can show the old list for a moment, so the same step is not sent twice in a row.
             $at = "$($own[-1].id)"
             if ($say -and -not ($auditSaid["$Repo#$n"].at -eq $at -and ((Get-Date) - $auditSaid["$Repo#$n"].time).TotalMinutes -lt 2)) {

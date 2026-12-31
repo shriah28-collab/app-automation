@@ -173,6 +173,33 @@ test('news opens its own chat, and a kind that is off is not sent', async (t) =>
   assert.equal(pushed, 1);
 });
 
+test('a PC that is off is told once while work waits, and so is a broken merge', async (t) => {
+  const now = Date.parse(at);
+  let beat = at;
+  let conclusion = 'success';
+  const item = (number, title, more) => ({ number, title, state: 'open', comments: 0, body: 'x', created_at: at, user: { login: 'me' }, repository_url: 'https://api.github.com/repos/me/off', ...more });
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    const { pathname, searchParams, hostname } = new URL(url);
+    if (hostname === 'fcm.googleapis.com') return new Response(null, { status: 201 });
+    if (pathname.endsWith('/actions/runs')) return Response.json({ workflow_runs: [{ status: 'completed', conclusion }] });
+    // This token may not read the checks.
+    if (pathname.endsWith('/check-runs')) return Response.json({ message: 'no' }, { status: 403 });
+    if (pathname.endsWith('/pulls/9')) return Response.json({ number: 9, title: 'x', merge_commit_sha: 'abc', head: { ref: 'claude/task-5' } });
+    const q = searchParams.get('q');
+    if (q.includes('is:merged')) return Response.json({ items: [item(9, 'x', { pull_request: { merged_at: at } })] });
+    return Response.json({ items: q.includes('is:pr') ? [] : [item(1, '[setting] pc-status', { body: `${beat} claude=1` }), item(5, '[task] x')] });
+  });
+  const env = { TARGET_REPO: 'me/off', NEWS: kv({ subs: '["https://fcm.googleapis.com/x"]', seen: '[]' }) };
+  assert.equal(await checkNews(env, now + 9 * 60000), 0);
+  assert.equal(await checkNews(env, now + 11 * 60000), 1);
+  assert.match((await env.NEWS.get('news', 'json')).text, /PC বন্ধ/);
+  assert.equal(await checkNews(env, now + 13 * 60000), 0);
+  beat = '2026-01-01T00:14:00Z';
+  conclusion = 'failure';
+  assert.equal(await checkNews(env, now + 15 * 60000), 1);
+  assert.match((await env.NEWS.get('news', 'json')).text, /Merge-এর পর/);
+});
+
 test('searching every project cannot change the search itself', async (t) => {
   let asked;
   t.mock.method(globalThis, 'fetch', async (url) => {

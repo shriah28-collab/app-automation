@@ -1,13 +1,13 @@
 import page from './index.html';
-import { gh, ghJson, ghAll, reviewPr, canMerge, callClaude, changedFiles, isOwn, pickRepo, listRepos } from './github.js';
+import { gh, ghJson, ghAll, reviewPr, canMerge, liveStatus, callClaude, changedFiles, isOwn, pickRepo, listRepos } from './github.js';
 import { login, loggedIn, logoutAll, takeTry, clearTries } from './auth.js';
 import { AREAS, listAudits, readAudit, createAudit, createFullAudit, running, cancelAudits, readAreas, saveAreas } from './audit.js';
 import { autoMerge, autoFor, autoOn, setAuto, projectOn, setProject, mergeRule, setMergeRule, prHold, markMerged, mergedBy, mergedIn } from './auto.js';
 import { readChat, sendChat } from './chat.js';
-import { createTask, findTask, readTask, sendTask, closeIssue, stopTask, listChats, taskPr, taskState } from './tasks.js';
+import { createTask, findTask, readTask, sendTask, closeIssue, stopTask, resumeAudit, listChats, taskPr, taskState } from './tasks.js';
 import { preview, revert, mockupPage } from './release.js';
 import { readUpdates, sendUpdate } from './updates.js';
-import { readBugs, changeBug } from './bugs.js';
+import { readBugs, changeBug, fixSerious } from './bugs.js';
 import { nightlyAudit, nightlyOn, setNightly } from './nightly.js';
 import { listHistory, searchTasks, latestChats } from './history.js';
 import { publicKey, subscribe, unsubscribe } from './push.js';
@@ -58,6 +58,9 @@ function warm(env, main, number) {
   // A failure shows up again where the result is used.
   for (const job of jobs) job.catch(() => {});
 }
+
+// How the code did after a merge, asked for a week. After that it is old news.
+const afterMerge = (env, sha, at) => (sha && Date.now() - Date.parse(at) < 7 * 86400000 ? liveStatus(env, sha) : '');
 
 // The text of a task message, with its screenshot already stored.
 async function taskMessage(env, request, isMain) {
@@ -203,7 +206,7 @@ async function api(env, request, url) {
     if (!post) return json({ bugs: await readBugs(env), nightly: await nightlyOn(env) });
     const { id, action, nightly } = await request.json().catch(() => ({}));
     if (typeof nightly === 'boolean') return (await setNightly(env, nightly)) ? json({ ok: true }) : json({ error: 'সেভ করা গেল না' }, 400);
-    const result = await changeBug(env, String(id), action);
+    const result = action === 'fix-serious' ? await fixSerious(env) : await changeBug(env, String(id), action);
     return json(result, result.error ? 409 : 200);
   }
 
@@ -241,7 +244,7 @@ async function api(env, request, url) {
   // Asked every two seconds while an AI works, so it reads nothing from GitHub.
   const words = url.pathname.match(/^\/api\/tasks\/(\d+)\/live$/);
   if (words && !post) return json(await readLive(env, repo, words[1]));
-  const task = url.pathname.match(/^\/api\/tasks\/(\d+)(\/chat|\/close|\/data|\/stop)?$/);
+  const task = url.pathname.match(/^\/api\/tasks\/(\d+)(\/chat|\/close|\/data|\/stop|\/resume)?$/);
   if (task) {
     const quick = !post && !task[2] && url.searchParams.has('quick');
     if (!post && !task[2] && !quick) warm(env, main, task[1]);
@@ -268,8 +271,11 @@ async function api(env, request, url) {
       const [review, link, auto, reviewer, rule] = await Promise.all([reviewPr(env, pr), preview(env, pr), autoFor(main, env), stage(pc, repo, pr.number, 'review'), mergeRule(env)]);
       const hold = auto && review.state === 'open' ? await prHold(env, pr) : '';
       const by = data.merges.length ? await mergedIn(env, repo) : {};
-      data.merges = data.merges.map((m) => ({ ...m, by: by[m.number] }));
-      return json({ ...data, pr: { ...review, ...link, auto, hold, reviewer, ready: canMerge(review, rule) } });
+      // Only the newest merge is looked at: the ones before it are covered by it.
+      const newest = data.merges.reduce((a, m) => (!a || m.at > a.at ? m : a), null);
+      const live = newest ? await afterMerge(env, newest.sha, newest.at) : '';
+      data.merges = data.merges.map((m) => ({ number: m.number, at: m.at, by: by[m.number], live: m === newest ? live : '' }));
+      return json({ ...data, pr: { ...review, ...link, auto, hold, reviewer, live: newest?.number === pr.number ? live : '', ready: canMerge(review, rule) } });
     }
     if (!post || issue.state !== 'open') return json({ error: 'এই কাজ আর খোলা নেই' }, 409);
     if (task[2] === '/close') {
@@ -279,6 +285,9 @@ async function api(env, request, url) {
     if (task[2] === '/stop') {
       const { who } = await request.json().catch(() => ({}));
       return (await stopTask(env, issue.number, issue, who)) ? json({ ok: true }) : json({ error: 'কাজটা আগেই শেষ হয়েছে' }, 409);
+    }
+    if (task[2] === '/resume') {
+      return (await resumeAudit(env, issue)) ? json({ ok: true }) : json({ error: 'চালু করার মতো থেমে থাকা অডিট নেই' }, 409);
     }
     if (task[2] === '/data') {
       if (!env.STUDIO_DB_URL || !env.NEWS) return json({ error: 'ডেটাবেস যুক্ত করা হয়নি' }, 409);
@@ -328,8 +337,9 @@ async function api(env, request, url) {
 
   if (!post && !action) {
     const [review, on, link, reviewer, rule] = await Promise.all([reviewPr(env, pr), autoFor(main, env), preview(env, pr), pcStatus(main).then((pc) => stage(pc, repo, pr.number, 'review')), mergeRule(env)]);
-    const by = review.state === 'merged' ? await mergedBy(env, repo, pr.number) : undefined;
-    return json({ ...review, ...link, reviewer, by, ready: canMerge(review, rule), auto: on, hold: on && review.state === 'open' ? await prHold(env, pr) : '' });
+    const merged = review.state === 'merged';
+    const [by, live] = merged ? await Promise.all([mergedBy(env, repo, pr.number), afterMerge(env, pr.merge_commit_sha, pr.merged_at)]) : [];
+    return json({ ...review, ...link, reviewer, by, live, ready: canMerge(review, rule), auto: on, hold: on && review.state === 'open' ? await prHold(env, pr) : '' });
   }
   if (action === '/chat') {
     if (!post) return json({ messages: await readChat(env, pr) });
@@ -362,6 +372,7 @@ async function api(env, request, url) {
   }
   const checked = await reviewPr(env, pr);
   if (checked.mockupOnly) return json({ error: 'মকআপ Merge হয় না' }, 409);
+  if (checked.conflict) return json({ error: 'নতুন লাইভ কোডের সাথে সংঘর্ষ আছে, আগে মেলাতে হবে' }, 409);
   if (!canMerge(checked, await mergeRule(env))) return json({ error: 'দরকারি রিভিউ বা টেস্ট এখনো পাস করেনি' }, 409);
   const res = await gh(env, `/pulls/${number}/merge`, { method: 'PUT', body: JSON.stringify({ sha }) });
   if (!res.ok) return json({ error: (await res.json()).message }, 409);

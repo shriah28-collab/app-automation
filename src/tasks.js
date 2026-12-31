@@ -1,4 +1,4 @@
-import { ghAll, ghJson, clean, reviewPr } from './github.js';
+import { ghAll, ghJson, clean, conflicts, reviewPr } from './github.js';
 import { owner, ownerIssues } from './settings.js';
 import { readChat, sendChat } from './chat.js';
 import { imageMark, imageOf } from './images.js';
@@ -7,7 +7,11 @@ const MARK = /^<!-- task-(part|done|failed|nocli|noimage|noaccess|stopped)(?::(\
 const FIXED = { failed: 'কাজটা শেষ করতে পারিনি। আবার বলতে পারেন।', nocli: 'PC-তে Claude Code পাওয়া যায়নি। ইনস্টল করে আবার লিখুন।', noimage: 'ছবিটা PC-তে নামাতে পারিনি, তাই কাজ করিনি। আবার ছবিসহ লিখুন।', noaccess: 'ডেটা দেখার অনুমতি পাওয়া যায়নি বা সময় শেষ। আবার অনুমতি দিন।', stopped: 'থামানো হয়েছে।' };
 
 // The PC sends only a code, so nothing an AI said reaches the chat with a failure.
-const WHY = { limit: 'কারণ: AI-এর লিমিট শেষ। কিছুক্ষণ পরে আবার চেষ্টা করুন।', turns: 'কারণ: কাজটা এক বারের জন্য বেশি বড়। ছোট করে ভাগ করে দিন।', net: 'কারণ: PC-র ইন্টারনেট বা সার্ভারের সমস্যা।', login: 'কারণ: PC-তে Claude আবার লগইন করতে হবে।' };
+const WHY = { limit: 'কারণ: AI-এর লিমিট শেষ। কিছুক্ষণ পরে আবার চেষ্টা করুন।', turns: 'কারণ: কাজটা এক বারের জন্য বেশি বড়। ছোট করে ভাগ করে দিন।', net: 'কারণ: PC-র ইন্টারনেট বা সার্ভারের সমস্যা।', login: 'কারণ: PC-তে এই AI-এ আবার লগইন করতে হবে।', conflict: 'কারণ: কোডের সংঘর্ষ পুরোটা মেলানো যায়নি।' };
+const failure = (fixed, body) => {
+  const why = body.match(/<!-- why:(\w+) -->/)?.[1];
+  return { text: [fixed, WHY[why]].filter(Boolean).join('\n'), why };
+};
 const AGENT_MARK = /^<!-- (codex|agy)-chat-(part|done|failed|nocli|stopped):(\d+) -->/;
 const AGENT_FIXED = { failed: 'উত্তর দিতে পারিনি। আবার বলতে পারেন।', nocli: 'PC-তে এই AI পাওয়া যায়নি।', stopped: 'থামানো হয়েছে।' };
 // agent/agy-review.ps1 reads mentions the same way.
@@ -51,6 +55,7 @@ const auditMarks = ({ fix, parts = [] } = {}) =>
 
 // What the PC writes itself, in the owner's language. Null for a message he typed.
 function autoText(body) {
+  if (body.includes('<!-- studio-retry:')) return 'অডিটের এই ধাপটা শেষ হয়নি, তাই আবার চেষ্টা করা হচ্ছে।';
   if (/<!-- studio-autofix:\w+:review -->/.test(body)) return 'রিভিউ ফেল করেছে, তাই Claude-কে নিজে থেকে যাচাই করে ঠিক করতে বলা হলো।';
   if (body.includes('<!-- studio-autofix:')) return 'টেস্ট ফেল করেছে, তাই Claude-কে নিজে থেকে ঠিক করতে বলা হলো।';
   if (body.includes('<!-- studio-auditfix -->')) return 'অডিটে গুরুতর বা মাঝারি সমস্যা পাওয়া গেছে, তাই Claude-কে যাচাই করে সত্যিগুলো ঠিক করতে বলা হলো।';
@@ -76,7 +81,21 @@ function endText(body) {
   const found = `সব AI মিলিয়ে পাওয়া গেছে: গুরুতর ${high}, মাঝারি ${medium}, ছোট ${low}।`;
   return how === 'done'
     ? `অডিট শেষ। ${found}\nকোড বদলে থাকলে এখন রিভিউ ও টেস্ট চলবে। সব পাস করলে Merge আপনি করবেন।`
-    : `অডিট মাঝপথে থেমেছে, কারণ একটা ধাপ শেষ করা যায়নি (AI-এর লিমিট শেষ হতে পারে)। ${found}\nবাকি অংশের জন্য আবার অডিট দিন।`;
+    : `অডিট মাঝপথে থেমেছে, কারণ একটা ধাপ শেষ করা যায়নি (AI-এর লিমিট শেষ হতে পারে)। ${found}\nবাকিটা চালাতে নিচের "বাকি অংশ থেকে চালু করো" চাপুন।`;
+}
+
+// The owner wants the rest of an audit that ended early. It is no message to an AI: agent/agy-review.ps1 (Get-AuditNext) goes on from there.
+const RESUME = '<!-- studio-resume -->';
+
+// Where an audit that goes on by itself stands after one more message. Null when the chat has none.
+// The PC counts the same way: only such an audit has more than one part or fixes by itself.
+function auditAfter(audit, body) {
+  const step = body.match(/<!-- studio-step:(\d+)\//);
+  if (step) return audit && { ...audit, step: Number(step[1]), end: '' };
+  if (body.includes('<!-- studio-auditfix -->')) return audit && { ...audit, end: '' };
+  if (body.includes('<!-- studio-autofix:')) return audit;
+  const parts = [...body.matchAll(PART)].length;
+  return body.includes(LOOP) || parts > 1 ? { step: 1, total: Math.max(parts, 1), end: '' } : null;
 }
 
 // A request is the issue itself (id 0) or a typed message. It is open until every AI it names answers that id.
@@ -87,24 +106,35 @@ export function taskState(issue, comments, login) {
   const latest = {};
   const handled = { claude: new Set(), codex: new Set(), agy: new Set() };
   for (const who of targets(body)) latest[who] = 0;
+  let audit = auditAfter(null, body);
   for (const c of comments) {
     if (c.user.login !== login) continue;
     if (c.body.startsWith('<!-- studio-msg -->')) {
       for (const who of targets(c.body)) latest[who] = c.id;
-      messages.push({ who: 'me', text: askText(c.body), at: c.created_at, img: imageOf(c.body), mode: modeOf(c.body) });
+      audit = auditAfter(audit, c.body);
+      messages.push({ who: 'me', text: askText(c.body), at: c.created_at, img: imageOf(c.body), mode: modeOf(c.body), auto: autoText(c.body) !== null });
+      continue;
+    }
+    if (c.body.startsWith(RESUME)) {
+      if (audit) audit = { ...audit, end: '' };
+      messages.push({ who: 'me', text: 'অডিটের বাকি অংশ থেকে আবার চালু করো।', at: c.created_at, auto: true });
       continue;
     }
     const end = endText(c.body);
     if (end) {
-      messages.push({ who: 'claude', text: end, at: c.created_at });
+      const how = c.body.match(/<!-- studio-audit-end:(done|failed):/)?.[1];
+      if (how && audit) audit = { ...audit, end: how };
+      messages.push({ who: 'claude', text: end, at: c.created_at, end: how });
       continue;
     }
+    // Stop ends the audit too, unless it was over already.
+    if (audit && !audit.end && /^<!-- (task|codex-chat|agy-chat)-stopped:/.test(c.body)) audit = { ...audit, end: 'stopped' };
     const agent = c.body.match(AGENT_MARK);
     if (agent) {
       const [, who, kind, id] = agent;
       if (kind !== 'part') handled[who].add(Number(id));
-      const text = AGENT_FIXED[kind] || clean(c.body);
-      if (text) messages.push({ who, text, at: c.created_at, fixable: kind === 'part', note: !!AGENT_FIXED[kind] });
+      const { text, why } = kind === 'failed' ? failure(AGENT_FIXED.failed, c.body) : { text: AGENT_FIXED[kind] || clean(c.body) };
+      if (text) messages.push({ who, text, at: c.created_at, fixable: kind === 'part', note: !!AGENT_FIXED[kind], failed: kind === 'failed', why });
       continue;
     }
     const m = c.body.match(MARK);
@@ -112,11 +142,19 @@ export function taskState(issue, comments, login) {
     const [, kind, id] = m;
     if (kind !== 'part') handled.claude.add(Number(id));
     // A failure may carry its reason.
-    const text = kind === 'failed' ? [FIXED.failed, WHY[c.body.match(/<!-- why:(\w+) -->/)?.[1]]].filter(Boolean).join('\n') : FIXED[kind] || clean(c.body);
-    if (text) messages.push({ who: 'claude', text, at: c.created_at, note: !!FIXED[kind] });
+    const { text, why } = kind === 'failed' ? failure(FIXED.failed, c.body) : { text: FIXED[kind] || clean(c.body) };
+    if (text) messages.push({ who: 'claude', text, at: c.created_at, note: !!FIXED[kind], failed: kind === 'failed', why });
   }
   const waiting = Object.keys(latest).filter((who) => !handled[who].has(latest[who]));
-  return { messages, waiting, working: waiting.length > 0, latest };
+  return { messages, waiting, working: waiting.length > 0, latest, audit };
+}
+
+// False when there is nothing to go on with.
+export async function resumeAudit(env, issue) {
+  const { audit, working } = taskState(issue, await ghAll(env, `/issues/${issue.number}/comments`), owner(env));
+  if (working || !['failed', 'stopped'].includes(audit?.end)) return false;
+  await ghJson(env, `/issues/${issue.number}/comments`, { method: 'POST', body: JSON.stringify({ body: `${RESUME}\nGo on with the rest of the audit.` }) });
+  return true;
 }
 
 // An AI asked for live data and the owner has not written since. The app (index.html) looks at it the same way.
@@ -150,14 +188,14 @@ export async function taskPr(env, number) {
 
 export async function readTask(env, issue) {
   const [comments, pr, pulls] = await Promise.all([ghAll(env, `/issues/${issue.number}/comments`), taskPr(env, issue.number), taskPulls(env, issue.number)]);
-  const merges = pulls.filter((p) => p.merged_at).map((p) => ({ number: p.number, at: p.merged_at }));
-  const { messages, waiting, working, latest } = taskState(issue, comments, owner(env));
+  const merges = pulls.filter((p) => p.merged_at).map((p) => ({ number: p.number, at: p.merged_at, sha: p.merge_commit_sha }));
+  const { messages, waiting, working, latest, audit } = taskState(issue, comments, owner(env));
   if (pr) {
     // The PR's own first message repeats the task, so it is left out.
     messages.push(...(await readChat(env, pr)).slice(1).map((m) => ({ ...m, pr: true })));
     messages.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
   }
-  return { number: issue.number, title: issue.title.slice(7), open: issue.state === 'open', working, waiting, asked: latest, messages, merges, pr };
+  return { number: issue.number, title: issue.title.slice(7), open: issue.state === 'open', working, waiting, asked: latest, audit, messages, merges, pr };
 }
 
 // The marker answers the request, so the PC ends that work and does not start it again.
@@ -175,12 +213,14 @@ export const closeIssue = (env, number) =>
   ghJson(env, `/issues/${number}`, { method: 'PATCH', body: JSON.stringify({ state: 'closed' }) });
 
 // What Home tells about a chat: who still works, who spoke last, and whether the owner has to allow something.
-async function chatState(env, issue) {
+export async function chatState(env, issue) {
   const comments = issue.comments ? await ghAll(env, `/issues/${issue.number}/comments`) : [];
-  const { messages, waiting, latest } = taskState(issue, comments, owner(env));
+  const { messages, waiting, latest, audit } = taskState(issue, comments, owner(env));
   const last = messages.at(-1);
   return {
     waiting,
+    // An audit goes on between its steps too, also while it waits for a limit to come back.
+    audit: audit && !audit.end ? { step: audit.step, total: audit.total } : null,
     who: Object.keys(latest),
     last: last.who,
     note: !!last.note,
@@ -196,10 +236,12 @@ export async function listChats(env) {
   ]);
   const open = issues.filter((i) => isTask(i) && i.state === 'open').sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at));
   // Twelve chats and eight pull requests stay under the Workers subrequest limit.
-  const [prs, chats] = await Promise.all([
+  const [prs, chats, clash] = await Promise.all([
     Promise.all(pulls.map((p) => reviewPr(env, p))),
     Promise.all(open.slice(0, 12).map((i) => chatState(env, i).catch(() => null))),
+    pulls.length ? conflicts(env) : new Set(),
   ]);
+  for (const p of prs) p.conflict = clash.has(p.number);
   const rows = open.map((i, at) => ({
     type: 'task', id: i.number, title: i.title.slice(7), at: i.updated_at,
     chat: chats[at] || null,

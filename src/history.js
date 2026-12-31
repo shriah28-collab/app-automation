@@ -1,6 +1,8 @@
-import { ghAll, searchOwn } from './github.js';
+import { canMerge, ghAll, ghJson, isOwn, reviewPr, searchOwn } from './github.js';
 import { owner, ownerIssues } from './settings.js';
-import { isTask, targets, taskOfBranch } from './tasks.js';
+import { chatState, isTask, targets, taskOfBranch } from './tasks.js';
+import { mergeRule } from './auto.js';
+import { forRepo } from './data.js';
 
 // Finds a task by its name in every project. An empty repo means the main one.
 export async function searchTasks(env, text) {
@@ -15,14 +17,32 @@ export async function searchTasks(env, text) {
 }
 
 // The newest open chats of every project, for Home. The project worked on last comes first. An empty repo means the main one.
-export async function latestChats(env, each = 3) {
+// Each chat tells where it stands, in the same form as listChats.
+export async function latestChats(env, each = 5) {
   const projects = new Map();
-  const open = (await searchOwn(env, 'is:issue is:open')).filter(isTask).sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at));
+  const [issues, pulls] = await Promise.all([searchOwn(env, 'is:issue is:open'), searchOwn(env, 'is:pr is:open')]);
+  const open = issues.filter(isTask).sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at));
+  const shown = [];
   for (const i of open) {
     if (!projects.has(i.repo)) projects.set(i.repo, { repo: i.repo === env.TARGET_REPO ? '' : i.repo, name: i.repo.split('/')[1], chats: [] });
     const { chats } = projects.get(i.repo);
-    if (chats.length < each) chats.push({ id: i.number, title: i.title.slice(7), at: i.updated_at });
+    if (chats.length >= each) continue;
+    const chat = { id: i.number, title: i.title.slice(7), at: i.updated_at, chat: null, pr: null };
+    chats.push(chat);
+    // The PC names a pull request after its chat. The branch is not part of a search result.
+    shown.push({ chat, issue: i, pull: pulls.find((p) => p.repo === i.repo && p.title === `Task #${i.number} from App Automation`) });
   }
+  // Twelve chats and six pull requests (five calls each) stay under the Workers subrequest limit. An older chat is shown without its state.
+  const state = async ({ chat, issue }) => { chat.chat = await chatState(forRepo(env, issue.repo), issue); };
+  const change = async ({ chat, issue, pull }) => {
+    const at = forRepo(env, issue.repo);
+    const pr = await ghJson(at, `/pulls/${pull.number}`);
+    if (!isOwn(at, pr) || taskOfBranch(pr.head.ref) !== issue.number) return;
+    const review = await reviewPr(at, pr);
+    chat.pr = { ...review, ready: canMerge(review, await mergeRule(at)) };
+  };
+  const newest = shown.slice(0, 12);
+  await Promise.allSettled([...newest.map(state), ...newest.filter((s) => s.pull).slice(0, 6).map(change)]);
   return [...projects.values()];
 }
 

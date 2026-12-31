@@ -14,14 +14,25 @@ test('history tells whether each task went live', () => {
 });
 
 test('Home gets the newest open chats of every project, the last used project first', async (t) => {
-  let asked;
+  const asked = [];
   const issue = (repo, number, day, title = `[task] t${number}`) => ({ number, title, updated_at: `2026-01-0${day}T00:00:00Z`, repository_url: `https://api.github.com/repos/me/${repo}` });
+  const sha = 'abc';
   t.mock.method(globalThis, 'fetch', async (url) => {
-    asked = new URL(url).searchParams.get('q');
+    const { pathname, searchParams } = new URL(url);
+    if (pathname === '/repos/me/b/pulls/8') return Response.json({ number: 8, title: 'x', state: 'open', mergeable: false, user: { login: 'me' }, base: { ref: 'main' }, head: { sha, ref: 'claude/task-1', repo: { full_name: 'me/b' } } });
+    if (pathname.endsWith('/files')) return Response.json([{ filename: 'supabase/migrations/1.sql' }]);
+    if (pathname.endsWith('/runs')) return Response.json({ total_count: 0, workflow_runs: [] });
+    if (pathname !== '/search/issues') return Response.json([]);
+    asked.push(searchParams.get('q'));
+    if (searchParams.get('q').includes('is:pr')) return Response.json({ items: [issue('b', 8, 5, 'Task #1 from App Automation')] });
     return Response.json({ items: [issue('main', 9, 9, '[setting] pc-status'), issue('b', 1, 5), issue('main', 2, 4), issue('b', 3, 3), issue('b', 4, 2)] });
   });
   const got = await latestChats({ TARGET_REPO: 'me/main' }, 2);
-  assert.equal(asked, 'user:me author:me is:issue is:open');
+  assert.deepEqual(asked.sort(), ['user:me author:me is:issue is:open', 'user:me author:me is:pr is:open']);
+  // The chat with a pull request tells that it clashes and changes the database. The others have none.
+  const { pr, chat } = got[0].chats[0];
+  assert.deepEqual([pr.conflict, pr.sql, pr.ready, chat.waiting], [true, true, false, ['claude']]);
+  assert.equal(got[1].chats[0].pr, null);
   assert.deepEqual(got.map((p) => [p.repo, p.name, p.chats.map((c) => c.id)]), [['me/b', 'b', [1, 3]], ['', 'main', [2]]]);
 });
 

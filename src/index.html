@@ -189,6 +189,9 @@ summary{cursor:pointer;padding:11px 0;overflow-wrap:anywhere}
 .find{padding:10px 14px 4px;display:grid;gap:8px}.find>div:first-child{display:flex;gap:8px}.find input{flex:1;min-width:0}
 .find .dropdown{flex:0 0 auto;width:auto;max-width:45%}
 .find .acts{padding:3px}.find .acts button{flex:none;font-size:13px;border-radius:99px}.acts [aria-pressed=true]{border-color:var(--green);background:var(--soft);color:var(--green)}
+.pad>.find{padding:0 0 12px}.stack+.card{margin-top:12px}
+progress{display:block;width:100%;height:8px;margin-top:8px;border:0;border-radius:99px;overflow:hidden;background:var(--line);accent-color:var(--green)}
+progress::-webkit-progress-bar{background:var(--line)}progress::-webkit-progress-value{background:var(--green)}progress::-moz-progress-bar{background:var(--green)}
 [hidden]{display:none!important}
 </style>
 <script>try { document.documentElement.dataset.theme = localStorage.getItem('theme') || 'light'; } catch {}</script>
@@ -637,6 +640,7 @@ function why(p) {
   if (p.state !== 'open') return '';
   if (p.draft) return t('এটা এখনো ড্রাফট।', 'Still a draft.');
   if (p.mockupOnly && p.verdict === 'pass') return t('শুধু মকআপ: লিংকে চাপলে খুলবে। Merge বন্ধ।', 'Mockup only: tap the link to open it. It cannot be merged.');
+  if (p.conflict) return t('কোডের সংঘর্ষ: নতুন লাইভ কোড একই জায়গা বদলেছে। আগে মেলাতে হবে।', 'Code conflict: the newest live code changed the same places. It has to be solved first.');
   const bad = [p.tests === 'fail' && t('টেস্ট ফেল করেছে', 'Tests failed'), p.codex.status === 'fail' && t('Codex সমস্যা পেয়েছে', 'Codex found problems'), p.codex.status === 'error' && t('Codex রিভিউ চালাতে পারেনি', 'Codex could not review'), p.agy.status === 'fail' && t('Agy সমস্যা পেয়েছে', 'Agy found problems')].filter(Boolean);
   // The merge rule of the project can allow it before every review has passed.
   const early = p.ready && p.verdict !== 'pass' ? t(' তবু এখনই Merge করা যায়।', ' You can still merge it now.') : '';
@@ -845,11 +849,12 @@ function finder(key, names, draw) {
   return { node: el('div', { className: 'find' }, el('div', {}, input, ai), bar), pick, filter };
 }
 
-const STATES = { ask: t('অনুমতি লাগবে', 'Needs permission'), merge: t('Merge-এর জন্য তৈরি', 'Ready to merge'), fail: t('ফেল', 'Failed'), working: t('কাজ চলছে', 'Working'), review: t('রিভিউ চলছে', 'In review'), answered: t('উত্তর এসেছে', 'Answered'), stopped: t('কাজ শেষ হয়নি', 'Not finished'), chat: t('চ্যাট খোলা', 'Open chat') };
+const STATES = { ask: t('অনুমতি লাগবে', 'Needs permission'), merge: t('Merge-এর জন্য তৈরি', 'Ready to merge'), conflict: t('কোডের সংঘর্ষ', 'Code conflict'), fail: t('ফেল', 'Failed'), working: t('কাজ চলছে', 'Working'), review: t('রিভিউ চলছে', 'In review'), answered: t('উত্তর এসেছে', 'Answered'), stopped: t('কাজ শেষ হয়নি', 'Not finished'), chat: t('চ্যাট খোলা', 'Open chat') };
 function chatStateOf(c) {
-  if (c.chat?.waiting.length) return 'working';
+  if (c.chat?.waiting.length || c.chat?.audit) return 'working';
   if (c.chat?.ask) return 'ask';
   if (c.pr?.mockupOnly && c.pr.verdict === 'pass' && !c.pr.draft) return 'answered';
+  if (c.pr?.conflict) return 'conflict';
   if (c.pr?.ready && c.pr.verdict !== 'fail') return 'merge';
   if (c.pr) return c.pr.verdict === 'waiting' || c.pr.draft ? 'review' : c.pr.verdict === 'pass' ? 'merge' : 'fail';
   if (!c.chat || c.chat.last === 'me') return 'chat';
@@ -858,14 +863,19 @@ function chatStateOf(c) {
 const isMockup = (c) => c.state === 'answered' && !!c.pr?.mockupOnly;
 // The state itself is on the badge. This tells the rest.
 function chatLine(c) {
+  if (c.chat?.audit) return t(`অডিট: ${num(c.chat.audit.step)}/${num(c.chat.audit.total)} নম্বর অংশ`, `Audit: part ${c.chat.audit.step} of ${c.chat.audit.total}`);
   if (c.state === 'working') return `${c.chat.waiting.map((n) => WHO[n]).join(', ')}: ${pc && !pc.online ? t('PC চালু হলে শুরু করবে', 'starts when the PC is on') : t('কাজ করছে…', 'working…')}`;
   if (c.state === 'ask') return t('আসল ডেটা দেখতে চায়', 'Wants to read live data');
   if (c.pr) return why(c.pr);
   if (c.state === 'answered') return t(`${WHO[c.chat.last]} উত্তর দিয়েছে`, `${WHO[c.chat.last]} answered`);
   return c.state === 'stopped' ? t(`${WHO[c.chat.last]} কাজটা শেষ করেনি`, `${WHO[c.chat.last]} did not finish`) : '';
 }
-const TONES = { ask: 'waiting', working: 'waiting', review: 'waiting', merge: 'pass', fail: 'fail', stopped: 'fail' };
-const ICONS = { ask: 'alert', working: 'refresh', review: 'refresh', merge: 'closed', fail: 'alert', stopped: 'alert', answered: 'chat', chat: 'chat' };
+const TONES = { ask: 'waiting', working: 'waiting', review: 'waiting', merge: 'pass', conflict: 'fail', fail: 'fail', stopped: 'fail' };
+const ICONS = { ask: 'alert', working: 'refresh', review: 'refresh', merge: 'closed', conflict: 'alert', fail: 'alert', stopped: 'alert', answered: 'chat', chat: 'chat' };
+// The states that need the owner.
+const ATTENTION = ['ask', 'merge', 'conflict', 'fail', 'stopped'];
+const stateRow = (c, open) => chatRow(isMockup(c) ? 'mockup' : ICONS[c.state], c.title, [chatLine(c), `#${c.id}`].filter(Boolean).join(' · '), c.at,
+  open, TONES[c.state], isMockup(c) ? t('মকআপ তৈরি', 'Mockup ready') : STATES[c.state]);
 
 // What a Claude session outside the studio did in this project, and the owner's notes to it.
 // Projects whose hand-over is being sent.
@@ -931,8 +941,26 @@ function updatesRoom(data) {
 
 const BUGS = { open: t('বাকি', 'Open'), fixing: t('ঠিক হচ্ছে', 'Being fixed'), done: t('ঠিক হয়েছে', 'Done') };
 let bugTab = 'open';
+// What was searched and which level was picked stay while the app is open.
+const bugPick = { text: '', level: '' };
 function bugList(bugs, nightly) {
-  const box = el('div', { className: 'pad' });
+  const head = el('div');
+  const rows = el('div');
+  const levels = el('div', { className: 'acts' });
+  const hint = t('বাগের লেখা বা ফাইলের নাম খুঁজুন', 'Search the text or a file name');
+  const input = el('input', { type: 'search', value: bugPick.text, placeholder: hint, ariaLabel: hint });
+  let limit = 40;
+  input.oninput = () => { bugPick.text = input.value; limit = 40; draw(); };
+  const box = el('div', { className: 'pad' }, head, el('div', { className: 'find' }, input, levels), rows);
+  const fixAll = async () => {
+    if (!await ask(t('গুরুতর বাগগুলো একসাথে ঠিক করতে দেবেন?', 'Fix the high ones together?'), t('Claude একটা চ্যাটে সর্বোচ্চ ১০টা গুরুতর বাগ যাচাই করে সত্যিগুলো ঠিক করবে।', 'In one chat Claude checks up to 10 high findings and fixes the real ones.'), t('কাজ দাও', 'Give it'))) return;
+    box.querySelectorAll('button').forEach((x) => { x.disabled = true; });
+    const mine = seq;
+    try {
+      const { task } = await call('/api/bugs', { action: 'fix-serious' });
+      if (mine === seq) openChat('task', task);
+    } catch (err) { say(err.message, true); box.querySelectorAll('button').forEach((x) => { x.disabled = false; }); }
+  };
   const change = (bug, action, question) => async (e) => {
     if (question && !await ask(question, bug.text.slice(0, 600), t('হ্যাঁ', 'Yes'))) return;
     box.querySelectorAll('button').forEach((x) => { x.disabled = true; });
@@ -953,13 +981,23 @@ function bugList(bugs, nightly) {
       b.status !== 'open' && btn(t('বাকিতে ফেরাও', 'Reopen'), change(b, 'open'))));
   const draw = () => {
     const count = (s) => bugs.filter((b) => b.status === s).length;
-    const found = bugs.filter((b) => b.status === bugTab).sort((a, b) => Object.keys(SEVERITY).indexOf(a.level) - Object.keys(SEVERITY).indexOf(b.level));
-    box.replaceChildren(btn(nightly ? t('রাতের অটো অডিট: চালু', 'Nightly audit: on') : t('রাতের অটো অডিট: বন্ধ', 'Nightly audit: off'), async (e) => {
+    const here = bugs.filter((b) => b.status === bugTab);
+    const text = plain(bugPick.text.trim());
+    const found = here.filter((b) => (!bugPick.level || b.level === bugPick.level) && (!text || plain(b.text).includes(text)))
+      .sort((a, b) => Object.keys(SEVERITY).indexOf(a.level) - Object.keys(SEVERITY).indexOf(b.level));
+    const pickLevel = (level) => () => { bugPick.level = level; limit = 40; draw(); };
+    levels.replaceChildren(btn(t('সব', 'All'), pickLevel(''), { ariaPressed: String(!bugPick.level) }),
+      ...Object.entries(SEVERITY).map(([key, [, name]]) => btn(`${name}: ${num(here.filter((b) => b.level === key).length)}`, pickLevel(key), { ariaPressed: String(bugPick.level === key) })));
+    const serious = bugTab === 'open' ? here.filter((b) => b.level === 'HIGH').length : 0;
+    head.replaceChildren(btn(nightly ? t('রাতের অটো অডিট: চালু', 'Nightly audit: on') : t('রাতের অটো অডিট: বন্ধ', 'Nightly audit: off'), async (e) => {
       if (!nightly && !await ask(t('রাতের অটো অডিট চালু করবেন?', 'Turn on the nightly audit?'), t('প্রতি রাত ২টায় Claude প্রজেক্টের একটা অংশ অডিট করবে। এতে AI-এর লিমিট খরচ হবে, আর PC চালু থাকতে হবে।', 'Every night at 2 Claude audits one part of the project. It uses AI limit and the PC must be on.'), t('চালু করো', 'Turn on'))) return;
       e.target.disabled = true;
       try { await call('/api/bugs', { nightly: !nightly }); nightly = !nightly; draw(); } catch (err) { say(err.message, true); e.target.disabled = false; }
-    }), tabsBar(Object.entries(BUGS).map(([k, v]) => [k, `${v}: ${num(count(k))}`]), bugTab, (k) => { bugTab = k; draw(); }),
-      ...(found.length ? found.map(card) : [note(t('কিছু নেই। অডিটে যা পাওয়া যাবে এখানে জমা হবে।', 'Nothing here. What an audit finds is collected here.'))]));
+    }), tabsBar(Object.entries(BUGS).map(([k, v]) => [k, `${v}: ${num(count(k))}`]), bugTab, (k) => { bugTab = k; limit = 40; draw(); }));
+    rows.replaceChildren(
+      ...(serious > 1 ? [el('div', { className: 'stack' }, btn(t(`সব গুরুতর বাগ একসাথে ঠিক করো (${num(serious)})`, `Fix all high ones together (${serious})`), fixAll, { className: 'primary' }))] : []),
+      ...(found.length ? found.slice(0, limit).map(card) : [note(here.length ? t('এই খোঁজে কিছু পাওয়া গেল না।', 'Nothing found.') : t('কিছু নেই। অডিটে যা পাওয়া যাবে এখানে জমা হবে।', 'Nothing here. What an audit finds is collected here.'))]),
+      ...(found.length > limit ? [btn(t('আরও দেখো', 'Show more'), () => { limit += 40; draw(); })] : []));
   };
   show(box);
   draw();
@@ -981,9 +1019,19 @@ function latestTab() {
   const path = '/api/latest';
   const box = el('div');
   let list = seenData.get(`${repo} ${path}`) || null;
-  const draw = () => box.replaceChildren(...(!list ? [note(LOADING)] : list.length
-    ? list.flatMap((p) => group(p.name, p.chats.map((c) => chatRow('chat', c.title, `#${c.id}`, c.at, () => openIn(p, c.id)))))
-    : [note(t('কোনো চ্যাট নেই। "নতুন কাজ" চেপে শুরু করুন।', 'No chats yet. Tap "New task" to start.'))]));
+  let only = false;
+  const draw = () => {
+    if (!list) return box.replaceChildren(note(LOADING));
+    const all = list.map((p) => ({ ...p, chats: p.chats.map((c) => ({ ...c, state: chatStateOf(c) })) }));
+    const urgent = all.flatMap((p) => p.chats).filter((c) => ATTENTION.includes(c.state)).length;
+    if (!urgent) only = false;
+    const show = (value) => () => { only = value; draw(); };
+    const bar = el('div', { className: 'find' }, el('div', { className: 'acts' },
+      btn(t('সব', 'All'), show(false), { ariaPressed: String(!only) }),
+      btn(`${t('নজর দরকার', 'Needs attention')}: ${num(urgent)}`, show(true), { ariaPressed: String(only) })));
+    const rows = all.flatMap((p) => group(p.name, p.chats.filter((c) => !only || ATTENTION.includes(c.state)).map((c) => stateRow(c, () => openIn(p, c.id)))));
+    box.replaceChildren(...(urgent ? [bar] : []), ...(rows.length ? rows : [note(t('কোনো চ্যাট নেই। "নতুন কাজ" চেপে শুরু করুন।', 'No chats yet. Tap "New task" to start.'))]));
+  };
   const open = async () => {
     const mine = seq;
     draw();
@@ -999,14 +1047,13 @@ function latestTab() {
 
 function chatList(chats, old) {
   const box = el('div');
-  const row = (c) => chatRow(isMockup(c) ? 'mockup' : ICONS[c.state], c.title, [chatLine(c), `#${c.id}`].filter(Boolean).join(' · '), c.at,
-    () => openChat(c.type, c.id), TONES[c.state], isMockup(c) ? t('মকআপ তৈরি', 'Mockup ready') : STATES[c.state]);
+  const row = (c) => stateRow(c, () => openChat(c.type, c.id));
   const draw = () => {
     const rows = chats.map((c) => ({ ...c, state: chatStateOf(c), who: c.chat?.who || ['claude'] }));
     const found = find.filter(rows);
     const part = (...states) => found.filter((c) => states.includes(c.state)).map(row);
     box.replaceChildren(...(found.length ? [
-      ...group(t('আপনার নজর প্রয়োজন', 'Needs your attention'), part('ask', 'merge', 'fail', 'stopped')),
+      ...group(t('আপনার নজর প্রয়োজন', 'Needs your attention'), part(...ATTENTION)),
       ...group(t('চলছে', 'In progress'), part('working', 'review')),
       ...group(t('বাকি চ্যাট', 'Other chats'), part('answered', 'chat')),
     ] : [note(rows.length ? t('এই নামে কিছু পাওয়া গেল না।', 'Nothing found.') : t('কোনো চ্যাট নেই। "নতুন কাজ" চেপে শুরু করুন।', 'No chats yet. Tap "New task" to start.'))]));
@@ -1429,6 +1476,51 @@ async function changes(p) {
   } catch (e) { box.replaceChildren(note(e.message, 'fail')); }
 }
 
+// The graded findings of an audit, and what Claude answered after each fixing. A message of the owner's own begins the audit.
+const GRADED = /^[^\p{L}\p{N}\n]*(?:\d+[^\p{L}\p{N}\s][^\p{L}\p{N}\n]*)?(HIGH|MEDIUM|LOW)\b[\s:*.\]–—-]*(.*)$/gmu;
+function auditFacts(messages) {
+  const found = [];
+  const fixes = [];
+  let fixing = false;
+  for (const m of messages.slice(messages.findLastIndex((x) => isAsk(x) && !x.auto) + 1)) {
+    if (m.pr || m.note || m.end) continue;
+    if (m.who === 'me') {
+      fixing = m.mode !== 'audit';
+      if (fixing) fixes.push('');
+    } else if (fixing) fixes[fixes.length - 1] = m.text;
+    else for (const [, level, text] of m.text.matchAll(GRADED)) found.push({ level, text: text.trim(), who: m.who });
+  }
+  return { found, fixes: fixes.filter(Boolean) };
+}
+// The whole night on one page: what was found, what was fixed, and what is left for the owner.
+function auditReport(d) {
+  const { found, fixes } = auditFacts(d.messages);
+  const { step, total, end } = d.audit;
+  const state = { done: ['pass', t('অডিট শেষ', 'The audit is finished')], failed: ['fail', t('মাঝপথে থেমেছে', 'Stopped early')], stopped: ['fail', t('থামানো হয়েছে', 'Stopped')] }[end] || ['waiting', t('অডিট চলছে', 'The audit is running')];
+  const p = d.pr;
+  const levels = Object.entries(SEVERITY).map(([key, [tone, name]]) => [tone, name, found.filter((f) => f.level === key)]);
+  overlay(t('অডিটের রিপোর্ট', 'Audit report'),
+    section(t('অবস্থা', 'Status'), el('span', { className: `chip ${state[0]}` }, state[1]),
+      el('p', { className: 'mute' }, t(`${num(total)}টা অংশের মধ্যে ${num(step)} নম্বর পর্যন্ত`, `Up to part ${step} of ${total}`)),
+      el('div', { className: 'row' }, ...levels.map(([tone, name, list]) => el('span', { className: `chip ${tone}` }, `${name}: ${num(list.length)}`)))),
+    section(t('কোড ও Merge', 'Code and merge'), ...(p ? [el('b', {}, `PR #${p.number}`), chips(p),
+      el('p', {}, p.state === 'merged' ? t('Merge হয়েছে।', 'Merged.') : p.state === 'closed' ? t('কোড বাতিল হয়েছে।', 'The code was discarded.') : why(p))] : [el('p', { className: 'mute' }, t('কোনো কোড বদলায়নি।', 'No code was changed.'))])),
+    ...(fixes.length ? [section(t('Claude যা জানিয়েছে', 'What Claude reported'), ...fixes.map((text) => md(text.replace(NEXT, ''))))] : []),
+    ...levels.filter(([, , list]) => list.length).map(([tone, name, list]) => el('details', { className: 'card' },
+      el('summary', { className: tone }, `${name}: ${num(list.length)}`), ...list.map((f) => md(`- **${WHO[f.who]}:** ${f.text}`)))));
+}
+// How far a running audit is. An audit that waits for a limit says so.
+function auditRow(d) {
+  const a = d.audit;
+  if (!d.open || !a || a.end) return [];
+  const last = d.messages.at(-1);
+  const rests = !d.working && last?.failed && ['limit', 'net'].includes(last.why);
+  return [el('section', { className: 'card' },
+    el('b', {}, t(`অডিট: ${num(a.step)}/${num(a.total)} নম্বর অংশ`, `Audit: part ${a.step} of ${a.total}`)),
+    rests && el('div', { className: 'waiting' }, last.why === 'limit' ? t('AI-এর লিমিট শেষ। PC প্রতি ঘণ্টায় একবার নিজে থেকে আবার চেষ্টা করবে।', 'The AI limit is used up. The PC tries again every hour.') : t('নেটের সমস্যা। PC ১০ মিনিট পরপর নিজে থেকে আবার চেষ্টা করবে।', 'Connection problem. The PC tries again every 10 minutes.')),
+    el('progress', { max: a.total, value: a.step - 1, ariaLabel: t('অডিটের অগ্রগতি', 'Progress of the audit') }))];
+}
+
 // The buttons of a pull request. inChat: they are in an open task chat, which stays open when its pull request is cancelled.
 function actions(p, inChat) {
   if (!p) return [];
@@ -1449,7 +1541,7 @@ function actions(p, inChat) {
     // The button says so when it does not wait for every review.
     const early = p.ready && p.verdict !== 'pass';
     const name = !early ? 'Merge' : [p.codex.status, p.agy.status].includes('pass') ? t('১ রিভিউতেই Merge', 'Merge after 1 review') : t('রিভিউ ছাড়াই Merge', 'Merge after code');
-    list.push(btn(name, act([t(`#${p.number} লাইভে Merge করবেন?`, `Merge #${p.number}?`), `${early ? `${why(p)} ` : ''}${p.agy.status === 'skipped' ? t('Agy ছাড়া রিভিউ! ', 'Reviewed without Agy! ') : ''}${t(`কোড "${p.base}"-এ যাবে, এতে লাইভ অ্যাপ বদলে যাবে।`, `The code goes into "${p.base}" and the live app changes.`)}`, t('Merge করুন', 'Merge'), early && p.verdict === 'fail'],
+    list.push(btn(name, act([t(`#${p.number} লাইভে Merge করবেন?`, `Merge #${p.number}?`), `${p.sql ? t('⚠️ ডেটাবেসের বদল আছে। পরে Undo করলেও ডেটাবেস আগের মতো হবে না।\n\n', '⚠️ This changes the database. Undo will not bring the database back.\n\n') : ''}${early ? `${why(p)} ` : ''}${p.agy.status === 'skipped' ? t('Agy ছাড়া রিভিউ! ', 'Reviewed without Agy! ') : ''}${t(`কোড "${p.base}"-এ যাবে, এতে লাইভ অ্যাপ বদলে যাবে।`, `The code goes into "${p.base}" and the live app changes.`)}`, t('Merge করুন', 'Merge'), p.sql || (early && p.verdict === 'fail')],
       `/api/prs/${p.number}/merge`, { sha: p.sha }, t('Merge হয়েছে', 'Merged')), { className: 'primary', disabled: !p.ready }));
   }
   if (p.mockups?.length) list.push(btn(p.mockups.length > 1 ? t('সব মকআপ দেখো', 'See all mockups') : t('মকআপ দেখো', 'See the mockup'), () => viewShots(p.mockups), { className: p.mockupOnly ? 'primary' : 'keep' }));
@@ -1463,8 +1555,9 @@ function actions(p, inChat) {
       `/api/prs/${p.number}/close`, {}, t('বাতিল হয়েছে', 'Discarded')), { className: 'danger', icon: 'trash' }));
   }
   if (p.state === 'merged') {
-    list.push(btn(t('আগের অবস্থায় ফেরাও', 'Undo this change'), act([t('আগের অবস্থায় ফেরাবেন?', 'Undo this change?'), t(`লাইভ অ্যাপ #${p.number}-এর আগের অবস্থায় ফিরবে। ডেটাবেসের কোনো বদল ফিরবে না।`, `The live app goes back to how it was before #${p.number}. Database changes are not undone.`), t('ফেরাও', 'Undo'), true],
-      `/api/prs/${p.number}/revert`, {}, t('ফেরানোর কাজ শুরু হয়েছে', 'Undo has started')), { className: 'danger', icon: 'undo' }));
+    list.push(btn(t('আগের অবস্থায় ফেরাও', 'Undo this change'), act([t('আগের অবস্থায় ফেরাবেন?', 'Undo this change?'), t(`লাইভ অ্যাপ #${p.number}-এর আগের অবস্থায় ফিরবে। ডেটাবেসের কোনো বদল ফিরবে না। এর পরে আর কিছু Merge হয়ে থাকলে ফেরানো যাবে না।`, `The live app goes back to how it was before #${p.number}. Database changes are not undone. It only works for the very last merge.`), t('ফেরাও', 'Undo'), true],
+      // After a merge that broke something it stands under the chat, not only in the menu.
+      `/api/prs/${p.number}/revert`, {}, t('ফেরানোর কাজ শুরু হয়েছে', 'Undo has started')), { className: p.live === 'fail' ? 'danger keep' : 'danger', icon: 'undo' }));
   }
   return list;
 }
@@ -1494,7 +1587,9 @@ function placed(messages, marks) {
 const marksOf = (p, merges) => [
   p && ['pass', 'fail'].includes(p.tests) && { mark: p.tests, at: p.testsAt, text: `${t('টেস্ট', 'Tests')}: ${label[p.tests]}` },
   p?.state === 'closed' && { mark: 'skipped', at: p.closedAt, text: `${t('কোড বাতিল হয়েছে', 'The code was discarded')} · #${p.number}` },
-  ...merges.map((m) => ({ mark: 'pass', at: m.at, text: `${mergedLabel(m.by)} · #${m.number} · ${when(m.at)}` })),
+  ...merges.flatMap((m) => [{ mark: 'pass', at: m.at, text: `${mergedLabel(m.by)} · #${m.number} · ${when(m.at)}` },
+    // The tests and, when the token may read it, the build of the live code.
+    m.live && { mark: m.live, at: m.at, text: { pass: t('Merge-এর পরের পরীক্ষা: পাস', 'Checks after the merge: passed'), fail: t('Merge-এর পর বিল্ড বা টেস্ট ফেল করেছে', 'The build or the tests failed after the merge'), waiting: t('Merge-এর পরের পরীক্ষা চলছে…', 'Checks after the merge are running…') }[m.live] }]),
 ];
 const markLine = (m) => el('div', { className: `mark ${m.mark}` }, m.review ? `${WHO[m.review]}: ${label[m.mark]}` : m.text);
 
@@ -1524,7 +1619,7 @@ function room({ data, fetcher, messages, extraRows, placeholder, send, bar, pr, 
           return node;
         }),
         // What an open change still waits for is about now, so it stays last.
-        p && why(p) && el('div', { className: `mark ${p.verdict}` }, `${p.agy.status === 'skipped' && !p.mockupOnly ? t('Agy ছাড়া রিভিউ। ', 'Reviewed without Agy. ') : ''}${why(p)}`),
+        p && why(p) && el('div', { className: `mark ${p.conflict ? 'fail' : p.verdict}` }, `${p.agy.status === 'skipped' && !p.mockupOnly ? t('Agy ছাড়া রিভিউ। ', 'Reviewed without Agy. ') : ''}${why(p)}`),
         p?.auto && p.hold && el('div', { className: 'mark waiting' }, `${t('অটো মার্জ হবে না, আপনার Merge লাগবে।', 'It will not merge by itself; you have to merge it.')} ${p.hold}`),
         ...extraRows(next),
       ].filter(Boolean));
@@ -1619,7 +1714,7 @@ function taskRoom(data, old) {
     messages: (d) => d.messages,
     pr: (d) => d.pr,
     merges: (d) => d.merges || [],
-    extraRows: (d) => [...(d.open ? (d.waiting || []).map((who) => typing(who, stateOf(d, who), halt(who), words(d, who))) : []), ...asking(d), ...next(d)],
+    extraRows: (d) => [...(d.open ? (d.waiting || []).map((who) => typing(who, stateOf(d, who), halt(who), words(d, who))) : []), ...auditRow(d), ...asking(d), ...next(d)],
     mentions: true,
     // The problem is fixed in this same chat, by Claude.
     fix: data.open && (async (button, text) => {
@@ -1638,8 +1733,26 @@ function taskRoom(data, old) {
       if (d.partial) return null;
       const list = actions(d.pr, d.open);
       if (d.open && d.canData && !d.working) list.push(btn(t('ডেটা দেখতে দাও', 'Allow live data'), allow, { icon: 'db' }));
+      if (d.audit) list.push(btn(t('অডিটের রিপোর্ট', 'Audit report'), () => auditReport(data), { className: d.audit.end ? 'keep' : '', icon: 'report' }));
+      // The PC knows which part was not finished and goes on from there.
+      if (d.open && !d.working && ['failed', 'stopped'].includes(d.audit?.end)) {
+        list.unshift(btn(t('বাকি অংশ থেকে চালু করো', 'Go on with the rest'), async (e) => {
+          e.target.disabled = true;
+          try { await call(`${path}/resume`, {}); reload(); } catch (err) { say(err.message, true); e.target.disabled = false; }
+        }, { className: 'primary' }));
+      }
+      // The PC puts both codes together and Claude solves the places where they clash.
+      const clash = d.open && d.pr?.conflict;
+      if (clash && !d.waiting?.includes('claude')) {
+        list.unshift(btn(t('Claude দিয়ে মেলাও', 'Let Claude solve it'), async (e) => {
+          if (!await ask(t('কোডের সংঘর্ষ মেলাতে দেবেন?', 'Solve the code conflict?'), t('Claude দুই দিকের কাজ রেখে কোড মেলাবে। তারপর রিভিউ ও টেস্ট আবার চলবে।', 'Claude keeps the work of both sides. Then the reviews and tests run again.'), t('মেলাও', 'Solve it'))) return;
+          e.target.disabled = true;
+          try { await call(`${path}/chat`, { text: 'কোডের সংঘর্ষ মেলাও। এই চ্যাটের কোড আর নতুন লাইভ কোড একই জায়গা বদলেছে। দুই দিকের কাজই ঠিক রাখো।', mode: 'code', who: 'claude' }); reload(); }
+          catch (err) { say(err.message, true); e.target.disabled = false; }
+        }, { className: 'primary' }));
+      }
       // A failed review goes back to Claude in this chat, which reads the review comments itself.
-      if (d.open && d.pr?.state === 'open' && d.pr.verdict === 'fail' && !d.pr.draft && !d.waiting?.includes('claude')) {
+      if (!clash && d.open && d.pr?.state === 'open' && d.pr.verdict === 'fail' && !d.pr.draft && !d.waiting?.includes('claude')) {
         list.unshift(btn(t('Claude-কে ডাকো', 'Call Claude'), async (e) => {
           if (!await ask(t('Claude-কে ডাকবেন?', 'Call Claude?'), t('রিভিউয়ের সমস্যাগুলো যাচাই করে ঠিক করবে।', 'It checks the review findings and fixes the real ones.'), t('ডাকো', 'Call'))) return;
           e.target.disabled = true;
@@ -1654,7 +1767,8 @@ function taskRoom(data, old) {
         const named = (m.text?.match(tag) || []).map((x) => x.slice(1).toLowerCase());
         return isAsk(m) && (named.length ? named.includes(last.who) : last.who === 'claude');
       });
-      if (d.open && !d.working && last?.note && /^(কাজটা শেষ করতে|উত্তর দিতে) পারিনি/.test(last.text) && asked && !asked.img) {
+      // An audit that goes on by itself is tried again by the PC, and a new message would end it.
+      if (d.open && !d.working && !(d.audit && !d.audit.end) && last?.note && /^(কাজটা শেষ করতে|উত্তর দিতে) পারিনি/.test(last.text) && asked && !asked.img) {
         list.unshift(btn(t('আবার চেষ্টা করো', 'Try again'), async (e) => {
           e.target.disabled = true;
           try { await call(`${path}/chat`, { text: `আবার চেষ্টা করো:\n${asked.text.replace(/^(আবার চেষ্টা করো:\n)+/, '').replace(tag, '')}`.slice(0, 4000), mode: asked.mode || 'code', who: [last.who] }); reload(); }
@@ -1706,7 +1820,7 @@ function prRoom(p, messages, old) {
     },
     messages: (d) => d.messages,
     pr: (d) => d.p,
-    merges: (d) => d.p.state === 'merged' ? [{ number: d.p.number, at: d.p.closedAt, by: d.p.by }] : [],
+    merges: (d) => d.p.state === 'merged' ? [{ number: d.p.number, at: d.p.closedAt, by: d.p.by, live: d.p.live }] : [],
     extraRows: () => [],
     placeholder: (d) => d.p.state === 'open' ? WRITE : '',
     send: (text) => call(`${path}/chat`, { text }),
@@ -1879,7 +1993,8 @@ async function setNotifications(on) {
 
 const NEWS = {
   answer: [t('উত্তর এসেছে', 'New answer'), t('কোনো AI উত্তর দিলে', 'When an AI answers')], data: [t('অনুমতি লাগবে', 'Needs permission'), t('ডেটা দেখার অনুমতি চাইলে', 'When an AI asks to read data')], merge: [t('Merge লাগবে', 'Ready to merge'), t('কোনো কাজ Merge করার মতো হলে', 'When a change can be merged')],
-  tests: [t('টেস্ট ফেল', 'Tests failed'), t('টেস্ট পাস না করলে', 'When tests do not pass')], fail: [t('রিভিউ ফেল', 'Review failed'), t('রিভিউতে সমস্যা পেলে', 'When a review finds problems')], audit: [t('অডিট শেষ', 'Audit finished'), t('পুরনো অডিট শেষ হলে', 'When an old audit finishes')],
+  tests: [t('টেস্ট ফেল', 'Tests failed'), t('টেস্ট পাস না করলে', 'When tests do not pass')], fail: [t('রিভিউ ফেল', 'Review failed'), t('রিভিউতে সমস্যা পেলে', 'When a review finds problems')], audit: [t('অডিট শেষ', 'Audit finished'), t('অডিট শেষ হলে বা মাঝপথে থামলে', 'When an audit finishes or stops early')],
+  stuck: [t('কাজ আটকে গেছে', 'Work is stuck'), t('PC বন্ধ থাকলে বা কোনো AI কাজ শেষ করতে না পারলে', 'When the PC is off or an AI could not finish')], live: [t('Merge-এর পর ফেল', 'Failed after a merge'), t('Merge-এর পর বিল্ড বা টেস্ট ফেল করলে', 'When the build or the tests fail after a merge')],
 };
 // One list for all devices: the server decides what is sent.
 function newsPicker() {

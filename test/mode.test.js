@@ -59,6 +59,43 @@ test('an audit tells the PC how it goes on, and the chat shows it in Bangla', ()
   assert.deepEqual(waiting.sort(), ['agy', 'claude']);
 });
 
+test('the chat knows where an audit stands, and why an AI failed', () => {
+  const at = '2026-01-01T00:00:00Z';
+  const body = compose('all', 'audit', ['codex'], null, { fix: true, parts: ['A', 'B'] });
+  const state = (...list) => taskState({ body, created_at: at }, list.map((text, i) => ({ id: i + 1, user: { login: 'me' }, created_at: at, body: text })), 'me');
+  const failed = '<!-- codex-chat-failed:0 -->\n<!-- why:limit -->';
+  const over = '<!-- task-part -->\n<!-- studio-audit-end:failed:0:0:0 -->';
+  assert.deepEqual(state().audit, { step: 1, total: 2, end: '' });
+  const last = state(failed).messages.at(-1);
+  assert.deepEqual([last.failed, last.why], [true, 'limit']);
+  assert.match(last.text, /লিমিট/);
+  assert.equal(state(failed, over).audit.end, 'failed');
+  assert.equal(state(failed, over, '<!-- studio-resume -->').audit.end, '');
+  assert.equal(state('<!-- codex-chat-stopped:0 -->').audit.end, 'stopped');
+  assert.equal(state(failed, '<!-- studio-msg -->\nsomething else').audit, null);
+  assert.equal(taskState({ body: 'x', created_at: at }, [], 'me').audit, null);
+});
+
+test('the audit report tells findings from what Claude fixed', () => {
+  const page = readFileSync(new URL('../src/index.html', import.meta.url), 'utf8');
+  const [code] = page.match(/const GRADED = [\s\S]*?\nfunction auditFacts\([\s\S]*?\n\}/);
+  const facts = new Function(`const isAsk = (m) => m.who === 'me' && !m.pr; ${code}; return auditFacts;`)();
+  const got = facts([
+    { who: 'codex', text: 'HIGH: from before' },
+    { who: 'me', text: 'audit', mode: 'audit' },
+    { who: 'codex', text: '**HIGH:** a.js:1 broken\n1. LOW: small\n2 HIGH in all' },
+    { who: 'me', text: 'fix', auto: true },
+    { who: 'claude', text: 'looking' },
+    { who: 'claude', text: 'HIGH: fixed' },
+    { who: 'me', text: 'next', mode: 'audit', auto: true },
+    { who: 'agy', text: 'MEDIUM: b.js:2' },
+    { who: 'claude', text: 'over', end: 'done' },
+  ]);
+  assert.deepEqual(got.found.map((f) => [f.level, f.who]), [['HIGH', 'codex'], ['LOW', 'codex'], ['MEDIUM', 'agy']]);
+  assert.equal(got.found[0].text, 'a.js:1 broken');
+  assert.deepEqual(got.fixes, ['HIGH: fixed']);
+});
+
 test('code from an audit that fixes by itself waits for the owner', async (t) => {
   let issueBody = 'x';
   t.mock.method(globalThis, 'fetch', async (url) => {
@@ -82,6 +119,9 @@ test('the PC takes an audit from part to fix to the next part and ends it', () =
   const step = '<!-- studio-msg -->\n<!-- studio-step:2/2 -->\n<!-- studio-part:B -->\n@codex next';
   const found = [high, '<!-- codex-chat-done:0 -->'];
   const fixed = [...found, fix, '<!-- task-part -->\nHIGH: fixed', '<!-- task-done:3 -->'];
+  const limit = (id, now) => ({ body: `<!-- ${id === 3 ? 'task' : 'codex-chat'}-failed:${id} -->\n<!-- why:limit -->`, when: now ? new Date().toISOString() : '2026-01-01T00:00:00Z' });
+  const retry = (n) => `<!-- studio-msg -->\n<!-- studio-step:1/2 -->\n<!-- studio-retry:${n} -->\n@codex again`;
+  const over = '<!-- task-part -->\n<!-- studio-audit-end:failed:0:0:0 -->';
   // A comment's id is its place in the list, starting at 1.
   const cases = [
     [start, found, 'auditfix '],
@@ -94,11 +134,28 @@ test('the PC takes an audit from part to fix to the next part and ends it', () =
     [start, [...found, '<!-- task-stopped:0 -->'], ''],
     [start, [...found, '<!-- studio-msg -->\nsomething else', '<!-- task-done:3 -->'], ''],
     ['@codex all\n<!-- studio-mode:audit -->', found, ''],
+    // A used-up limit is waited for, then the same step is asked again. After six tries it ends.
+    [start, [limit(0, true)], 'WAIT'],
+    [start, [limit(0)], 'step:1/2 retry:1'],
+    [start, [...found, fix, limit(3)], 'auditfix  retry:1'],
+    [start, [limit(0), retry(6), limit(2)], 'audit-end:failed:0:0:0'],
+    // The owner goes on with the rest, also after a stop and after a review was fixed meanwhile.
+    [start, [limit(0), over, '<!-- studio-resume -->'], 'step:1/2 retry:0'],
+    [start, [limit(0), over, '<!-- studio-msg -->\n<!-- studio-autofix:abc:review -->', '<!-- task-done:3 -->', '<!-- studio-resume -->'], 'step:1/2 retry:0'],
+    [start, ['<!-- codex-chat-stopped:0 -->', '<!-- studio-resume -->'], 'step:1/2 retry:0'],
+    // What was found before the limit is fixed after the step was finished.
+    [start, [high, limit(0), retry(1), '<!-- codex-chat-done:3 -->'], 'auditfix '],
+    [start, [limit(0), over], ''],
   ];
-  const data = Buffer.from(JSON.stringify(cases.map(([body, list]) => ({ body, own: list.map((b, i) => ({ id: i + 1, body: b })) })))).toString('base64');
+  const data = Buffer.from(JSON.stringify(cases.map(([body, list]) => ({ body, own: list.map((b, i) => ({ id: i + 1, body: b.body || b, when: b.when })) })))).toString('base64');
   const run = `${code}
 $cases = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${data}')) | ConvertFrom-Json
-$got = foreach ($c in $cases) { $say = Get-AuditNext $c @($c.own); if ("$say" -match 'studio-(auditfix |step:\\S+|audit-end:\\S+)') { $Matches[1] } else { '' } }
+$got = foreach ($c in $cases) {
+  $say = "$(Get-AuditNext $c @($c.own))"
+  $what = if ($say -match 'studio-(auditfix |step:\\S+|audit-end:\\S+)') { $Matches[1] } elseif ($say -eq 'WAIT') { $say } else { '' }
+  if ($say -match 'studio-(retry:\\d+)') { $what += " $($Matches[1])" }
+  $what
+}
 $got -join '|'`;
   const ran = spawnSync('pwsh', ['-NoProfile', '-Command', run], { encoding: 'utf8' });
   // Not every computer has PowerShell 7.

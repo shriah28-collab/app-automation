@@ -45,7 +45,7 @@ test('the merge rule can leave out reviews, but never the tests', () => {
   assert.equal(can('one', 'waiting', 'waiting', 'pass'), false);
   assert.equal(can('code', 'waiting', 'waiting', 'pass'), true);
   for (const tests of ['waiting', 'fail']) assert.equal(can('code', 'pass', 'pass', tests), false);
-  for (const more of [{ draft: true }, { mockupOnly: true }, { state: 'closed' }]) assert.equal(can('code', 'pass', 'pass', 'pass', more), false);
+  for (const more of [{ draft: true }, { mockupOnly: true }, { conflict: true }, { state: 'closed' }]) assert.equal(can('code', 'pass', 'pass', 'pass', more), false);
 });
 
 test('each project keeps its own merge rule, and every review is the default', async () => {

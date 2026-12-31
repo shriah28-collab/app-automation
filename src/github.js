@@ -186,7 +186,7 @@ export function verdict(codex, agy, tests) {
 
 // Whether the owner may press Merge now. His rule for the project can leave out reviews, but never the tests.
 export function canMerge(review, rule) {
-  if (review.mockupOnly || review.draft || review.state !== 'open') return false;
+  if (review.mockupOnly || review.draft || review.conflict || review.state !== 'open') return false;
   if (review.verdict === 'pass') return true;
   if (review.tests !== 'pass') return false;
   return rule === 'code' || (rule === 'one' && [review.codex.status, review.agy.status].includes('pass'));
@@ -199,6 +199,36 @@ const listed = (files) => (files.length < 3000 ? files.length : Infinity);
 // A change that holds nothing else needs no review.
 export const onlyMockups = (files, total = listed(files)) =>
   files.length > 0 && total <= files.length && files.every((f) => MOCKUP.test(f.filename) && (!f.previous_filename || MOCKUP.test(f.previous_filename)));
+
+// The open pull requests that clash with the newest code. A list of pull requests does not tell this, and asking for
+// each one would cost too many calls. Without an answer none is marked, and GitHub still refuses such a merge.
+export async function conflicts(env) {
+  const [owner, name] = env.TARGET_REPO.split('/');
+  const query = 'query($owner:String!,$name:String!){repository(owner:$owner,name:$name){pullRequests(states:OPEN,first:50,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{number mergeable}}}}';
+  try {
+    const res = await fetch('https://api.github.com/graphql', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${env.GITHUB_TOKEN}`, 'content-type': 'application/json', 'user-agent': 'app-automation' },
+      body: JSON.stringify({ query, variables: { owner, name } }),
+    });
+    const nodes = (await res.json()).data.repository.pullRequests.nodes;
+    return new Set(nodes.filter((n) => n.mergeable === 'CONFLICTING').map((n) => n.number));
+  } catch {
+    return new Set();
+  }
+}
+
+// How the newest code did after a merge: its tests, and the build of the host when the token may read it.
+// '' means nothing is known. A run that a newer one replaced says nothing.
+export async function liveStatus(env, sha) {
+  const read = (path, key) => ghJson(env, path).then((d) => d[key] || []).catch(() => []);
+  const lists = await Promise.all([
+    read(`/actions/runs?head_sha=${sha}&per_page=100`, 'workflow_runs'),
+    read(`/commits/${sha}/check-runs?per_page=100`, 'check_runs'),
+  ]);
+  const runs = lists.flat().filter((r) => r.conclusion !== 'cancelled');
+  return runs.length ? testStatus(runs) : '';
+}
 
 export async function reviewPr(env, pr) {
   const sha = pr.head.sha;
@@ -224,6 +254,9 @@ export async function reviewPr(env, pr) {
     state: pr.merged_at ? 'merged' : pr.state,
     closedAt: pr.closed_at,
     draft: pr.draft,
+    // Only a pull request that was read by itself tells this. listChats asks for the rest.
+    conflict: pr.state === 'open' && pr.mergeable === false,
+    sql: files.some((f) => /\.sql$/i.test(f.filename) || f.filename.startsWith('supabase/migrations/')),
     codex,
     agy,
     tests,
