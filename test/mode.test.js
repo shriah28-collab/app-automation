@@ -86,6 +86,8 @@ test('the PC takes an audit from part to fix to the next part and ends it', () =
   const cases = [
     [start, found, 'auditfix '],
     [start, ['<!-- codex-chat-part:0 -->\nLOW: small', '<!-- codex-chat-done:0 -->'], 'step:2/2'],
+    [start, ['<!-- codex-chat-part:0 -->\n1. **MEDIUM**: a.js:1 broken', '<!-- codex-chat-done:0 -->'], 'auditfix '],
+    [start, ['<!-- codex-chat-part:0 -->\n2 HIGH in all', '<!-- codex-chat-done:0 -->'], 'step:2/2'],
     [start, ['<!-- codex-chat-failed:0 -->'], 'audit-end:failed:0:0:0'],
     [start, fixed, 'step:2/2'],
     [start, [...fixed, step, '<!-- codex-chat-done:6 -->'], 'audit-end:done:1:0:0'],
@@ -123,6 +125,46 @@ $got -join '|'`;
   const ran = spawnSync('pwsh', ['-NoProfile', '-Command', run], { encoding: 'utf8' });
   // Not every computer has PowerShell 7.
   if (!ran.error) assert.equal(ran.stdout.trim(), cases.map((x) => x[1]).join('|'), ran.stderr);
+});
+
+test('a commit is not put aside while GitHub is down or its tests have not started', () => {
+  const script = readFileSync(new URL('../agent/agy-review.ps1', import.meta.url), 'utf8');
+  const code = script.match(/function Find-Fixes[\s\S]*?\n\}/)[0];
+  const passed = '{"workflow_runs":[{"status":"completed","conclusion":"success"}]}';
+  const failed = '{"workflow_runs":[{"status":"completed","conclusion":"failure"}]}';
+  const none = '{"workflow_runs":[]}';
+  const now = new Date().toISOString();
+  // What the runs say ('' is an error), the reviews, the last change of the pull request, and whether the commit is done.
+  const cases = [
+    [passed, 'pass', now, 'True'],
+    [none, 'pass', now, 'False'],
+    [none, 'pass', '2026-01-01T00:00:00Z', 'True'],
+    ['', 'pass', '2026-01-01T00:00:00Z', 'False'],
+    [failed, 'pass', now, 'False'],
+    // The chat itself cannot be read in this test.
+    [passed, 'fail', now, 'False'],
+  ];
+  const list = cases.map(([runs, review, updated]) => ({
+    runs, review, prs: JSON.stringify([{ number: 9, draft: false, created_at: '2026-01-01T00:00:00Z', updated_at: updated, user: { login: 'me' }, head: { ref: 'claude/task-5', sha: 'abc', repo: { full_name: 'me/x' } } }]),
+  }));
+  const data = Buffer.from(JSON.stringify(list)).toString('base64');
+  const run = `${code}
+function gh {
+  $global:LASTEXITCODE = 0
+  if ("$($args[1])" -match '/pulls') { $case.prs }
+  elseif ("$($args[1])" -match '/actions/' -and $case.runs) { $case.runs }
+  else { $global:LASTEXITCODE = 1; '{"message":"down"}' }
+}
+function Get-TestFailure { '' }
+function Get-ReviewResult { $case.review }
+function Get-ChatComments { $null }
+$Repo = 'me/x'; $me = 'me'; $claude = 'claude'; $running = @{}; $Since = [datetime]'2020-01-01'
+$cases = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${data}')) | ConvertFrom-Json
+$got = foreach ($case in $cases) { $fixSeen = @{}; Find-Fixes; "$([bool]$fixSeen['me/x#abc'])" }
+$got -join '|'`;
+  const ran = spawnSync('pwsh', ['-NoProfile', '-Command', run], { encoding: 'utf8' });
+  // Not every computer has PowerShell 7.
+  if (!ran.error) assert.equal(ran.stdout.trim(), cases.map((x) => x[3]).join('|'), ran.stderr);
 });
 
 test('a mockup waits for the owner, and a Claude review shows as Claude', () => {

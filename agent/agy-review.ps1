@@ -643,7 +643,8 @@ function Get-AuditNext($task, $own) {
             if ($body -match '<!-- studio-step:(\d+)/') { $step = [int]$Matches[1] }
         } elseif ($body -match "^<!-- (task|codex-chat|agy-chat)-done:$($last.id) -->") { $good = $true }
         elseif (-not $fixing -and $body -match '^<!-- (task-part|(codex|agy)-chat-part:\d+) -->') {
-            foreach ($m in [regex]::Matches($body, '(?m)^[^\p{L}\p{N}\r\n]*(HIGH|MEDIUM|LOW)\b')) {
+            # "1. HIGH:" is a finding too, but "2 HIGH" in a summary is not.
+            foreach ($m in [regex]::Matches($body, '(?m)^[^\p{L}\p{N}\r\n]*(?:\d+[^\p{L}\p{N}\s][^\p{L}\p{N}\r\n]*)?(HIGH|MEDIUM|LOW)\b')) {
                 $level = $m.Groups[1].Value
                 $count[$level]++
                 if ($level -ne 'LOW' -and $i -gt $last.at) { $serious = $true }
@@ -1094,15 +1095,23 @@ function Find-Fixes {
         $n = [int]$Matches[1]
         $sha = $pr.head.sha
         if ($fixSeen["$Repo#$sha"] -or @($running.Keys | Where-Object { $_.StartsWith("$Repo|$n|") }).Count) { continue }
-        $runs = (gh api "repos/$Repo/actions/runs?head_sha=$sha&per_page=100" | Out-String | ConvertFrom-Json).workflow_runs
+        $got = gh api "repos/$Repo/actions/runs?head_sha=$sha&per_page=100"
+        # GitHub did not answer, which says nothing about the tests.
+        if ($LASTEXITCODE -ne 0) { continue }
+        $runs = ($got | Out-String | ConvertFrom-Json).workflow_runs
         if (@($runs | Where-Object { $_.status -ne 'completed' }).Count) { continue }
-        $tests = @($runs | Where-Object { $_.conclusion -eq 'failure' }).Count -and (Get-TestFailure $sha)
+        $broken = @($runs | Where-Object { $_.conclusion -eq 'failure' }).Count
+        $tests = $broken -and (Get-TestFailure $sha)
         if (-not $tests) {
             $result = Get-ReviewResult $pr.number $sha
-            if ($result -eq 'pass') { $fixSeen["$Repo#$sha"] = $true }
+            # The tests can start a little after the push. A project without tests is done after ten minutes.
+            $settled = $runs -or ([datetime]$pr.updated_at).ToUniversalTime() -lt [datetime]::UtcNow.AddMinutes(-10)
+            if ($result -eq 'pass' -and $settled -and -not $broken) { $fixSeen["$Repo#$sha"] = $true }
             if ($result -ne 'fail') { continue }
         }
         $task = gh api "repos/$Repo/issues/$n" | Out-String | ConvertFrom-Json
+        # Without an answer from GitHub this commit is looked at again in the next round.
+        if (-not $task.updated_at) { continue }
         # A failed review in a chat that has been quiet for a day is left to the owner.
         if (-not $tests -and ([datetime]$task.updated_at).ToUniversalTime() -lt [datetime]::UtcNow.AddDays(-1)) { $fixSeen["$Repo#$sha"] = $true; continue }
         $own = Get-ChatComments $n
