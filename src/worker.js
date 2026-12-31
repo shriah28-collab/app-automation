@@ -2,7 +2,7 @@ import page from './index.html';
 import { gh, ghJson, ghAll, reviewPr, canMerge, changedFiles, isOwn, pickRepo, listRepos } from './github.js';
 import { login, loggedIn, logoutAll, takeTry, clearTries } from './auth.js';
 import { AREAS, listAudits, readAudit, createAudit, createFullAudit, running, cancelAudits, readAreas, saveAreas } from './audit.js';
-import { autoMerge, autoFor, autoOn, setAuto, projectOn, setProject, mergeRule, setMergeRule, prHold, markMerged, mergedBy, mergedIn } from './auto.js';
+import { autoMerge, autoFor, autoOn, setAuto, projectOn, setProject, sensitiveOn, setSensitive, mergeRule, setMergeRule, prHold, markMerged, mergedBy, mergedIn } from './auto.js';
 import { readChat, sendChat } from './chat.js';
 import { createTask, fixOnPc, findTask, readTask, sendTask, closeIssue, stopTask, listChats, taskPr, taskState } from './tasks.js';
 import { preview, revert, mockupPage } from './release.js';
@@ -273,10 +273,10 @@ async function api(env, request, url) {
       if (data.stage.agy === 'queue') data.agyBusy = await agyBusy(main, pc);
       if (!pr) return json({ ...data, pr: null });
       const [review, link, auto, reviewer, rule] = await Promise.all([reviewPr(env, pr), preview(env, pr), autoFor(main, env), stage(pc, repo, pr.number, 'review'), mergeRule(env)]);
-      const hold = auto && review.state === 'open' ? await prHold(env, pr) : '';
+      const held = auto && review.state === 'open' ? await prHold(env, pr) : {};
       const by = data.merges.length ? await mergedIn(env, repo) : {};
       data.merges = data.merges.map((m) => ({ ...m, by: by[m.number] }));
-      return json({ ...data, pr: { ...review, ...link, auto, hold, reviewer, ready: canMerge(review, rule) } });
+      return json({ ...data, pr: { ...review, ...link, auto, ...held, reviewer, ready: canMerge(review, rule) } });
     }
     if (!post || issue.state !== 'open') return json({ error: 'এই কাজ আর খোলা নেই' }, 409);
     if (task[2] === '/close') {
@@ -300,12 +300,14 @@ async function api(env, request, url) {
 
   if (url.pathname === '/api/auto') {
     if (!post) {
-      const [on, project, data] = await Promise.all([autoOn(main), projectOn(env), autoDataOn(env)]);
-      return json({ on, project, data });
+      const [on, project, data, sensitive] = await Promise.all([autoOn(main), projectOn(env), autoDataOn(env), sensitiveOn(env)]);
+      return json({ on, project, data, sensitive });
     }
-    const { on, project, data } = await request.json().catch(() => ({}));
+    const { on, project, data, sensitive } = await request.json().catch(() => ({}));
     if (typeof data === 'boolean') {
       if (!(await setAutoData(env, data))) return json({ error: 'সেভ করা গেল না' }, 400);
+    } else if (typeof sensitive === 'boolean') {
+      if (!(await setSensitive(env, sensitive))) return json({ error: 'সেভ করা গেল না' }, 400);
     } else if (typeof project === 'boolean') await setProject(env, project);
     else await setAuto(main, on === true);
     return json({ ok: true });
@@ -336,7 +338,7 @@ async function api(env, request, url) {
   if (!post && !action) {
     const [review, on, link, reviewer, rule] = await Promise.all([reviewPr(env, pr), autoFor(main, env), preview(env, pr), pcStatus(main).then((pc) => stage(pc, repo, pr.number, 'review')), mergeRule(env)]);
     const by = review.state === 'merged' ? await mergedBy(env, repo, pr.number) : undefined;
-    return json({ ...review, ...link, reviewer, by, ready: canMerge(review, rule), auto: on, hold: on && review.state === 'open' ? await prHold(env, pr) : '' });
+    return json({ ...review, ...link, reviewer, by, ready: canMerge(review, rule), auto: on, ...(on && review.state === 'open' ? await prHold(env, pr) : {}) });
   }
   if (action === '/chat') {
     if (!post) return json({ messages: await readChat(env, pr) });

@@ -86,9 +86,13 @@ test('code from an audit that fixes by itself waits for the owner', async (t) =>
     return Response.json({ number: 5, user: { login: 'me' }, body: issueBody });
   });
   const pr = { number: 9, changed_files: 1, head: { ref: 'claude/task-5' } };
-  assert.equal(await prHold({ TARGET_REPO: 'me/night' }, pr), '');
+  assert.deepEqual(await prHold({ TARGET_REPO: 'me/night' }, pr), { hold: '', both: '' });
   issueBody = 'x\n<!-- studio-loop -->';
-  assert.notEqual(await prHold({ TARGET_REPO: 'me/night' }, pr), '');
+  assert.match((await prHold({ TARGET_REPO: 'me/night' }, pr)).hold, /অডিট/);
+  // With the switch for sensitive changes on, both reviews have to pass instead.
+  const both = await prHold({ TARGET_REPO: 'me/night', NEWS: { get: async () => 'on' } }, pr);
+  assert.equal(both.hold, '');
+  assert.match(both.both, /অডিট/);
 });
 
 test('the PC takes an audit from part to fix to the next part and ends it', () => {
