@@ -47,6 +47,8 @@ aside>*{flex-shrink:0}
 .brand{color:var(--green);font-weight:800;font-size:20px;padding:0 10px 14px}
 aside button{display:flex;gap:12px;align-items:center;text-align:left;background:none;border:0}
 aside button[aria-current]{background:var(--soft);color:var(--green)}
+aside [aria-expanded] span{flex:1;min-width:0;overflow-wrap:anywhere}aside [aria-expanded] svg:last-child{width:18px;height:18px;color:var(--mute);transition:transform .2s}aside [aria-expanded=true] svg:last-child{transform:rotate(180deg)}
+.hometabs{padding:10px 14px 0}.hometabs .tabs{margin:0}
 .folder{display:flex;flex-direction:column;max-height:45vh;overflow-y:auto;padding-left:30px}
 .folder>*{flex-shrink:0}
 aside .end{margin-top:auto}
@@ -472,6 +474,7 @@ function setRepo(full) {
   wanted = null;
   repo = full;
   try { localStorage.setItem('repo', full); } catch {}
+  drawProjects();
 }
 // The project in a link is kept only after its chat has loaded. Otherwise the earlier project comes back.
 function settle(loaded) {
@@ -528,6 +531,7 @@ function show(...nodes) {
 function drawer(open) {
   $('side').classList.toggle('open', open);
   $('shade').hidden = !open;
+  if (open && !projectList) loadProjects();
   queueMicrotask(syncBack);
 }
 
@@ -648,6 +652,8 @@ function heading(title, sub) {
 async function checkPc() {
   try { pc = await call('/api/status'); } catch { return; }
   paintPc();
+  // The answer means the owner is logged in, so the open project list can be filled too.
+  if (!projectList) loadProjects();
 }
 
 function chrome(signedIn) {
@@ -959,6 +965,38 @@ function bugList(bugs, nightly) {
   draw();
 }
 
+// Opens a chat of any project, and the app moves to that project with it.
+function openIn(project, id) {
+  setRepo(project.repo);
+  nameProject(project.name);
+  for (const key in finds) delete finds[key];
+  tab = 'open';
+  openChat('task', id);
+}
+
+// Home has two tabs: this project, and the latest chats of every project. The chosen one stays.
+let homeTab = 'project';
+try { if (localStorage.getItem('home') === 'latest') homeTab = 'latest'; } catch {}
+function latestTab() {
+  const path = '/api/latest';
+  const box = el('div');
+  let list = seenData.get(`${repo} ${path}`) || null;
+  const draw = () => box.replaceChildren(...(!list ? [note(LOADING)] : list.length
+    ? list.flatMap((p) => group(p.name, p.chats.map((c) => chatRow('chat', c.title, `#${c.id}`, c.at, () => openIn(p, c.id)))))
+    : [note(t('কোনো চ্যাট নেই। "নতুন কাজ" চেপে শুরু করুন।', 'No chats yet. Tap "New task" to start.'))]));
+  const open = async () => {
+    const mine = seq;
+    draw();
+    try {
+      list = await read(path);
+      if (mine === seq) draw();
+    } catch (e) { if (mine === seq && !list && e.message) box.replaceChildren(note(e.message, 'fail')); }
+  };
+  // Asked again only while this tab is the one on the screen.
+  const watch = () => live(async () => (homeTab === 'latest' ? read(path) : list), JSON.stringify(list), (next) => { list = next; draw(); }, 30000);
+  return { box, open, watch };
+}
+
 function chatList(chats, old) {
   const box = el('div');
   const row = (c) => chatRow(isMockup(c) ? 'mockup' : ICONS[c.state], c.title, [chatLine(c), `#${c.id}`].filter(Boolean).join(' · '), c.at,
@@ -974,15 +1012,28 @@ function chatList(chats, old) {
     ] : [note(rows.length ? t('এই নামে কিছু পাওয়া গেল না।', 'Nothing found.') : t('কোনো চ্যাট নেই। "নতুন কাজ" চেপে শুরু করুন।', 'No chats yet. Tap "New task" to start.'))]));
   };
   const find = finder('open', STATES, draw);
-  show(el('div', { className: 'top' },
-    el('div', {}, el('h2', {}, t('আপনার কাজ', 'Your work')), el('p', { className: 'mute' }, t('সব কাজের খবর এক জায়গায়।', 'Everything in one place.'))),
-    btn(t('＋ নতুন কাজ', '＋ New task'), () => openChat('new', 0), { className: 'primary' })),
-  find.node,
+  const latest = latestTab();
+  const tabs = el('div', { className: 'hometabs' });
+  const mineBox = el('div', {}, find.node,
   chatRow('chat', 'Claude App Update', t('claude.ai থেকে করা আপডেট', 'Updates from claude.ai'), null, () => openChat('updates', 0), 'pass'),
   chatRow('audit', t('বাগের খাতা', 'Bug list'), t('সব অডিটের বাগ এক জায়গায়', 'Every audit finding in one place'), null, () => openChat('bugs', 0), 'fail'),
   chatRow('edit', t('প্রজেক্টের নির্দেশনা', 'Project instructions'), t('সব AI-এর জন্য এক জায়গায়', 'Shared guidance for your AI team'), null, () => openChat('instr', 0)),
   box);
+  const pick = (key) => {
+    homeTab = key;
+    try { localStorage.setItem('home', key); } catch {}
+    tabs.replaceChildren(tabsBar([['project', t('এই প্রজেক্ট', 'This project')], ['latest', 'Latest Chat']], key, pick));
+    mineBox.hidden = key !== 'project';
+    latest.box.hidden = key !== 'latest';
+    if (key === 'latest') latest.open();
+  };
+  show(el('div', { className: 'top' },
+    el('div', {}, el('h2', {}, t('আপনার কাজ', 'Your work')), el('p', { className: 'mute' }, t('সব কাজের খবর এক জায়গায়।', 'Everything in one place.'))),
+    btn(t('＋ নতুন কাজ', '＋ New task'), () => openChat('new', 0), { className: 'primary' })),
+  tabs, mineBox, latest.box);
   draw();
+  pick(homeTab);
+  latest.watch();
   // Only the rows are drawn again, so the search box keeps what is being typed.
   live(() => read('/api/chats'), JSON.stringify({ project: $('heading').dataset.project, chats }), (data) => { chats = data.chats; draw(); }, 30000, old ? 0 : 30000);
 }
@@ -990,6 +1041,8 @@ function chatList(chats, old) {
 function pickRepo(full) {
   setRepo(full);
   for (const key in finds) delete finds[key];
+  // The picked project itself must be what Home shows.
+  homeTab = 'project';
   go('open');
 }
 
@@ -1023,13 +1076,7 @@ function historyList(rows) {
     try {
       const found = await call(`/api/search?q=${encodeURIComponent(text)}`);
       if (mine !== seq || text !== find.pick.text.trim()) return;
-      box.replaceChildren(...(found.length ? found.map((r) => chatRow('chat', r.title, r.name, r.at, () => {
-        setRepo(r.repo);
-        nameProject(r.name);
-        for (const key in finds) delete finds[key];
-        tab = 'open';
-        openChat('task', r.id);
-      }, '', r.open ? t('চ্যাট খোলা', 'Open chat') : t('শেষ', 'Closed'))) : [note(t('কোনো প্রজেক্টে পাওয়া গেল না।', 'Not found in any project.'))]));
+      box.replaceChildren(...(found.length ? found.map((r) => chatRow('chat', r.title, r.name, r.at, () => openIn(r, r.id), '',r.open ? t('চ্যাট খোলা', 'Open chat') : t('শেষ', 'Closed'))) : [note(t('কোনো প্রজেক্টে পাওয়া গেল না।', 'Not found in any project.'))]));
     } catch (err) { say(err.message, true); e.target.disabled = false; }
   };
   const find = finder('closed', Object.fromEntries(Object.entries(DONE).map(([k, v]) => [k, v[2]])), draw);
@@ -1925,30 +1972,43 @@ const menuItem = (icon, text, onclick, className = '') => {
   b.append(el('span', {}, text));
   return b;
 };
-// Projects fold open inside the menu, and fold shut again once one is picked.
-const folder = el('div', { className: 'folder', hidden: true });
+// The projects stand open inside the menu. Only a tap on the title folds them.
+const folder = el('div', { className: 'folder' });
 const projects = menuItem('repo', t('প্রজেক্ট', 'Project'), () => fold(folder.hidden));
-projects.setAttribute('aria-expanded', 'false');
+projects.append(svg('down'));
+projects.setAttribute('aria-expanded', 'true');
 const nameProject = (name) => {
   $('heading').dataset.project = name;
   projects.querySelector('span').textContent = `${t('প্রজেক্ট', 'Project')}: ${name}`;
 };
 if (repo) nameProject(repoName());
 
-async function fold(open) {
+function fold(open) {
   folder.hidden = !open;
   projects.setAttribute('aria-expanded', String(open));
-  if (!open) return;
-  folder.replaceChildren(el('p', { className: 'mute' }, LOADING));
+  if (open) loadProjects();
+}
+// Drawn again whenever the project changes, so the tick stays at the right one.
+let projectList = null;
+function drawProjects() {
+  if (!projectList) return;
+  const { main, repos } = projectList;
+  const chosen = repo || main;
+  folder.replaceChildren(...repos.map((r) => btn(r.full === chosen ? `✓ ${r.name}` : r.name, () => {
+    nameProject(r.name);
+    pickRepo(r.full === main ? '' : r.full);
+  }, { className: r.full === chosen ? 'pass' : '' })));
+}
+let listing = false;
+async function loadProjects() {
+  if (listing) return;
+  listing = true;
+  if (!projectList) folder.replaceChildren(el('p', { className: 'mute' }, LOADING));
   try {
-    const { main, repos } = await call('/api/repos');
-    const chosen = repo || main;
-    folder.replaceChildren(...repos.map((r) => btn(r.full === chosen ? `✓ ${r.name}` : r.name, () => {
-      fold(false);
-      nameProject(r.name);
-      pickRepo(r.full === main ? '' : r.full);
-    }, { className: r.full === chosen ? 'pass' : '' })));
-  } catch (e) { folder.replaceChildren(el('p', { className: 'fail' }, e.message)); }
+    projectList = await call('/api/repos');
+    drawProjects();
+  } catch (e) { if (!projectList) folder.replaceChildren(el('p', { className: 'fail' }, e.message)); }
+  listing = false;
 }
 
 // The same four places in the bottom bar and in the menu.
