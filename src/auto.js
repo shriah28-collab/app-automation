@@ -5,9 +5,9 @@ import { gh, ghJson, ghAll, reviewPr, isOwn, searchOwn } from './github.js';
 // The switch is an issue only the owner can have created: open means on.
 const TITLE = '[setting] auto-merge';
 
-// The owner merges money, database and permission changes himself. These lean towards holding back.
+// The owner merges money, database and permission changes himself, and the PC script, which runs on his PC by itself. These lean towards holding back.
 const PATHS =
-  /\.sql$|^(supabase|drizzle|scripts|android|\.github)\/|(^|\/)(package(-lock)?\.json|bun\.lockb?|AGENTS\.md|\.env[^/]*|[^/]*config[^/]*|[^/]*\.(server|functions)\.[jt]sx?)$|auth|permission|rba|role|vault|zatca|invoice|vat|tax|payment|ledger|balance|salary|wallet|price|cost|profit|account|cash|expense|purchase|sale|stock|backup|restore|wipe|delete|integrations\//i;
+  /\.sql$|^(supabase|drizzle|scripts|android|agent|\.github)\/|(^|\/)(package(-lock)?\.json|bun\.lockb?|AGENTS\.md|\.env[^/]*|[^/]*config[^/]*|[^/]*\.(server|functions)\.[jt]sx?)$|auth|permission|rba|role|vault|zatca|invoice|vat|tax|payment|ledger|balance|salary|wallet|price|cost|profit|account|cash|expense|purchase|sale|stock|backup|restore|wipe|delete|integrations\//i;
 const LINES =
   /price|amount|total|subtotal|vat|tax|balance|salary|cost|profit|paid|payable|due|discount|qty|quantity|halala|permission|role|rba|admin|auth|password|token|secret|supabase|\.(rpc|from|insert|update|upsert|delete)\(/i;
 
