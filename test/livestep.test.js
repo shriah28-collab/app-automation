@@ -19,3 +19,17 @@ test('the steps of Claude are put into words, the newest marked as going on', ()
   assert.equal(stepText('Read a.js\nGrep\nEdit b.js'), '✓ Reading a.js\n✓ Searching the code\n▶ Editing b.js…');
   assert.equal(stepText(), '');
 });
+
+test('the PC puts the tool use of Codex and Agy into the same short steps', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const script = readFileSync(new URL('../agent/agy-review.ps1', import.meta.url), 'utf8').replace(/\r/g, '');
+  const [code] = script.match(/function Get-AgentStep[\s\S]*?\n\}/);
+  const run = `${code}
+$c = '{"type":"item.started","item":{"type":"command_execution","command":"powershell.exe -Command Get-Content src/a.js"}}' | ConvertFrom-Json
+$a = '{"event":"step_update","step_update":{"state":"ACTIVE","step_type":"tool","tool_name":"read_file","tool_info":{"parameters":{"Path":"C:\\\\x\\\\b.txt"}}}}' | ConvertFrom-Json
+$f = '{"type":"item.completed","item":{"type":"file_change","changes":[{"path":"src/c.js"}]}}' | ConvertFrom-Json
+(Get-AgentStep 'codex' $c) + '|' + (Get-AgentStep 'codex' $f) + '|' + (Get-AgentStep 'agy' $a)`;
+  const ran = spawnSync('pwsh', ['-NoProfile', '-Command', run], { encoding: 'utf8' });
+  // Not every computer has PowerShell 7.
+  if (!ran.error) assert.equal(ran.stdout.trim(), 'Run a.js|Edit c.js|Read b.txt', ran.stderr);
+});
