@@ -540,11 +540,17 @@ function pcSheet() {
 }
 
 // What an AI is doing now, or why it has not started.
-function stageText(at, who) {
+function stageText(at, who, busy) {
   if (at === 'off' || (pc && !pc.online)) return t('PC বন্ধ। চালু হলে শুরু করবে…', 'The PC is off. It starts when the PC is on…');
   if (at !== 'queue') return t('কাজ করছে…', 'Working…');
   if (who === 'claude' && pc && !pc.claude) return t('আটকে আছে: PC-তে Claude Code নেই', 'Stuck: Claude Code is missing on the PC');
   if (pc?.jobs && pc.jobs.busy >= pc.jobs.max) return t(`অপেক্ষায়: PC-তে একসাথে ${num(pc.jobs.max)}টা কাজ চলছে`, `Waiting: the PC is already running ${pc.jobs.max} jobs`);
+  if (who === 'agy' && busy) {
+    const { project, number, kind } = busy;
+    if (kind === 'review') return t(`অপেক্ষায়: Agy এখন ${project} প্রজেক্টের PR #${number} রিভিউ করছে`, `Waiting: Agy is reviewing PR #${number} of ${project}`);
+    if (kind === 'audit') return t(`অপেক্ষায়: Agy এখন ${project} প্রজেক্টের অডিট #${number} করছে`, `Waiting: Agy is on audit #${number} of ${project}`);
+    return t(`অপেক্ষায়: Agy এখন ${project} প্রজেক্টের চ্যাট #${number}-এর কাজ করছে`, `Waiting: Agy is busy with chat #${number} of ${project}`);
+  }
   return who === 'agy' ? t('অপেক্ষায়: Agy একবারে একটাই কাজ করে', 'Waiting: Agy does one job at a time') : t('অপেক্ষায়, একটু পরে শুরু করবে…', 'Waiting, starts soon…');
 }
 
@@ -1336,7 +1342,7 @@ function taskRoom(data, old) {
   // What each AI has written so far of the message it is busy with. An answer to an earlier request does not count.
   let texts = {};
   const words = (d, who) => (texts[who] && texts[who].req === d.asked?.[who] ? texts[who].text.replace(NEXT, '').replaceAll(NEED_DATA, '').trim() : '');
-  const stateOf = (d, who) => (words(d, who) ? t('লিখছে…', 'Writing…') : stageText(d.stage?.[who], who));
+  const stateOf = (d, who) => (words(d, who) ? t('লিখছে…', 'Writing…') : stageText(d.stage?.[who], who, d.agyBusy));
   const asking = (d) => d.open && d.canData && !d.working && needsData(d.messages)
     ? [el('div', { className: 'msg claude' }, el('div', { className: 'who' }, t('অনুমতি দরকার', 'Permission needed')), el('pre', {}, t('উত্তর শেষ করতে আসল ডেটা দেখা দরকার।', 'Live data is needed to finish the answer.')), btn(t('অনুমতি দাও', 'Allow'), allow, { className: 'fix' }))]
     : [];
