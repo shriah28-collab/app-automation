@@ -99,7 +99,7 @@ function Send-Beat {
 $script:liveText = ''
 $script:liveFails = 0
 $script:liveAt = [datetime]::MinValue
-function Send-Live($n, $who, $request, $text) {
+function Send-Live($n, $who, $request, $text, $step) {
     $text = "$text"
     if ($text.Length -gt 20000) { $text = $text.Substring(0, 20000) }
     # Every AI in a chat runs in its own process, so one remembered text is enough. An audit has no request.
@@ -107,14 +107,23 @@ function Send-Live($n, $who, $request, $text) {
     # Each failed try can hold the work up for 5 seconds, so after five of them it is tried once a minute.
     if ($script:liveFails -ge 5 -and ((Get-Date) - $script:liveAt).TotalSeconds -lt 60) { return }
     # The studio drops a text after 30 seconds (src/live.js), so one that stands still is sent again before that.
-    if ($text -ceq $script:liveText -and (-not $text -or ((Get-Date) - $script:liveAt).TotalSeconds -lt 10)) { return }
-    $script:liveText = $text
+    $same = if ($step) { "$text`n$step" } else { $text }
+    if ($same -ceq $script:liveText -and (-not $same -or ((Get-Date) - $script:liveAt).TotalSeconds -lt 10)) { return }
+    $script:liveText = $same
     $script:liveAt = Get-Date
-    $body = @{ who = $who; req = [long]$request; text = $text } | ConvertTo-Json -Compress
+    $body = @{ who = $who; req = [long]$request; text = $text }
+    if ($step) { $body.step = "$step" }
+    $body = $body | ConvertTo-Json -Compress
     try {
         Invoke-WebRequest -UseBasicParsing -Method Post -TimeoutSec 5 -Uri "$Studio/api/pc/live/$($n)?repo=$Repo" -Headers @{ 'x-pc-key' = $pcKey } -ContentType 'application/json; charset=utf-8' -Body ($utf8.GetBytes($body)) | Out-Null
         $script:liveFails = 0
     } catch { $script:liveFails++ }
+}
+
+# One tool use of Claude as "Tool name", which the studio puts into words. Only the file name is sent.
+function Get-Step($use) {
+    $file = "$($use.input.file_path)" -replace '^.*[\\/]', ''
+    return "$($use.name) $file".Trim()
 }
 
 # Claude may only read and edit files inside the fresh clone. It cannot run commands.
@@ -137,6 +146,7 @@ function Invoke-Claude($n, $dir, $prompt, $web, $readOnly, $request) {
     $limit = (Get-Date).AddMinutes(30)
     $over = $false
     $words = ''
+    $steps = @()
     while (-not $over) {
         $over = $job.State -in 'Completed', 'Failed', 'Stopped' -or (Get-Date) -gt $limit
         foreach ($line in @(Receive-Job $job)) {
@@ -147,13 +157,14 @@ function Invoke-Claude($n, $dir, $prompt, $web, $readOnly, $request) {
             if ($e.type -eq 'stream_event' -and $e.event.delta.type -eq 'text_delta') { $words += $e.event.delta.text; continue }
             if ($e.type -ne 'assistant') { continue }
             foreach ($c in $e.message.content) {
+                if ($c.type -eq 'tool_use') { $steps = @(@($steps) + (Get-Step $c) | Select-Object -Last 4) }
                 if ($c.type -ne 'text') { continue }
                 if ("$($c.text)".Trim()) { Send-Comment $n "<!-- task-part -->`n$($c.text)" }
                 $words = ''
             }
         }
-        if ($over) { $words = '' }
-        Send-Live $n 'claude' $request $words
+        if ($over) { $words = ''; $steps = @() }
+        Send-Live $n 'claude' $request $words ($steps -join "`n")
         Send-Beat
         if (-not $over) { Start-Sleep -Seconds 1 }
     }

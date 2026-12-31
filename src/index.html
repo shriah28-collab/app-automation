@@ -87,7 +87,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14.5px/1.55 inherit;font-fa
 .msg time{display:block;text-align:right;font-size:11px;color:var(--mute)}
 .msg .fix{margin:6px 0 4px;padding:5px 14px;font-size:13px;background:var(--soft);color:var(--green);border-color:var(--green)}
 .sev{font-size:12px;font-weight:700}
-.typing{color:var(--mute);font-size:13px;font-style:italic}
+.typing{color:var(--mute);font-size:13px;font-style:italic;white-space:pre-line}
 .bottom{position:fixed;bottom:0;left:0;right:0;z-index:2;padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line);display:grid;gap:8px}
 .bottom>*{width:100%;max-width:744px;margin:auto}
 .bottom>:empty,.bottom>.bar:has(>.acts:empty),.bottom:has(>.bar:only-child>.acts:empty){display:none}
@@ -538,6 +538,26 @@ function pcSheet() {
   popup(repoName() || $('heading').dataset.project || t('প্রজেক্টের অবস্থা', 'Project status'), el('p', {}, pcText()), el('div', { className: 'row' },
     btn(t('প্রজেক্ট বদলান', 'Change project'), () => { closePopup(); drawer(true); fold(true); }),
     btn(t('ঠিক আছে', 'OK'), () => closePopup(), { className: 'primary' })));
+}
+
+// The last few things Claude did, the newest one last. The PC sends each as "Tool file".
+function stepText(step = '') {
+  const lines = step.split('\n').filter(Boolean);
+  return lines.map((line, i) => {
+    const [tool, ...rest] = line.split(' ');
+    const file = rest.join(' ');
+    const now = i === lines.length - 1;
+    const say = {
+      Read: t(`${file} ফাইল পড়ছে`, `Reading ${file}`),
+      Edit: t(`${file} ফাইল বদলাচ্ছে`, `Editing ${file}`),
+      Write: t(`${file} ফাইল লিখছে`, `Writing ${file}`),
+      Grep: t('কোডের ভেতরে খুঁজছে', 'Searching the code'),
+      Glob: t('ফাইল খুঁজছে', 'Looking for files'),
+      WebSearch: t('ওয়েবে খুঁজছে', 'Searching the web'),
+      WebFetch: t('ওয়েব পেজ পড়ছে', 'Reading a web page'),
+    }[tool] || t('কাজ করছে', 'Working');
+    return `${now ? '▶' : '✓'} ${say}${now ? '…' : ''}`;
+  }).join('\n');
 }
 
 // What an AI is doing now, or why it has not started.
@@ -1385,7 +1405,8 @@ function taskRoom(data, old) {
   // What each AI has written so far of the message it is busy with. An answer to an earlier request does not count.
   let texts = {};
   const words = (d, who) => (texts[who] && texts[who].req === d.asked?.[who] ? texts[who].text.replace(NEXT, '').replaceAll(NEED_DATA, '').trim() : '');
-  const stateOf = (d, who) => (words(d, who) ? t('লিখছে…', 'Writing…') : stageText(d.stage?.[who], who, d.agyBusy));
+  const steps = (d, who) => (texts[who] && texts[who].req === d.asked?.[who] ? stepText(texts[who].step) : '');
+  const stateOf = (d, who) => (words(d, who) ? t('লিখছে…', 'Writing…') : steps(d, who) || stageText(d.stage?.[who], who, d.agyBusy));
   const asking = (d) => d.open && d.canData && !d.working && needsData(d.messages)
     ? [el('div', { className: 'msg claude' }, el('div', { className: 'who' }, t('অনুমতি দরকার', 'Permission needed')), el('pre', {}, t('উত্তর শেষ করতে আসল ডেটা দেখা দরকার।', 'Live data is needed to finish the answer.')), btn(t('অনুমতি দাও', 'Allow'), allow, { className: 'fix' }))]
     : [];
@@ -1469,8 +1490,8 @@ function taskRoom(data, old) {
           const stick = atBottom();
           for (const who of data.waiting) {
             const node = document.querySelector(`[data-writing=${who}]`);
-            if (!node || !words(data, who)) continue;
-            node.querySelector('.words').replaceChildren(md(words(data, who)));
+            if (!node) continue;
+            if (words(data, who)) node.querySelector('.words').replaceChildren(md(words(data, who)));
             node.querySelector('.typing').textContent = stateOf(data, who);
           }
           if (stick) toBottom();
