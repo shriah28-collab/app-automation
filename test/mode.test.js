@@ -103,6 +103,28 @@ $got -join '|'`;
   if (!ran.error) assert.equal(ran.stdout.trim(), cases.map((x) => x[2]).join('|'), ran.stderr);
 });
 
+test('stopping any AI keeps the PC from fixing by itself until the owner writes', () => {
+  const script = readFileSync(new URL('../agent/agy-review.ps1', import.meta.url), 'utf8');
+  const loop = script.match(/function Find-Fixes[\s\S]*?(\$tries = 0\r?\n[\s\S]*?\r?\n {8}\}\r?\n)/)[1];
+  const fix = '<!-- studio-msg -->\n<!-- studio-autofix:abc:review -->\nThe review failed.';
+  const cases = [
+    [['<!-- task-stopped:1 -->'], 'True'],
+    [['<!-- codex-chat-stopped:1 -->'], 'True'],
+    [['<!-- agy-chat-stopped:1 -->'], 'True'],
+    [['<!-- codex-chat-stopped:1 -->', '<!-- studio-msg -->\ngo on'], 'False'],
+    [['<!-- codex-chat-done:1 -->', fix], 'False'],
+  ];
+  const data = Buffer.from(JSON.stringify(cases.map(([list]) => ({ own: list.map((body) => ({ body })) })))).toString('base64');
+  const run = `$cases = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${data}')) | ConvertFrom-Json
+$got = foreach ($case in $cases) { $own = @($case.own)
+${loop}
+"$stopped" }
+$got -join '|'`;
+  const ran = spawnSync('pwsh', ['-NoProfile', '-Command', run], { encoding: 'utf8' });
+  // Not every computer has PowerShell 7.
+  if (!ran.error) assert.equal(ran.stdout.trim(), cases.map((x) => x[1]).join('|'), ran.stderr);
+});
+
 test('a mockup waits for the owner, and a Claude review shows as Claude', () => {
   assert.match(holdReason([{ filename: 'public/mockups/a.html', patch: '+x' }]), /মকআপ/);
   assert.match(holdReason([{ filename: 'src/x.js', patch: '+x' }, { filename: 'public/mockups/a.html', patch: '+x' }]), /মকআপ/);

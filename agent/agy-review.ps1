@@ -1080,10 +1080,10 @@ function Find-Fixes {
         foreach ($c in $own) {
             if ($c.body -match '<!-- studio-autofix:(\w+)') { $tries++; $lastSha = $Matches[1] }
             elseif ($c.body.Contains('<!-- studio-autofix-stop')) { $told = $true }
-            elseif ($c.body.StartsWith('<!-- task-stopped:')) { $stopped = $true }
+            elseif ($c.body -match '^<!-- (task|codex-chat|agy-chat)-stopped:') { $stopped = $true }
             elseif ($c.body.StartsWith('<!-- studio-msg -->')) { $tries = 0; $told = $false; $stopped = $false; $lastSha = '' }
         }
-        # The owner pressed Stop, so nothing starts again until he writes.
+        # The owner stopped any of the AIs, so nothing starts again until he writes.
         if ($stopped) { continue }
         if (-not $tests) {
             if ($tries -lt 3 -and $lastSha -ne $sha) {
