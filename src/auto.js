@@ -21,7 +21,9 @@ function ownerOnly(files, total) {
   if (!files.length || total > files.length) return 'সব ফাইল পড়া যায়নি';
   // A mockup is only for looking at, so it waits for the owner's OK.
   if (files.some((f) => f.filename.startsWith('public/mockups/'))) return 'মকআপ আছে, আপনি OK দিলে Merge হবে';
-  return '';
+  // Without a patch (binary or too large) the change cannot be checked.
+  const unread = files.find((f) => typeof f.patch !== 'string');
+  return unread ? `ফাইল যাচাই করা যায়নি: ${unread.filename}` : '';
 }
 
 export function holdReason(files, total = files.length) {
@@ -30,8 +32,6 @@ export function holdReason(files, total = files.length) {
   for (const f of files) {
     const names = [f.filename, f.previous_filename].filter(Boolean);
     if (names.some((n) => sensitive(PATHS, n))) return `সংবেদনশীল ফাইল: ${f.filename}`;
-    // Without a patch (binary or too large) the change cannot be checked.
-    if (typeof f.patch !== 'string') return `ফাইল যাচাই করা যায়নি: ${f.filename}`;
     if (f.patch.split('\n').some((l) => /^[+-]/.test(l) && sensitive(LINES, l))) {
       return `টাকা, ডেটাবেস বা পারমিশনের কোড থাকতে পারে: ${f.filename}`;
     }

@@ -79,6 +79,9 @@ test('merges only when switched on, passing and not held', async () => {
     assert.equal(await run({ ...money, rule: 'one', codex: 'failed' }), 0);
     assert.equal(await run({ ...money, rule: 'code', agy: '' }), 0);
     assert.equal(await run({ sensitive: 'on', name: 'public/mockups/a.html' }), 0);
+    // So does a file without a patch, also one with a sensitive name.
+    assert.equal(await run({ sensitive: 'on', patch: null, name: 'public/payload.wasm' }), 0);
+    assert.equal(await run({ sensitive: 'on', patch: null, name: 'supabase/migrations/1.sql' }), 0);
     on = true;
     assert.equal(await autoOn(env), true);
   } finally {
