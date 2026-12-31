@@ -8,6 +8,7 @@ import { createTask, findTask, readTask, sendTask, closeIssue, stopTask, listCha
 import { preview, revert, mockupPage } from './release.js';
 import { readUpdates, sendUpdate } from './updates.js';
 import { readBugs, changeBug } from './bugs.js';
+import { autoData, autoDataOn, setAutoData, grantData } from './autodata.js';
 import { nightlyAudit, nightlyOn, setNightly } from './nightly.js';
 import { listHistory, searchTasks, latestChats } from './history.js';
 import { publicKey, subscribe, unsubscribe } from './push.js';
@@ -15,7 +16,7 @@ import { checkNews, readOff, saveOff } from './news.js';
 import { pcStatus, stage, agyBusy } from './status.js';
 import { validImage, saveImage, readImage, isPc } from './images.js';
 import { readInstructions, saveInstructions } from './instructions.js';
-import { DATA_MARK, SCHEMA, forRepo, giveGrant, readGrant, runQuery, readAnswers, saveAnswer } from './data.js';
+import { SCHEMA, forRepo, readGrant, runQuery, readAnswers, saveAnswer } from './data.js';
 import { db } from './db.js';
 import { readLive, saveLive } from './live.js';
 import sw from './sw.txt';
@@ -105,6 +106,12 @@ async function api(env, request, url) {
   const post = request.method === 'POST';
   const data = url.pathname.match(/^\/api\/pc\/data\/(\d+)(\/query|\/answer)?$/);
   if (data) return pcData(env, request, url, data[1], data[2]);
+  const asked = url.pathname.match(/^\/api\/pc\/autodata\/(\d+)$/);
+  if (asked && post) {
+    if (!(await isPc(env, request.headers.get('x-pc-key')))) return json({ error: 'Not allowed' }, 403);
+    const repo = pickRepo(env, url.searchParams.get('repo'));
+    return repo ? json({ ok: await autoData(forRepo(env, repo), Number(asked[1])) }) : json({ error: 'Not found' }, 404);
+  }
   const writing = url.pathname.match(/^\/api\/pc\/live\/(\d+)$/);
   if (writing && post) {
     if (!(await isPc(env, request.headers.get('x-pc-key')))) return json({ error: 'Not allowed' }, 403);
@@ -282,9 +289,7 @@ async function api(env, request, url) {
     }
     if (task[2] === '/data') {
       if (!env.STUDIO_DB_URL || !env.NEWS) return json({ error: 'ডেটাবেস যুক্ত করা হয়নি' }, 409);
-      const body = `<!-- studio-msg -->\n${DATA_MARK}\nডেটাবেস দেখার অনুমতি দিলাম।`;
-      const made = await ghJson(env, `/issues/${issue.number}/comments`, { method: 'POST', body: JSON.stringify({ body }) });
-      await giveGrant(env, issue.number, made.id);
+      await grantData(env, issue.number, 'ডেটাবেস দেখার অনুমতি দিলাম।');
       return json({ ok: true });
     }
     const { message, id, mode, who, audit, error } = await taskMessage(env, request, repo === main.TARGET_REPO);
@@ -295,11 +300,13 @@ async function api(env, request, url) {
 
   if (url.pathname === '/api/auto') {
     if (!post) {
-      const [on, project] = await Promise.all([autoOn(main), projectOn(env)]);
-      return json({ on, project });
+      const [on, project, data] = await Promise.all([autoOn(main), projectOn(env), autoDataOn(env)]);
+      return json({ on, project, data });
     }
-    const { on, project } = await request.json().catch(() => ({}));
-    if (typeof project === 'boolean') await setProject(env, project);
+    const { on, project, data } = await request.json().catch(() => ({}));
+    if (typeof data === 'boolean') {
+      if (!(await setAutoData(env, data))) return json({ error: 'সেভ করা গেল না' }, 400);
+    } else if (typeof project === 'boolean') await setProject(env, project);
     else await setAuto(main, on === true);
     return json({ ok: true });
   }

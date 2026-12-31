@@ -1795,6 +1795,10 @@ function themePicker() {
 }
 const langPicker = () => tabsBar([['bn', 'বাংলা'], ['en', 'English']], lang, setLang);
 
+async function setAutoData(data) {
+  if (data && !await ask(t('অটো ডেটা অনুমতি চালু করবেন?', 'Turn automatic database permission on?'), t('AI চাইলেই আপনাকে না জিজ্ঞেস করে লাইভ ডেটা পড়বে। একটা মেসেজে সর্বোচ্চ ২ বার।', 'An AI reads live data when it asks, without asking you. At most twice for one message.'), t('চালু করো', 'Turn on'))) return;
+  await call('/api/auto', { data });
+}
 // The switch always shows what was really saved, so it is read again after every change.
 function toggle(title, hint, read, write) {
   const info = el('span', { className: 'mute' }, hint);
@@ -1943,7 +1947,8 @@ function settings() {
     section(`${t('Merge কখন করা যাবে', 'When you can merge')}: ${repoName() || $('heading').dataset.project || t('মূল প্রজেক্ট', 'Main project')}`, rulePicker()),
     section(t('অটোমেশন', 'Automation'),
       toggle(t('অটো মার্জ', 'Auto merge'), t('রিভিউ ও টেস্ট পাস করলে নিজে থেকে লাইভে যাবে। এটা মূল সুইচ, সব প্রজেক্টের জন্য।', 'Goes live by itself when reviews and tests pass. This is the main switch for every project.'), async () => (await call('/api/auto')).on, setAutoMerge),
-      toggle(t('এই প্রজেক্টে অটো মার্জ', 'Auto merge in this project'), `${repoName() || $('heading').dataset.project || t('মূল প্রজেক্ট', 'Main project')}: ${t('মূল সুইচ চালু থাকলেই এটা কাজ করে।', 'works only while the main switch is on.')}`, async () => (await call('/api/auto')).project, (on) => call('/api/auto', { project: on }))),
+      toggle(t('এই প্রজেক্টে অটো মার্জ', 'Auto merge in this project'), `${repoName() || $('heading').dataset.project || t('মূল প্রজেক্ট', 'Main project')}: ${t('মূল সুইচ চালু থাকলেই এটা কাজ করে।', 'works only while the main switch is on.')}`, async () => (await call('/api/auto')).project, (on) => call('/api/auto', { project: on })),
+      toggle(t('অটো ডেটা অনুমতি', 'Auto database permission'), t('এই প্রজেক্টে AI ডেটা লাগবে বললে তখনই নিজে থেকে অনুমতি যাবে। শুধু পড়তে পারে, বদলাতে পারে না।', 'When an AI in this project says it needs data, permission is given by itself. It can only read.'), async () => (await call('/api/auto')).data, setAutoData)),
     section(t('নোটিফিকেশন', 'Notifications'),
       toggle(t('নোটিফিকেশন', 'Notifications'), t('কাজের খবর এই ফোন বা ব্রাউজারে আসবে।', 'News about your work comes to this phone or browser.'), async () => !!(await subscription()), setNotifications),
       newsPicker()),
