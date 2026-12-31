@@ -1,4 +1,5 @@
 import { ownerIssues } from './settings.js';
+import { searchOwn } from './github.js';
 
 // The PC script writes the time into this issue every minute.
 export function readBeat(body = '', now = Date.now()) {
@@ -28,6 +29,20 @@ export async function stage(pc, repo, number, kind) {
   if (!pc.run) return '';
   return pc.run.includes(await jobTag(repo, number, kind)) ? 'run' : 'queue';
 }
+
+// Which work holds Agy now. The PC tells only hashes, so every open item of the owner is tried against them.
+export async function agyHolder(pc, items) {
+  for (const i of items) {
+    const kinds = i.pull_request ? ['review'] : [i.title.startsWith('[audit:') ? 'audit' : 'agy'];
+    for (const kind of kinds) {
+      if (pc.run.includes(await jobTag(i.repo, i.number, kind))) return { project: i.repo.split('/')[1], number: i.number, kind };
+    }
+  }
+  return null;
+}
+
+// A failed search only leaves the plain waiting text.
+export const agyBusy = (env, pc) => searchOwn(env, 'is:open').then((items) => agyHolder(pc, items)).catch(() => null);
 
 export async function pcStatus(env) {
   const issue = (await ownerIssues(env)).find((i) => i.title === '[setting] pc-status');

@@ -10,7 +10,7 @@ import { readUpdates, sendUpdate } from './updates.js';
 import { listHistory, searchTasks } from './history.js';
 import { publicKey, subscribe, unsubscribe } from './push.js';
 import { checkNews, readOff, saveOff } from './news.js';
-import { pcStatus, stage } from './status.js';
+import { pcStatus, stage, agyBusy } from './status.js';
 import { validImage, saveImage, readImage, isPc } from './images.js';
 import { readInstructions, saveInstructions } from './instructions.js';
 import { DATA_MARK, SCHEMA, forRepo, giveGrant, readGrant, runQuery, readAnswers, saveAnswer } from './data.js';
@@ -239,6 +239,7 @@ async function api(env, request, url) {
       // A script that tells its jobs can also read the data of other projects.
       data.canData = !!env.STUDIO_DB_URL && !!env.NEWS && pc.data && (repo === main.TARGET_REPO || !!pc.jobs);
       data.stage = Object.fromEntries(await Promise.all(data.waiting.map(async (who) => [who, await stage(pc, repo, issue.number, who)])));
+      if (data.stage.agy === 'queue') data.agyBusy = await agyBusy(main, pc);
       if (!pr) return json({ ...data, pr: null });
       const [review, link, auto, reviewer, rule] = await Promise.all([reviewPr(env, pr), preview(env, pr), autoFor(main, env), stage(pc, repo, pr.number, 'review'), mergeRule(env)]);
       const hold = auto && review.state === 'open' ? await prHold(env, pr) : '';
