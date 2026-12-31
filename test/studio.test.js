@@ -278,6 +278,12 @@ test('a button in a chat reads that chat again instead of opening the app anew',
   assert.doesNotMatch(page.match(/function actions\([\s\S]*?\n\}/)[0], /current = null|\bload\(/);
 });
 
+// The long rows of audit buttons once made the bottom bar wider than a phone, with Send outside the screen.
+test('the bottom bar never gets wider than the screen', () => {
+  const page = readFileSync(new URL('../src/index.html', import.meta.url), 'utf8');
+  assert.match(page, /\n\.bottom\{[^}]*grid-template-columns:minmax\(0,1fr\)/);
+});
+
 // The room hands what `bar` gives to actionBar, which takes a list of buttons.
 test('the update chat gives its buttons as a list that stays on the screen', () => {
   const page = readFileSync(new URL('../src/index.html', import.meta.url), 'utf8');
