@@ -10,13 +10,13 @@ export class Live {
 
   async fetch(request) {
     if (request.method === 'POST') {
-      const { who, req, text } = await request.json();
-      this.texts[who] = { req, text, at: Date.now() };
+      const { who, req, text, step } = await request.json();
+      this.texts[who] = { req, text, step, at: Date.now() };
       return Response.json({ ok: true });
     }
     // A job that was stopped cannot clear its text, so an old one is left out.
-    const fresh = Object.entries(this.texts).filter(([, t]) => t.text && Date.now() - t.at < STALE_MS);
-    return Response.json(Object.fromEntries(fresh.map(([who, { req, text }]) => [who, { req, text }])));
+    const fresh = Object.entries(this.texts).filter(([, t]) => (t.text || t.step) && Date.now() - t.at < STALE_MS);
+    return Response.json(Object.fromEntries(fresh.map(([who, { req, text, step }]) => [who, { req, text, ...(step && { step }) }])));
   }
 }
 
@@ -27,8 +27,8 @@ export async function readLive(env, repo, number) {
 }
 
 // req is the message being answered, so the text never shows up under a later one.
-export async function saveLive(env, repo, number, { who, req, text } = {}) {
+export async function saveLive(env, repo, number, { who, req, text, step } = {}) {
   if (!env.LIVE || !['claude', 'codex', 'agy'].includes(who) || !Number.isSafeInteger(req) || typeof text !== 'string') return false;
-  await chat(env, repo, number).fetch('https://live/', { method: 'POST', body: JSON.stringify({ who, req, text: text.slice(0, MAX) }) });
+  await chat(env, repo, number).fetch('https://live/', { method: 'POST', body: JSON.stringify({ who, req, text: text.slice(0, MAX), ...(typeof step === 'string' && { step: step.slice(0, 1000) }) }) });
   return true;
 }
