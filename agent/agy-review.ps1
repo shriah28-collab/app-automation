@@ -1034,11 +1034,7 @@ if ($Job) {
     $script:beatAt = [datetime]::MaxValue
     if ($Job -eq 'audit') { Invoke-Audit $Number }
     elseif ($Job -eq 'review') { Invoke-Reviews }
-    else {
-        Invoke-One $Job $Number
-        # If an AI asked for live data and the owner allows it by itself, the studio gives it now.
-        $null = Call-Studio "/api/pc/autodata/$($Number)?repo=$Repo" @{ job = $Job }
-    }
+    else { Invoke-One $Job $Number }
     exit 0
 }
 
@@ -1075,6 +1071,9 @@ function Update-Workers($check) {
             Write-Host "Stopping $($w.kind) on #$($w.n)."
             taskkill /T /F /PID $w.process.Id | Out-Null
         }
+        # If an AI asked for live data and the owner allows it by itself, the studio gives it now. Only this
+        # loop asks, one chat at a time, so two AIs ending together cannot both get a permission.
+        if (-not $stop -and $w.kind -in 'claude', 'codex', 'agy') { $null = Call-Studio "/api/pc/autodata/$($w.n)?repo=$Repo" @{ job = $w.kind } }
         # The chat is read again, so a newer message or a retry is picked up.
         $seenTask["$Repo#$($w.n)"] = $null
         $running.Remove($key)
