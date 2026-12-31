@@ -122,6 +122,9 @@ test('the PC takes an audit from part to fix to the next part and ends it', () =
   const limit = (id, now) => ({ body: `<!-- ${id === 3 ? 'task' : 'codex-chat'}-failed:${id} -->\n<!-- why:limit -->`, when: now ? new Date().toISOString() : '2026-01-01T00:00:00Z' });
   const retry = (n) => `<!-- studio-msg -->\n<!-- studio-step:1/2 -->\n<!-- studio-retry:${n} -->\n@codex again`;
   const over = '<!-- task-part -->\n<!-- studio-audit-end:failed:0:0:0 -->';
+  const both = start.replace('@codex', '@codex @agy');
+  const agyStopped = '<!-- agy-chat-stopped:0 -->';
+  const retryAgy = retry(0).replace('@codex', '@agy');
   // A comment's id is its place in the list, starting at 1.
   const cases = [
     [start, found, 'auditfix '],
@@ -146,6 +149,13 @@ test('the PC takes an audit from part to fix to the next part and ends it', () =
     // What was found before the limit is fixed after the step was finished.
     [start, [high, limit(0), retry(1), '<!-- codex-chat-done:3 -->'], 'auditfix '],
     [start, [limit(0), over], ''],
+    // Of two AIs only the one that was stopped is asked again, and what the other found still counts.
+    [both, [...found, agyStopped, '<!-- studio-resume -->'], 'step:1/2 retry:0 agy'],
+    [both, [...found, agyStopped, '<!-- studio-resume -->', retryAgy, '<!-- agy-chat-done:5 -->'], 'auditfix '],
+    [both, [...found, agyStopped, '<!-- studio-resume -->', retryAgy, '<!-- agy-chat-failed:5 -->'], 'auditfix '],
+    [both, [...found, agyStopped, '<!-- studio-resume -->', retryAgy, '<!-- agy-chat-stopped:5 -->', '<!-- studio-resume -->'], 'step:1/2 retry:0 agy'],
+    [both, ['<!-- codex-chat-stopped:0 -->', agyStopped, '<!-- studio-resume -->'], 'step:1/2 retry:0 codex,agy'],
+    [both, ['<!-- codex-chat-nocli:0 -->', '<!-- agy-chat-done:0 -->', '<!-- task-stopped:9 -->', '<!-- studio-resume -->'], 'step:2/2'],
   ];
   const data = Buffer.from(JSON.stringify(cases.map(([body, list]) => ({ body, own: list.map((b, i) => ({ id: i + 1, body: b.body || b, when: b.when })) })))).toString('base64');
   const run = `${code}
@@ -153,7 +163,10 @@ $cases = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${data}'))
 $got = foreach ($c in $cases) {
   $say = "$(Get-AuditNext $c @($c.own))"
   $what = if ($say -match 'studio-(auditfix |step:\\S+|audit-end:\\S+)') { $Matches[1] } elseif ($say -eq 'WAIT') { $say } else { '' }
-  if ($say -match 'studio-(retry:\\d+)') { $what += " $($Matches[1])" }
+  if ($say -match 'studio-(retry:\\d+)') {
+    $what += " $($Matches[1])"
+    if ($c.body.StartsWith('@codex @agy')) { $what += " $(@(Get-Targets $say) -join ',')" }
+  }
   $what
 }
 $got -join '|'`;

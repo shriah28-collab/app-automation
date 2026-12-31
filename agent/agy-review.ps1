@@ -681,7 +681,10 @@ function Get-AuditNext($task, $own) {
     if (-not $fix -and $parts.Count -lt 2) { return $null }
     # Fixing a failed review is no step of the audit.
     $last = @($asked | Where-Object { -not $_.body.Contains('<!-- studio-autofix:') })[-1]
+    # $good: an AI finished this step. $finished: who needs no other try of the newest request.
     $good = $false
+    $finished = @()
+    $ask = $start.id
     $over = $false
     $resume = $false
     $why = ''
@@ -700,9 +703,14 @@ function Get-AuditNext($task, $own) {
             $review = $body.Contains('<!-- studio-autofix:')
             $fixing = $review -or $body.Contains('<!-- studio-auditfix -->')
             # What a step found before it was cut off still counts when the step is tried again.
-            if (-not $review -and -not $body.Contains('<!-- studio-retry:')) { $serious = $false }
+            # So does an AI that finished it, when only the others are asked again.
+            if (-not $review -and -not $body.Contains('<!-- studio-retry:')) { $serious = $false; $good = $false }
+            if (-not $review) { $ask = $own[$i].id; $finished = @() }
             if ($body -match '<!-- studio-step:(\d+)/') { $step = [int]$Matches[1] }
-        } elseif ($body -match "^<!-- (task|codex-chat|agy-chat)-done:$($last.id) -->") { $good = $true }
+        } elseif ($body -match "^<!-- (task|codex-chat|agy-chat)-(done|nocli):$ask -->") {
+            $finished += if ($Matches[1] -eq 'task') { 'claude' } else { $Matches[1] -replace '-chat$', '' }
+            if ($Matches[2] -eq 'done') { $good = $true }
+        }
         elseif ($body -match "^<!-- (task|codex-chat|agy-chat)-failed:$($last.id) -->\s+<!-- why:(limit|net) -->") { $why = $Matches[2]; $failedAt = $own[$i].when }
         elseif (-not $fixing -and $body -match '^<!-- (task-part|(codex|agy)-chat-part:\d+) -->') {
             # "1. HIGH:" is a finding too, but "2 HIGH" in a summary is not.
@@ -718,8 +726,10 @@ function Get-AuditNext($task, $own) {
     $fixAsk = 'The answers to the last audit request are in the chat. Check every HIGH and MEDIUM finding against the code first, then fix only the real ones. Leave the LOW ones. In your answer say which were real and are fixed, which were not real, and what the owner has to decide.'
     # A plain @name would call the cloud bot, so it is broken with an invisible sign.
     $names = (@(Get-Targets $start.body) | ForEach-Object { "@$([char]0x2060)$_" }) -join ' '
-    if (-not $good) {
-        # Nobody finished this step. After a used-up limit it is tried again every hour, after a lost connection every
+    # Who has not finished the newest request. "Go on with the rest" asks them again, also when another AI is done.
+    $left = @(Get-Targets $last.body | Where-Object { -not $good -or $finished -notcontains $_ })
+    if (-not $good -or ($resume -and $left.Count)) {
+        # Without the owner this is only reached when nobody finished the step. After a used-up limit it is tried again every hour, after a lost connection every
         # ten minutes, at most six times. Anything else would fail for the rest as well.
         $tries = 0
         if ($last.body -match '<!-- studio-retry:(\d+) -->') { $tries = [int]$Matches[1] }
@@ -731,6 +741,7 @@ function Get-AuditNext($task, $own) {
         }
         $again = "<!-- studio-retry:$($tries + 1) -->"
         if ($last.body.Contains('<!-- studio-auditfix -->')) { return "<!-- studio-msg -->`n<!-- studio-auditfix -->`n$again`n$fixAsk" }
+        $names = ($left | ForEach-Object { "@$([char]0x2060)$_" }) -join ' '
         $part = if ($parts.Count) { "`n<!-- studio-part:$($parts[$step - 1]) -->" } else { '' }
         return "<!-- studio-msg -->`n<!-- studio-step:$step/$([Math]::Max($parts.Count, 1)) -->`n$again`n<!-- studio-mode:audit -->$part`n$names The last audit request in this chat was not finished. Do it again now, and do not repeat what was already reported."
     }
