@@ -711,10 +711,44 @@ function Start-Agent($who, $dir, $ask, $images, $text, $write) {
     }
 }
 
+# A tool use of Codex or Agy as "Tool name", like Get-Step does for Claude. '' for anything not shown.
+function Get-AgentStep($who, $e) {
+    if ($who -eq 'codex') {
+        if ($e.type -ne 'item.started') { return '' }
+        $item = $e.item
+        if ($item.type -eq 'web_search') { return 'WebSearch' }
+        if ($item.type -eq 'file_change') { $tool = 'Edit'; $file = "$(@($item.changes)[0].path)" }
+        elseif ($item.type -eq 'command_execution') {
+            $tool = 'Run'
+            $file = [regex]::Match("$($item.command)", '[\w.$-]+\.(tsx?|jsx?|json|md|html|css|sql|ps1|toml|ya?ml|txt)\b').Value
+        } else { return '' }
+    } else {
+        $s = $e.step_update
+        if ($e.event -ne 'step_update' -or $s.step_type -ne 'tool' -or $s.state -ne 'ACTIVE') { return '' }
+        $tool = switch -Regex ("$($s.tool_name)") {
+            '^update_steps$' { ''; break }
+            'search_web' { 'WebSearch'; break }
+            'url' { 'WebFetch'; break }
+            'grep|search' { 'Grep'; break }
+            'find|list' { 'Glob'; break }
+            'read|view' { 'Read'; break }
+            'write|create' { 'Write'; break }
+            'edit|replace' { 'Edit'; break }
+            default { 'Work' }
+        }
+        if (-not $tool) { return '' }
+        $file = "$($s.tool_info.parameters.Path)"
+    }
+    $file = $file -replace '^.*[\\/]', ''
+    return "$tool $file".Trim()
+}
+
 # Turns one output line into finished messages. Agy streams pieces, Codex sends whole messages.
 function Read-Line($state, $n, $line) {
     if ($line -match '^EXIT (-?\d+)$') { $state.code = [int]$Matches[1]; return }
     try { $e = $line | ConvertFrom-Json } catch { return }
+    $step = Get-AgentStep $state.who $e
+    if ($step -and $step -ne @($state.steps)[-1]) { $state.steps = @(@($state.steps) + $step | Where-Object { $_ } | Select-Object -Last 4) }
     if ($state.who -eq 'codex') {
         # In a chat, the notes Codex makes before its answer are left out.
         if ($e.type -eq 'item.completed' -and $e.item.type -eq 'agent_message' -and -not ($null -ne $script:chatId -and $e.item.phase -eq 'commentary')) {
@@ -738,7 +772,7 @@ function Read-Line($state, $n, $line) {
 # With -Writing the caller marks the request itself, after the changes are pushed.
 function Watch-Agents($n, $jobs, [switch]$Writing) {
     $states = @{}
-    foreach ($j in $jobs) { $states[$j.Name] = @{ who = $j.Name; text = ''; sent = 0; code = $null; over = $false } }
+    foreach ($j in $jobs) { $states[$j.Name] = @{ who = $j.Name; text = ''; steps = @(); sent = 0; code = $null; over = $false } }
     $limit = (Get-Date).AddMinutes(30)
     while ($states.Values | Where-Object { -not $_.over }) {
         foreach ($j in $jobs) {
@@ -746,8 +780,8 @@ function Watch-Agents($n, $jobs, [switch]$Writing) {
             if ($state.over) { continue }
             $ended = $j.State -in 'Completed', 'Failed', 'Stopped' -or (Get-Date) -gt $limit
             foreach ($line in @(Receive-Job $j)) { Read-Line $state $n "$line" }
-            # Only Agy hands over a message in pieces. Outside a chat there is no request, so nothing is sent.
-            if (-not $ended) { Send-Live $n $state.who $script:chatId $state.text.TrimEnd('@'); continue }
+            # Only Agy hands over a message in pieces; both tell their steps. Outside a chat there is no request, so nothing is sent.
+            if (-not $ended) { Send-Live $n $state.who $script:chatId $state.text.TrimEnd('@') ($state.steps -join "`n"); continue }
             $state.over = $true
             $who = $state.who
             Send-Part $n $who $state.text
