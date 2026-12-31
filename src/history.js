@@ -14,6 +14,18 @@ export async function searchTasks(env, text) {
   }));
 }
 
+// The newest open chats of every project, for Home. The project worked on last comes first. An empty repo means the main one.
+export async function latestChats(env, each = 3) {
+  const projects = new Map();
+  const open = (await searchOwn(env, 'is:issue is:open')).filter(isTask).sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at));
+  for (const i of open) {
+    if (!projects.has(i.repo)) projects.set(i.repo, { repo: i.repo === env.TARGET_REPO ? '' : i.repo, name: i.repo.split('/')[1], chats: [] });
+    const { chats } = projects.get(i.repo);
+    if (chats.length < each) chats.push({ id: i.number, title: i.title.slice(7), at: i.updated_at });
+  }
+  return [...projects.values()];
+}
+
 // One row per task or pull request: what was asked and whether it went live.
 export function history(issues, pulls, login) {
   const own = pulls.filter((p) => p.user.login === login);

@@ -9,7 +9,7 @@ import { preview, revert, mockupPage } from './release.js';
 import { readUpdates, sendUpdate } from './updates.js';
 import { readBugs, changeBug } from './bugs.js';
 import { nightlyAudit, nightlyOn, setNightly } from './nightly.js';
-import { listHistory, searchTasks } from './history.js';
+import { listHistory, searchTasks, latestChats } from './history.js';
 import { publicKey, subscribe, unsubscribe } from './push.js';
 import { checkNews, readOff, saveOff } from './news.js';
 import { pcStatus, stage, agyBusy } from './status.js';
@@ -161,6 +161,7 @@ async function api(env, request, url) {
   if (image && !post) return sendImage(env, image[1]);
   if (!post && url.pathname === '/api/news') return json((await env.NEWS?.get('news', 'json')) || {});
   if (!post && url.pathname === '/api/search') return json(await searchTasks(env, url.searchParams.get('q')));
+  if (!post && url.pathname === '/api/latest') return json(await latestChats(env));
   if (url.pathname === '/api/news/off') {
     if (!post) return json({ off: await readOff(env) });
     const off = await saveOff(env, (await request.json().catch(() => ({}))).off);
