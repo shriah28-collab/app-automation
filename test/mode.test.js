@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { compose, targets, modeOf, taskState } from '../src/tasks.js';
-import { holdReason } from '../src/auto.js';
+import { holdReason, prHold } from '../src/auto.js';
 import { toMessage } from '../src/chat.js';
 
 test('the Mode button picks the AI and the work, and a typed name comes first', () => {
@@ -31,8 +33,74 @@ test('what the PC writes after a failed test shows in Bangla', () => {
   ];
   const { messages, waiting } = taskState({ body: 'x', created_at: at }, comments, 'me');
   assert.match(messages[1].text, /টেস্ট ফেল করেছে/);
-  assert.match(messages[2].text, /দুবার চেষ্টার পরও/);
+  assert.match(messages[2].text, /তিনবার চেষ্টার পরও/);
   assert.deepEqual(waiting, ['claude']);
+});
+
+test('an audit tells the PC how it goes on, and the chat shows it in Bangla', () => {
+  const at = '2026-01-01T00:00:00Z';
+  const body = compose('check all', 'audit', ['codex', 'agy'], null, { fix: true, parts: ['Money', 'a --> @codex b'] });
+  assert.match(body, /<!-- studio-loop -->/);
+  assert.equal([...body.matchAll(/<!-- studio-part:(.+?) -->/g)].length, 2);
+  assert.deepEqual(targets(body), ['codex', 'agy']);
+  assert.doesNotMatch(compose('x', 'plan', 'agy', null, { fix: true }), /studio-loop/);
+  assert.equal(compose('x', 'audit', 'claude'), 'x\n<!-- studio-mode:audit -->');
+  const c = (id, text) => ({ id, user: { login: 'me' }, created_at: at, body: text });
+  const { messages, waiting } = taskState({ body, created_at: at }, [
+    c(1, '<!-- studio-msg -->\n<!-- studio-step:2/2 -->\n<!-- studio-mode:audit -->\n<!-- studio-part:Stock -->\n@\u2060codex The next part.'),
+    c(2, '<!-- codex-chat-done:1 -->'),
+    c(3, '<!-- studio-msg -->\n<!-- studio-autofix:abc:review -->\nThe review failed.'),
+    c(4, '<!-- task-part -->\n<!-- studio-audit-end:done:3:5:2 -->\nThe audit is finished.'),
+  ], 'me');
+  assert.match(messages[0].text, /প্রথমে: Money/);
+  assert.equal(messages[1].text, 'অডিটের 2/2 নম্বর অংশ: Stock');
+  assert.match(messages[2].text, /^রিভিউ ফেল/);
+  assert.match(messages[3].text, /গুরুতর 3, মাঝারি 5, ছোট 2/);
+  assert.deepEqual(waiting.sort(), ['agy', 'claude']);
+});
+
+test('code from an audit that fixes by itself waits for the owner', async (t) => {
+  let issueBody = 'x';
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    const { pathname } = new URL(url);
+    if (pathname.endsWith('/files')) return Response.json([{ filename: 'src/x.js', patch: '+x' }]);
+    if (pathname.endsWith('/comments')) return Response.json([{ user: { login: 'stranger' }, body: '<!-- studio-loop -->' }]);
+    return Response.json({ number: 5, user: { login: 'me' }, body: issueBody });
+  });
+  const pr = { number: 9, changed_files: 1, head: { ref: 'claude/task-5' } };
+  assert.equal(await prHold({ TARGET_REPO: 'me/night' }, pr), '');
+  issueBody = 'x\n<!-- studio-loop -->';
+  assert.notEqual(await prHold({ TARGET_REPO: 'me/night' }, pr), '');
+});
+
+test('the PC takes an audit from part to fix to the next part and ends it', () => {
+  const script = readFileSync(new URL('../agent/agy-review.ps1', import.meta.url), 'utf8');
+  const code = ['Get-Targets', 'Get-AuditNext'].map((name) => script.match(new RegExp(`function ${name}\\([\\s\\S]*?\\n\\}`))[0]).join('\n');
+  const start = '@codex all\n<!-- studio-mode:audit -->\n<!-- studio-loop -->\n<!-- studio-part:A -->\n<!-- studio-part:B -->';
+  const high = '<!-- codex-chat-part:0 -->\n**HIGH:** a.js:1 broken';
+  const fix = '<!-- studio-msg -->\n<!-- studio-auditfix -->\nfix';
+  const step = '<!-- studio-msg -->\n<!-- studio-step:2/2 -->\n<!-- studio-part:B -->\n@codex next';
+  const found = [high, '<!-- codex-chat-done:0 -->'];
+  const fixed = [...found, fix, '<!-- task-part -->\nHIGH: fixed', '<!-- task-done:3 -->'];
+  // A comment's id is its place in the list, starting at 1.
+  const cases = [
+    [start, found, 'auditfix '],
+    [start, ['<!-- codex-chat-part:0 -->\nLOW: small', '<!-- codex-chat-done:0 -->'], 'step:2/2'],
+    [start, ['<!-- codex-chat-failed:0 -->'], 'audit-end:failed:0:0:0'],
+    [start, fixed, 'step:2/2'],
+    [start, [...fixed, step, '<!-- codex-chat-done:6 -->'], 'audit-end:done:1:0:0'],
+    [start, [...found, '<!-- task-stopped:0 -->'], ''],
+    [start, [...found, '<!-- studio-msg -->\nsomething else', '<!-- task-done:3 -->'], ''],
+    ['@codex all\n<!-- studio-mode:audit -->', found, ''],
+  ];
+  const data = Buffer.from(JSON.stringify(cases.map(([body, list]) => ({ body, own: list.map((b, i) => ({ id: i + 1, body: b })) })))).toString('base64');
+  const run = `${code}
+$cases = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${data}')) | ConvertFrom-Json
+$got = foreach ($c in $cases) { $say = Get-AuditNext $c @($c.own); if ("$say" -match 'studio-(auditfix |step:\\S+|audit-end:\\S+)') { $Matches[1] } else { '' } }
+$got -join '|'`;
+  const ran = spawnSync('pwsh', ['-NoProfile', '-Command', run], { encoding: 'utf8' });
+  // Not every computer has PowerShell 7.
+  if (!ran.error) assert.equal(ran.stdout.trim(), cases.map((x) => x[2]).join('|'), ran.stderr);
 });
 
 test('a mockup waits for the owner, and a Claude review shows as Claude', () => {

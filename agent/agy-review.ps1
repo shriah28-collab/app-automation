@@ -34,6 +34,9 @@ if (-not $codex) { Write-Host 'codex CLI not found: audits will use agy only.' }
 $tried = @{}
 $seenTask = @{}
 $fixSeen = @{}
+$reviewAsked = @{}
+$reviewFailed = @{}
+$auditSaid = @{}
 $mockOnly = @{}
 $Studio = 'https://app-automation.sh-ri-ah28.workers.dev'
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
@@ -589,10 +592,65 @@ function Get-Pending($task, $own) {
         $raw = if ($request -eq 0) { "$($task.body)" } else { $mine[-1].body }
         $mode = ''
         if ($raw -match '<!-- studio-mode:(code|plan|mockup|audit) -->') { $mode = $Matches[1] }
+        # A full audit: the first message lists every part and is about the first one, each later step names its own.
+        if ($raw -match '<!-- studio-part:(.+?) -->') {
+            $only = "`n`nThis audit goes through the app part by part. Check ONLY this part now, the others get their own turn: $($Matches[1])"
+            $message += $only
+            $said += $only
+        }
         # Claude writes unless told otherwise. Codex and Agy write only when the Mode button says so.
         $writes = if ($who -eq 'claude') { $mode -notin 'plan', 'audit' } else { $mode -in 'code', 'mockup' }
         [pscustomobject]@{ who = $who; request = $request; message = $message; said = $said; data = [bool]$data; mode = $mode; writes = [bool]$writes }
     }
+}
+
+# The next message of an audit that goes on by itself: fix what this part found, the next part, or the end.
+# $null when there is nothing to do. Call it only when no request is waiting. The studio (src/tasks.js) writes and reads the same marks.
+function Get-AuditNext($task, $own) {
+    $asked = @([pscustomobject]@{ id = 0; body = "$($task.body)"; at = -1 })
+    for ($i = 0; $i -lt $own.Count; $i++) {
+        if ($own[$i].body.StartsWith('<!-- studio-msg -->')) { $asked += [pscustomobject]@{ id = $own[$i].id; body = $own[$i].body; at = $i } }
+    }
+    # Only the owner's newest own message counts, so writing anything else ends the audit.
+    $start = @($asked | Where-Object { $_.body -notmatch '<!-- studio-(autofix:|auditfix |step:)' })[-1]
+    if (-not $start) { return $null }
+    $parts = @([regex]::Matches($start.body, '<!-- studio-part:(.+?) -->') | ForEach-Object { $_.Groups[1].Value })
+    $fix = $start.body.Contains('<!-- studio-loop -->')
+    if (-not $fix -and $parts.Count -lt 2) { return $null }
+    $last = $asked[-1]
+    $good = $false
+    $serious = $false
+    $fixing = $false
+    $step = 1
+    $count = @{ HIGH = 0; MEDIUM = 0; LOW = 0 }
+    for ($i = $start.at + 1; $i -lt $own.Count; $i++) {
+        $body = $own[$i].body
+        # The owner pressed Stop, or the audit is over.
+        if ($body -match '^<!-- (task|codex-chat|agy-chat)-stopped:' -or $body.Contains('<!-- studio-audit-end:')) { return $null }
+        if ($body.StartsWith('<!-- studio-msg -->')) {
+            $fixing = $body.Contains('<!-- studio-auditfix -->')
+            if ($body -match '<!-- studio-step:(\d+)/') { $step = [int]$Matches[1] }
+        } elseif ($body -match "^<!-- (task|codex-chat|agy-chat)-done:$($last.id) -->") { $good = $true }
+        elseif (-not $fixing -and $body -match '^<!-- (task-part|(codex|agy)-chat-part:\d+) -->') {
+            foreach ($m in [regex]::Matches($body, '(?m)^[^\p{L}\p{N}\r\n]*(HIGH|MEDIUM|LOW)\b')) {
+                $level = $m.Groups[1].Value
+                $count[$level]++
+                if ($level -ne 'LOW' -and $i -gt $last.at) { $serious = $true }
+            }
+        }
+    }
+    $sum = "$($count.HIGH):$($count.MEDIUM):$($count.LOW)"
+    # Nobody finished this step (a used-up limit, most often), so the rest would fail as well.
+    if (-not $good) { return "<!-- task-part -->`n<!-- studio-audit-end:failed:$sum -->`nThe audit stopped." }
+    if ($fix -and $serious -and -not $last.body.Contains('<!-- studio-auditfix -->')) {
+        return "<!-- studio-msg -->`n<!-- studio-auditfix -->`nThe answers to the last audit request are in the chat. Check every HIGH and MEDIUM finding against the code first, then fix only the real ones. Leave the LOW ones. In your answer say which were real and are fixed, which were not real, and what the owner has to decide."
+    }
+    if ($parts.Count -gt $step) {
+        # A plain @name would call the cloud bot, so it is broken with an invisible sign.
+        $names = (@(Get-Targets $start.body) | ForEach-Object { "@$([char]0x2060)$_" }) -join ' '
+        return "<!-- studio-msg -->`n<!-- studio-step:$($step + 1)/$($parts.Count) -->`n<!-- studio-mode:audit -->`n<!-- studio-part:$($parts[$step]) -->`n$names The next part of the audit."
+    }
+    return "<!-- task-part -->`n<!-- studio-audit-end:done:$sum -->`nThe audit is finished."
 }
 
 # Every comment of the owner in one chat. $null means GitHub failed.
@@ -936,7 +994,18 @@ function Find-Tasks {
         $own = Get-ChatComments $n
         if ($null -eq $own) { continue }
         $waits = $false
-        foreach ($work in @(Get-Pending $task $own)) {
+        $pending = @(Get-Pending $task $own)
+        if (-not $pending.Count) {
+            $say = Get-AuditNext $task $own
+            # GitHub can show the old list for a moment, so the same step is not sent twice in a row.
+            $at = "$($own[-1].id)"
+            if ($say -and -not ($auditSaid["$Repo#$n"].at -eq $at -and ((Get-Date) - $auditSaid["$Repo#$n"].time).TotalMinutes -lt 2)) {
+                $auditSaid["$Repo#$n"] = @{ at = $at; time = Get-Date }
+                Send-Comment $n $say
+            }
+            if ($say) { $waits = $true }
+        }
+        foreach ($work in $pending) {
             $lanes = @()
             if ($work.who -eq 'agy') { $lanes += 'agy' }
             if ($work.data) { $lanes += 'data' }
@@ -951,8 +1020,24 @@ function Find-Tasks {
     }
 }
 
-# When the tests of a chat's pull request fail, Claude is asked in that chat to fix it, at most twice
-# after the owner's last message. Then the chat says so and waits for him.
+# Whether the reviews of a commit failed: 'fail', 'pass', or '' while that is not known yet.
+function Get-ReviewResult($number, $sha) {
+    $key = "$Repo#$sha"
+    # Each question costs the studio several GitHub reads.
+    if ($reviewAsked[$key] -and ((Get-Date) - $reviewAsked[$key]).TotalMinutes -lt 2) { return '' }
+    $reviewAsked[$key] = Get-Date
+    $r = Call-Studio "/api/pc/review/$($number)?repo=$Repo"
+    if (-not $r -or $r.sha -ne $sha) { return '' }
+    if ($r.mockupOnly -or ($r.codex -eq 'pass' -and $r.agy -eq 'pass')) { return 'pass' }
+    if ($r.codex -ne 'fail' -and $r.agy -ne 'fail') { return '' }
+    # Claude gets both reviews at once. One that does not come is waited for 20 minutes.
+    if (-not $reviewFailed[$key]) { $reviewFailed[$key] = Get-Date }
+    if (($r.codex -eq 'waiting' -or $r.agy -eq 'waiting') -and ((Get-Date) - $reviewFailed[$key]).TotalMinutes -lt 20) { return '' }
+    return 'fail'
+}
+
+# When the tests or the reviews of a chat's pull request fail, Claude is asked in that chat to fix it, at most
+# three times after the owner's last message. Then the chat says so and waits for him.
 function Find-Fixes {
     if (-not $claude) { return }
     $prs = gh api "repos/$Repo/pulls?state=open&per_page=50" | Out-String | ConvertFrom-Json
@@ -963,22 +1048,45 @@ function Find-Fixes {
         $sha = $pr.head.sha
         if ($fixSeen["$Repo#$sha"] -or @($running.Keys | Where-Object { $_.StartsWith("$Repo|$n|") }).Count) { continue }
         $runs = (gh api "repos/$Repo/actions/runs?head_sha=$sha&per_page=100" | Out-String | ConvertFrom-Json).workflow_runs
-        if (-not $runs -or @($runs | Where-Object { $_.status -ne 'completed' }).Count) { continue }
-        if (-not @($runs | Where-Object { $_.conclusion -eq 'failure' }).Count -or -not (Get-TestFailure $sha)) { $fixSeen["$Repo#$sha"] = $true; continue }
+        if (@($runs | Where-Object { $_.status -ne 'completed' }).Count) { continue }
+        $tests = @($runs | Where-Object { $_.conclusion -eq 'failure' }).Count -and (Get-TestFailure $sha)
+        if (-not $tests) {
+            $result = Get-ReviewResult $pr.number $sha
+            if ($result -eq 'pass') { $fixSeen["$Repo#$sha"] = $true }
+            if ($result -ne 'fail') { continue }
+        }
         $task = gh api "repos/$Repo/issues/$n" | Out-String | ConvertFrom-Json
+        # A failed review in a chat that has been quiet for a day is left to the owner.
+        if (-not $tests -and ([datetime]$task.updated_at).ToUniversalTime() -lt [datetime]::UtcNow.AddDays(-1)) { $fixSeen["$Repo#$sha"] = $true; continue }
         $own = Get-ChatComments $n
         if ($task.state -ne 'open' -or -not $task.title.StartsWith('[task] ') -or $null -eq $own) { continue }
         # Something still waits for an answer, so that goes first.
-        if (@(Get-Pending $task $own).Count) { continue }
+        if (@(Get-Pending $task $own).Count -or (Get-AuditNext $task $own)) { continue }
         $tries = 0
         $told = $false
+        $stopped = $false
+        $lastSha = ''
         foreach ($c in $own) {
-            if ($c.body.Contains('<!-- studio-autofix:')) { $tries++ }
-            elseif ($c.body.Contains('<!-- studio-autofix-stop -->')) { $told = $true }
-            elseif ($c.body.StartsWith('<!-- studio-msg -->')) { $tries = 0; $told = $false }
+            if ($c.body -match '<!-- studio-autofix:(\w+)') { $tries++; $lastSha = $Matches[1] }
+            elseif ($c.body.Contains('<!-- studio-autofix-stop')) { $told = $true }
+            elseif ($c.body.StartsWith('<!-- task-stopped:')) { $stopped = $true }
+            elseif ($c.body.StartsWith('<!-- studio-msg -->')) { $tries = 0; $told = $false; $stopped = $false; $lastSha = '' }
+        }
+        # The owner pressed Stop, so nothing starts again until he writes.
+        if ($stopped) { continue }
+        if (-not $tests) {
+            if ($tries -lt 3 -and $lastSha -ne $sha) {
+                Send-Comment $n "<!-- studio-msg -->`n<!-- studio-autofix:$($sha):review -->`nThe review failed. Check every review note against the code first, then fix only the real problems."
+            } else {
+                $fixSeen["$Repo#$sha"] = $true
+                # The same commit again means Claude found nothing to change, and asking once more would not help.
+                $why = if ($lastSha -eq $sha) { '<!-- studio-autofix-stop:same -->' } else { '<!-- studio-autofix-stop -->' }
+                if (-not $told) { Send-Comment $n "<!-- task-part -->`n$why`nThe review still fails." }
+            }
+            continue
         }
         # An attempt that changed nothing leaves the same commit, so attempts are counted, not commits.
-        if ($tries -lt 2) {
+        if ($tries -lt 3) {
             # A change that only holds mockups stays a mockup.
             $files = @(gh api "repos/$Repo/pulls/$($pr.number)/files?per_page=100" --jq '.[].filename')
             $mode = ''
@@ -986,7 +1094,7 @@ function Find-Fixes {
             Send-Comment $n "<!-- studio-msg -->`n<!-- studio-autofix:$sha -->$mode`nThe automatic tests failed. Check the log, find the real cause and fix it."
         } else {
             $fixSeen["$Repo#$sha"] = $true
-            if (-not $told) { Send-Comment $n "<!-- task-part -->`n<!-- studio-autofix-stop -->`nThe automatic tests still fail after two tries." }
+            if (-not $told) { Send-Comment $n "<!-- task-part -->`n<!-- studio-autofix-stop -->`nThe automatic tests still fail after three tries." }
         }
     }
 }

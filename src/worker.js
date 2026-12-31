@@ -58,13 +58,15 @@ function warm(env, main, number) {
 }
 
 // The text of a task message, with its screenshot already stored.
-async function taskMessage(env, request) {
-  const { text, image, mode, who } = await request.json().catch(() => ({}));
+async function taskMessage(env, request, isMain) {
+  const { text, image, mode, who, fix, full } = await request.json().catch(() => ({}));
   const message = String(text || '').trim();
   if (!message || message.length > 4000) return { error: 'মেসেজ খালি বা বেশি লম্বা' };
-  if (!image) return { message, mode, who };
+  // A full audit goes through the parts of this project, one after another.
+  const audit = mode === 'audit' ? { fix: fix === true, parts: full === true ? await readAreas(env, isMain) : [] } : undefined;
+  if (!image) return { message, mode, who, audit };
   if (!env.NEWS || !validImage(image)) return { error: 'ছবিটা নেওয়া গেল না' };
-  return { message, mode, who, id: await saveImage(env, image) };
+  return { message, mode, who, audit, id: await saveImage(env, image) };
 }
 
 async function sendImage(env, id) {
@@ -106,6 +108,16 @@ async function api(env, request, url) {
     const repo = pickRepo(env, url.searchParams.get('repo'));
     const saved = repo && (await saveLive(env, repo, writing[1], await request.json().catch(() => ({}))));
     return saved ? json({ ok: true }) : json({ error: 'Not saved' }, 400);
+  }
+  // The PC asks how the reviews of a pull request went, so that the rules stay in one place (src/github.js).
+  const judged = url.pathname.match(/^\/api\/pc\/review\/(\d+)$/);
+  if (judged && !post) {
+    if (!(await isPc(env, request.headers.get('x-pc-key')))) return json({ error: 'Not allowed' }, 403);
+    const repo = pickRepo(env, url.searchParams.get('repo'));
+    if (!repo) return json({ error: 'Not found' }, 404);
+    const at = forRepo(env, repo);
+    const r = await reviewPr(at, await ghJson(at, `/pulls/${judged[1]}`));
+    return json({ sha: r.sha, verdict: r.verdict, mockupOnly: r.mockupOnly, codex: r.codex.status, agy: r.agy.status, tests: r.tests });
   }
   if (post && request.headers.get('origin') !== url.origin) return json({ error: 'Bad origin' }, 403);
 
@@ -211,8 +223,8 @@ async function api(env, request, url) {
   }
 
   if (post && url.pathname === '/api/tasks') {
-    const { message, id, mode, who, error } = await taskMessage(env, request);
-    return error ? json({ error }, 400) : json(await createTask(env, message, id, mode, who));
+    const { message, id, mode, who, audit, error } = await taskMessage(env, request, repo === main.TARGET_REPO);
+    return error ? json({ error }, 400) : json(await createTask(env, message, id, mode, who, audit));
   }
   // Asked every two seconds while an AI works, so it reads nothing from GitHub.
   const words = url.pathname.match(/^\/api\/tasks\/(\d+)\/live$/);
@@ -263,9 +275,9 @@ async function api(env, request, url) {
       await giveGrant(env, issue.number, made.id);
       return json({ ok: true });
     }
-    const { message, id, mode, who, error } = await taskMessage(env, request);
+    const { message, id, mode, who, audit, error } = await taskMessage(env, request, repo === main.TARGET_REPO);
     if (error) return json({ error }, 400);
-    await sendTask(env, issue.number, message, id, mode, who);
+    await sendTask(env, issue.number, message, id, mode, who, audit);
     return json({ ok: true });
   }
 
