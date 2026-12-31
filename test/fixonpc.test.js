@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fixOnPc, ownsBranch, taskState } from '../src/tasks.js';
+import { fixOnPc, handedChats, ownsBranch, taskState } from '../src/tasks.js';
 
 test('a failed pull request of another session gets one chat on its own branch', async () => {
   const real = globalThis.fetch;
@@ -24,6 +24,7 @@ test('a failed pull request of another session gets one chat on its own branch',
   try {
     assert.equal(await fixOnPc(env, pr), 7);
     assert.equal(await fixOnPc(env, pr), 7);
+    assert.deepEqual(await handedChats(env, 3), [7]);
     await assert.rejects(fixOnPc(env, { ...pr, head: { ref: 'main', sha: 'def' } }));
   } finally {
     globalThis.fetch = real;

@@ -1178,13 +1178,23 @@ function Get-ReviewResult($number, $sha) {
 
 # When the tests or the reviews of a chat's pull request fail, Claude is asked in that chat to fix it, at most
 # three times after the owner's last message. Then the chat says so and waits for him.
+# The chat a failed pull request of a Claude app session was handed to (src/tasks.js leaves the note on it), or 0.
+function Get-HandedChat($pr) {
+    $own = Get-OwnComments $pr
+    $chat = 0
+    foreach ($body in $own) {
+        if ("$body" -match '^<!-- studio-fix-pc:\w+ task:(\d+) -->') { $chat = [int]$Matches[1] }
+    }
+    return $chat
+}
+
 function Find-Fixes {
     if (-not $claude) { return }
     $prs = gh api "repos/$Repo/pulls?state=open&per_page=50" | Out-String | ConvertFrom-Json
     foreach ($pr in $prs) {
         if ($pr.user.login -ne $me -or $pr.head.repo.full_name -ne $Repo -or $pr.draft -or [datetime]$pr.created_at -lt $Since) { continue }
-        if ($pr.head.ref -notmatch '^claude/task-(\d+)$') { continue }
-        $n = [int]$Matches[1]
+        if ($pr.head.ref -match '^claude/task-(\d+)$') { $n = [int]$Matches[1] } else { $n = Get-HandedChat $pr.number }
+        if (-not $n) { continue }
         $sha = $pr.head.sha
         if ($fixSeen["$Repo#$sha"] -or @($running.Keys | Where-Object { $_.StartsWith("$Repo|$n|") }).Count) { continue }
         $got = gh api "repos/$Repo/actions/runs?head_sha=$sha&per_page=100"

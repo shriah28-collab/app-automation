@@ -142,6 +142,12 @@ export async function createTask(env, text, image, mode, who, audit) {
 
 const FIX = 'রিভিউ ফেল করেছে। রিভিউয়ের মন্তব্যগুলো আগে যাচাই করো, তারপর সত্যি সমস্যাগুলো ঠিক করো। Merge কোরো না।';
 
+// The chats a failed pull request was handed to, read from the notes fixOnPc leaves on it.
+export async function handedChats(env, number) {
+  const comments = await ghAll(env, `/issues/${number}/comments`);
+  return [...new Set(comments.map((c) => c.user.login === owner(env) && Number(c.body?.match(/^<!-- studio-fix-pc:\w+ task:(\d+) -->/)?.[1])).filter(Boolean))];
+}
+
 // A failed pull request goes to the Claude on the PC, in a chat of its own, so the owner sees the work.
 // One hand-over per commit; a second tap only opens that chat.
 export async function fixOnPc(env, pr) {
