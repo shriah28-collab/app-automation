@@ -1236,6 +1236,7 @@ function composer(placeholder, submit, withImage, mentions) {
     const list = [...file.files].slice(0, 4 - images.length);
     file.value = '';
     if (!list.length) return;
+    send.disabled = true;
     try {
       for (const one of list) {
         try { images.push(await shrink(one)); } catch { say(t('ছবিটা খোলা গেল না।', 'The picture could not be opened.'), true); }
@@ -1245,6 +1246,7 @@ function composer(placeholder, submit, withImage, mentions) {
         pc && !pc.img ? t('ছবি পড়তে PC-র স্ক্রিপ্ট আপডেট করতে হবে।', 'Update the script on the PC to read pictures.') : t('ছবির সাথে কী করতে হবে লিখুন।', 'Write what to do with the picture.')), btn(t('বাদ', 'Remove'), drop));
       picked.hidden = false;
     } catch { say(t('ছবিটা খোলা গেল না।', 'The picture could not be opened.'), true); drop(); }
+    finally { send.disabled = false; }
   };
   const send = btn(svg('send'), async () => {
     const text = input.value.trim();
@@ -1556,7 +1558,7 @@ function taskRoom(data, old) {
       if (d.open && !d.working && last?.note && last.who !== 'me' && asked && !asked.img) {
         list.unshift(btn(t('আবার চেষ্টা করো', 'Try again'), async (e) => {
           e.target.disabled = true;
-          try { await call(`${path}/chat`, { text: `আবার চেষ্টা করো:\n${asked.text.replace(/^(আবার চেষ্টা করো:\n)+/, '')}`.slice(0, 4000), mode: asked.mode || 'code', who: [last.who] }); reload(); }
+          try { await call(`${path}/chat`, { text: `আবার চেষ্টা করো:\n${asked.text.replace(/^(আবার চেষ্টা করো:\n)+/, '').replace(tag, '')}`.slice(0, 4000), mode: asked.mode || 'code', who: [last.who] }); reload(); }
           catch (err) { say(err.message, true); e.target.disabled = false; }
         }, { className: 'primary' }));
       }

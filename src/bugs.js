@@ -14,7 +14,7 @@ const readState = async (env) => (await env.NEWS?.get(key(env), 'json')) || {};
 export function findings(comments, login) {
   const found = [];
   for (const c of comments) {
-    const mark = c.user.login === login && c.body?.match(PART);
+    const mark = c.user?.login === login && c.body?.match(PART);
     if (!mark) continue;
     const list = [];
     for (const line of clean(c.body).split('\n')) {
