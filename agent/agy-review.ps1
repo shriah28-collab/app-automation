@@ -1000,11 +1000,62 @@ function Find-Audits {
     }
 }
 
+# The script keeps itself up to date from the main branch of the studio, only while no job runs.
+# The new copy has to say it is running, or the old one comes back.
+$SelfRepo = 'shriah28-collab/app-automation'
+$okFile = "$PSCommandPath.ok"
+$script:badUpdate = ''
+
+function Test-Script($path) {
+    $errors = $null
+    [void][System.Management.Automation.Language.Parser]::ParseFile($path, [ref]$null, [ref]$errors)
+    return -not $errors
+}
+
+function Start-Copy {
+    Start-Process powershell.exe -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`"" -WindowStyle Minimized -PassThru
+}
+
+function Update-Self {
+    $file = gh api "repos/$SelfRepo/contents/agent/agy-review.ps1?ref=main" | Out-String | ConvertFrom-Json
+    if ($LASTEXITCODE -ne 0 -or -not $file.content -or $file.sha -eq $script:badUpdate) { return }
+    $bytes = [Convert]::FromBase64String($file.content)
+    $new = $utf8.GetString($bytes).Replace("`r", '')
+    if ($new -ceq [IO.File]::ReadAllText($PSCommandPath).Replace("`r", '')) { return }
+    $next = "$PSCommandPath.new.ps1"
+    $old = "$PSCommandPath.old"
+    [IO.File]::WriteAllBytes($next, $bytes)
+    # A copy without the last line of the loop is cut off or is not this script.
+    if (-not $new.Contains('Set-Content -Path $okFile') -or -not (Test-Script $next)) {
+        $script:badUpdate = $file.sha
+        Remove-Item -LiteralPath $next -Force
+        Write-Host 'The new script is broken. The old one stays.'
+        return
+    }
+    Copy-Item -LiteralPath $PSCommandPath -Destination $old -Force
+    Move-Item -LiteralPath $next -Destination $PSCommandPath -Force
+    Remove-Item -LiteralPath $okFile -Force -ErrorAction SilentlyContinue
+    Write-Host 'Starting the new script...'
+    $copy = Start-Copy
+    $limit = (Get-Date).AddMinutes(5)
+    while (-not $copy.HasExited -and (Get-Date) -lt $limit) {
+        # exit would leave a window that was started with -NoExit open.
+        if (Test-Path -LiteralPath $okFile) { [Environment]::Exit(0) }
+        Start-Sleep -Seconds 2
+    }
+    if (-not $copy.HasExited) { taskkill /T /F /PID $copy.Id | Out-Null }
+    Copy-Item -LiteralPath $old -Destination $PSCommandPath -Force
+    $script:badUpdate = $file.sha
+    Write-Host 'The new script did not start. The old one is back.'
+}
+
 # Messages are looked for often. Audits and reviews wait longer, to stay under GitHub's limit.
 $slowAt = [datetime]::MinValue
 $stopAt = [datetime]::MinValue
 $cleanAt = [datetime]::MinValue
+$updateAt = [datetime]::MinValue
 while ($true) {
+    if ($running.Count -eq 0 -and ((Get-Date) - $updateAt).TotalMinutes -ge 2) { $updateAt = Get-Date; Update-Self }
     Send-Beat
     if (((Get-Date) - $cleanAt).TotalHours -ge 1) { $cleanAt = Get-Date; Clear-Temp }
     $check = ((Get-Date) - $stopAt).TotalSeconds -ge 10
@@ -1025,5 +1076,6 @@ while ($true) {
         $slowAt = Get-Date
         Write-Host "Waiting... $(Get-Date -Format HH:mm) (running: $($running.Count))"
     }
+    Set-Content -Path $okFile -Value $PID
     Start-Sleep -Seconds 5
 }

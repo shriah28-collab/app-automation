@@ -33,6 +33,6 @@ Each repository is a project with its own chats (tasks) and instructions. Instru
 - `GITHUB_TOKEN`: fine-grained token for all of the owner's repositories (or only the ones to show). Permissions: Pull requests (read and write), Contents (read and write), Actions (read), Issues (read and write).
 
 ## PC agent
-`agent/agy-review.ps1` runs on the owner's PC. It reviews pull requests with Agy and runs audits with Agy and Codex CLI. Work folders in the temp folder are removed after each job, and leftovers every hour.
+`agent/agy-review.ps1` runs on the owner's PC. It reviews pull requests with Agy and runs audits with Agy and Codex CLI. It updates itself from `main` when no job runs, and goes back to the old copy when the new one does not start. Work folders in the temp folder are removed after each job, and leftovers every hour.
 
 `npm test` runs the tests.
