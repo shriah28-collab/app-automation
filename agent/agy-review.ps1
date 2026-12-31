@@ -1018,7 +1018,9 @@ function Invoke-Reviews {
         }
 
         # An answer without the verdict line is unfinished. It is not posted, so the review runs again.
-        if ($exit -ne 0 -or $out -notmatch 'VERDICT:\s*(PASS|FAIL)') { Write-Host "$reviewer gave no review for PR #$n (exit $exit)."; continue }
+        # The studio reads only an exact last line, so the same is asked for here.
+        $out = $out -replace '\*\*(VERDICT: (PASS|FAIL))\*\*$', '$1'
+        if ($exit -ne 0 -or $out -cnotmatch '(^|\n)VERDICT: (PASS|FAIL)$') { Write-Host "$reviewer gave no review for PR #$n (exit $exit)."; continue }
 
         $body = "$marker`n### $reviewer Review (commit $($sha.Substring(0,7)))`n`n$out"
         $file = Join-Path $dir 'comment.md'

@@ -24,5 +24,14 @@ test('permission goes by itself only after an AI asked, when switched on, and at
       assert.equal(await autoData(env, 1), expected);
       if (expected) answer(id);
     }
+    // A new message starts the count again, but not after Stop or in an audit that fixes by itself.
+    for (const [ask, stop, expected] of [['আবার', false, true], ['আবার', true, false], ['অডিট\n<!-- studio-loop -->', false, false]]) {
+      add(`<!-- studio-msg -->\n${ask}`);
+      const req = id;
+      answer(req);
+      if (stop) add(`<!-- task-stopped:${req} -->`);
+      assert.equal(await autoData(env, 1), expected);
+      if (expected) answer(id);
+    }
   } finally { globalThis.fetch = fetched; }
 });

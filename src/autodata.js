@@ -40,7 +40,11 @@ export async function autoData(env, number) {
   const typed = own.findLastIndex((c) => !/<!-- studio-(data|autofix:|auditfix |step:)/.test(c.body));
   const since = own.slice(typed + 1);
   if (since.filter((c) => c.body.includes(AUTO)).length >= LIMIT) return false;
-  if (since.some((c) => /<!-- studio-(auditfix |step:)/.test(c.body)) || (typed < 0 ? issue.body : own[typed].body)?.includes('<!-- studio-part:')) return false;
+  const request = (typed < 0 ? issue.body : own[typed].body) || '';
+  if (since.some((c) => /<!-- studio-(auditfix |step:)/.test(c.body)) || /<!-- studio-(part:|loop )/.test(request)) return false;
+  // After Stop nothing goes on until the owner writes.
+  const from = typed < 0 ? 0 : own[typed].id;
+  if (comments.some((c) => c.id > from && c.user?.login === owner(env) && /^<!-- (task|codex-chat|agy-chat)-stopped:/.test(c.body))) return false;
   await grantData(env, number, `${AUTO}\nআপনার অটো অনুমতি চালু, তাই ডেটা দেখার অনুমতি দেওয়া হলো।`);
   return true;
 }
