@@ -6,6 +6,8 @@ import { imageMark, imageOf } from './images.js';
 const MARK = /^<!-- task-(part|done|failed|nocli|noimage|noaccess|stopped)(?::(\d+))? -->/;
 const FIXED = { failed: 'কাজটা শেষ করতে পারিনি। আবার বলতে পারেন।', nocli: 'PC-তে Claude Code পাওয়া যায়নি। ইনস্টল করে আবার লিখুন।', noimage: 'ছবিটা PC-তে নামাতে পারিনি, তাই কাজ করিনি। আবার ছবিসহ লিখুন।', noaccess: 'ডেটা দেখার অনুমতি পাওয়া যায়নি বা সময় শেষ। আবার অনুমতি দিন।', stopped: 'থামানো হয়েছে।' };
 
+// The PC sends only a code, so nothing an AI said reaches the chat with a failure.
+const WHY = { limit: 'কারণ: AI-এর লিমিট শেষ। কিছুক্ষণ পরে আবার চেষ্টা করুন।', turns: 'কারণ: কাজটা এক বারের জন্য বেশি বড়। ছোট করে ভাগ করে দিন।', net: 'কারণ: PC-র ইন্টারনেট বা সার্ভারের সমস্যা।', login: 'কারণ: PC-তে Claude আবার লগইন করতে হবে।' };
 const AGENT_MARK = /^<!-- (codex|agy)-chat-(part|done|failed|nocli|stopped):(\d+) -->/;
 const AGENT_FIXED = { failed: 'উত্তর দিতে পারিনি। আবার বলতে পারেন।', nocli: 'PC-তে এই AI পাওয়া যায়নি।', stopped: 'থামানো হয়েছে।' };
 // agent/agy-review.ps1 reads mentions the same way.
@@ -109,7 +111,8 @@ export function taskState(issue, comments, login) {
     if (!m) continue;
     const [, kind, id] = m;
     if (kind !== 'part') handled.claude.add(Number(id));
-    const text = FIXED[kind] || clean(c.body);
+    // A failure may carry its reason.
+    const text = kind === 'failed' ? [FIXED.failed, WHY[c.body.match(/<!-- why:(\w+) -->/)?.[1]]].filter(Boolean).join('\n') : FIXED[kind] || clean(c.body);
     if (text) messages.push({ who: 'claude', text, at: c.created_at, note: !!FIXED[kind] });
   }
   const waiting = Object.keys(latest).filter((who) => !handled[who].has(latest[who]));

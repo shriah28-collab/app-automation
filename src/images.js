@@ -4,8 +4,12 @@ import { pcStatus } from './status.js';
 const DAYS = 30;
 const hex = (bytes) => [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, '0')).join('');
 
-export const imageMark = (id) => (id ? `\n<!-- studio-img:${id} -->` : '');
-export const imageOf = (body = '') => body.match(/<!-- studio-img:([0-9a-f]{32}) -->/)?.[1];
+export const imageMark = (ids) => [ids].flat().filter(Boolean).map((id) => `\n<!-- studio-img:${id} -->`).join('');
+// One picture gives its id, several give a list.
+export const imageOf = (body = '') => {
+  const ids = [...body.matchAll(/<!-- studio-img:([0-9a-f]{32}) -->/g)].map((m) => m[1]);
+  return ids.length > 1 ? ids : ids[0];
+};
 
 // A JPEG in base64, already made small by the phone.
 export const validImage = (data) => typeof data === 'string' && data.length <= 2_000_000 && /^\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(data);

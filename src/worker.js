@@ -7,6 +7,8 @@ import { readChat, sendChat } from './chat.js';
 import { createTask, findTask, readTask, sendTask, closeIssue, stopTask, listChats, taskPr, taskState } from './tasks.js';
 import { preview, revert, mockupPage } from './release.js';
 import { readUpdates, sendUpdate } from './updates.js';
+import { readBugs, changeBug } from './bugs.js';
+import { nightlyAudit, nightlyOn, setNightly } from './nightly.js';
 import { listHistory, searchTasks } from './history.js';
 import { publicKey, subscribe, unsubscribe } from './push.js';
 import { checkNews, readOff, saveOff } from './news.js';
@@ -64,9 +66,10 @@ async function taskMessage(env, request, isMain) {
   if (!message || message.length > 4000) return { error: 'মেসেজ খালি বা বেশি লম্বা' };
   // A full audit goes through the parts of this project, one after another.
   const audit = mode === 'audit' ? { fix: fix === true, parts: full === true ? await readAreas(env, isMain) : [] } : undefined;
-  if (!image) return { message, mode, who, audit };
-  if (!env.NEWS || !validImage(image)) return { error: 'ছবিটা নেওয়া গেল না' };
-  return { message, mode, who, audit, id: await saveImage(env, image) };
+  const images = [image].flat().filter(Boolean);
+  if (!images.length) return { message, mode, who, audit };
+  if (!env.NEWS || images.length > 4 || !images.every(validImage)) return { error: 'ছবিটা নেওয়া গেল না' };
+  return { message, mode, who, audit, id: await Promise.all(images.map((i) => saveImage(env, i))) };
 }
 
 async function sendImage(env, id) {
@@ -193,6 +196,14 @@ async function api(env, request, url) {
     else if (!message || message.length > 4000) return json({ error: 'মেসেজ খালি বা বেশি লম্বা' }, 400);
     else await sendUpdate(env, 'me', message);
     return json({ ok: true });
+  }
+
+  if (url.pathname === '/api/bugs') {
+    if (!post) return json({ bugs: await readBugs(env), nightly: await nightlyOn(env) });
+    const { id, action, nightly } = await request.json().catch(() => ({}));
+    if (typeof nightly === 'boolean') return (await setNightly(env, nightly)) ? json({ ok: true }) : json({ error: 'সেভ করা গেল না' }, 400);
+    const result = await changeBug(env, String(id), action);
+    return json(result, result.error ? 409 : 200);
   }
 
   if (url.pathname === '/api/instructions') {
@@ -360,7 +371,11 @@ async function api(env, request, url) {
 export default {
   async scheduled(event, env) {
     // Two schedules keep each run under the subrequest limit.
-    if (event.cron === '*/2 * * * *') await autoMerge(env);
+    if (event.cron === '*/2 * * * *') {
+      // A failure here must not hold back auto merge.
+      await nightlyAudit(env).catch((e) => console.error(e));
+      await autoMerge(env);
+    }
     else await checkNews(env);
   },
   async fetch(request, env) {
