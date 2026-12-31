@@ -131,13 +131,30 @@ function Get-Step($use) {
     return "$($use.name) $file".Trim()
 }
 
-# Why Claude gave up, as a code for one of the fixed texts below. Its own words are never posted.
+# Why an AI gave up, as a code for one of the fixed texts below. Its own words are never posted.
 function Get-Reason($text) {
-    if ($text -match '(?i)usage limit|rate.?limit|hit your limit|429') { return 'limit' }
+    if ($text -match '(?i)usage limit|rate.?limit|hit your limit|quota|RESOURCE_EXHAUSTED|429') { return 'limit' }
     if ($text -match '(?i)max.?turns') { return 'turns' }
     if ($text -match '(?i)ENOTFOUND|ECONN|network|timed? ?out|fetch failed') { return 'net' }
     if ($text -match '(?i)authenticat|log ?in|401') { return 'login' }
     return ''
+}
+
+# Notes why Codex or Agy gave up, and when a used-up limit comes back if the tool says so.
+function Set-Why($text) {
+    $script:why = Get-Reason $text
+    if ($script:why -eq 'limit' -and $text -match '(?i)resets in (?:(\d+)h)?\s*(?:(\d+)m)?') {
+        $wait = New-TimeSpan -Hours ([int]$Matches[1]) -Minutes ([int]$Matches[2])
+        if ($wait.TotalMinutes -gt 0) { $script:reset = (Get-Date).Add($wait).ToString('yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture) }
+    }
+}
+
+# The lines under a failure mark. The studio (src/tasks.js) turns them into the reason the owner reads.
+function Get-Why {
+    $lines = ''
+    if ($script:why) { $lines = "`n<!-- why:$script:why -->" }
+    if ($script:reset) { $lines = "$lines`n<!-- reset:$script:reset -->" }
+    return $lines
 }
 
 # Claude may only read and edit files inside the fresh clone. It cannot run commands.
@@ -162,6 +179,7 @@ function Invoke-Claude($n, $dir, $prompt, $web, $readOnly, $request) {
     $words = ''
     $steps = @()
     $script:why = ''
+    $script:reset = ''
     while (-not $over) {
         $over = $job.State -in 'Completed', 'Failed', 'Stopped' -or (Get-Date) -gt $limit
         foreach ($line in @(Receive-Job $job)) {
@@ -613,7 +631,7 @@ function Invoke-Mentions($n, $task, $own, $asked, $history) {
         $tried[$key]++
         if (-not @(Invoke-Mention $who $n $task $request $message $history)[-1]) {
             # Not started. It is read again, and after three tries the owner is told.
-            if ($tried[$key] -ge 3) { Send-Comment $n "<!-- $who-chat-failed:$request -->" }
+            if ($tried[$key] -ge 3) { Send-Comment $n "<!-- $who-chat-failed:$request -->$(Get-Why)" }
             else { $seenTask["$Repo#$n"] = $null }
         }
     }
@@ -746,19 +764,19 @@ function Invoke-One($who, $n) {
         if (-not $claude) { Send-Comment $n "<!-- task-nocli:$request -->"; return }
         if ($work.data) { $ok = @(Invoke-DataTask $n $task.title $task.body $request $work.said $history)[-1] }
         else { $ok = @(Invoke-Task $n $task.title $task.body $request $work.said $history $who $work.mode)[-1] }
-        if (-not $ok) { Send-Comment $n "<!-- task-failed:$request -->`n<!-- why:$script:why -->" }
+        if (-not $ok) { Send-Comment $n "<!-- task-failed:$request -->$(Get-Why)" }
         return
     }
     if ($who -eq 'codex' -and -not $codex) { Send-Comment $n "<!-- codex-chat-nocli:$request -->"; return }
     if ($work.writes) {
-        if (-not @(Invoke-Task $n $task.title $task.body $request $work.message $history $who $work.mode)[-1]) { Send-Comment $n "<!-- $who-chat-failed:$request -->" }
+        if (-not @(Invoke-Task $n $task.title $task.body $request $work.message $history $who $work.mode)[-1]) { Send-Comment $n "<!-- $who-chat-failed:$request -->$(Get-Why)" }
         return
     }
     # Not started. It is tried again, and after three tries the owner is told.
     $message = $work.message
     if ($work.mode) { $message = "$message`n`n$($modeNotes[$work.mode])" }
     if (-not @(Invoke-Mention $who $n $task $request $message $history)[-1] -and $Attempt -ge 3) {
-        Send-Comment $n "<!-- $who-chat-failed:$request -->"
+        Send-Comment $n "<!-- $who-chat-failed:$request -->$(Get-Why)"
     }
 }
 
@@ -860,6 +878,7 @@ function Read-Line($state, $n, $line) {
     $step = Get-AgentStep $state.who $e
     if ($step -and $step -ne @($state.steps)[-1]) { $state.steps = @(@($state.steps) + $step | Where-Object { $_ } | Select-Object -Last 4) }
     if ($state.who -eq 'codex') {
+        if ($e.type -in 'error', 'turn.failed') { Set-Why "$($e.message) $($e.error.message)" }
         # In a chat, the notes Codex makes before its answer are left out.
         if ($e.type -eq 'item.completed' -and $e.item.type -eq 'agent_message' -and -not ($null -ne $script:chatId -and $e.item.phase -eq 'commentary')) {
             Send-Part $n 'codex' $e.item.text
@@ -867,6 +886,7 @@ function Read-Line($state, $n, $line) {
         }
         return
     }
+    if ($e.event -eq 'result' -and $e.result.status -eq 'ERROR') { Set-Why "$($e.result.error)" }
     $s = $e.step_update
     if ($e.event -ne 'step_update' -or $s.step_type -ne 'agent_response') { return }
     $state.text += $s.text_delta
@@ -881,6 +901,8 @@ function Read-Line($state, $n, $line) {
 # Both agents work at once and each message is posted as soon as it is complete.
 # With -Writing the caller marks the request itself, after the changes are pushed.
 function Watch-Agents($n, $jobs, [switch]$Writing) {
+    $script:why = ''
+    $script:reset = ''
     $states = @{}
     foreach ($j in $jobs) { $states[$j.Name] = @{ who = $j.Name; text = ''; steps = @(); sent = 0; code = $null; over = $false } }
     $limit = (Get-Date).AddMinutes(30)
@@ -901,7 +923,9 @@ function Watch-Agents($n, $jobs, [switch]$Writing) {
                 [bool]$good
             } elseif ($null -ne $script:chatId) {
                 $kind = if ($good) { 'done' } else { 'failed' }
-                Send-Comment $n "<!-- $who-chat-$($kind):$($script:chatId) -->"
+                $reason = ''
+                if (-not $good) { $reason = Get-Why }
+                Send-Comment $n "<!-- $who-chat-$($kind):$($script:chatId) -->$reason"
             } elseif ($good) {
                 Send-Comment $n "<!-- $who-audit-done -->`nAudit finished."
             } elseif ($Attempt -ge 3) {

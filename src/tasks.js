@@ -7,7 +7,13 @@ const MARK = /^<!-- task-(part|done|failed|nocli|noimage|noaccess|stopped)(?::(\
 const FIXED = { failed: 'কাজটা শেষ করতে পারিনি। আবার বলতে পারেন।', nocli: 'PC-তে Claude Code পাওয়া যায়নি। ইনস্টল করে আবার লিখুন।', noimage: 'ছবিটা PC-তে নামাতে পারিনি, তাই কাজ করিনি। আবার ছবিসহ লিখুন।', noaccess: 'ডেটা দেখার অনুমতি পাওয়া যায়নি বা সময় শেষ। আবার অনুমতি দিন।', stopped: 'থামানো হয়েছে।' };
 
 // The PC sends only a code, so nothing an AI said reaches the chat with a failure.
-const WHY = { limit: 'কারণ: AI-এর লিমিট শেষ। কিছুক্ষণ পরে আবার চেষ্টা করুন।', turns: 'কারণ: কাজটা এক বারের জন্য বেশি বড়। ছোট করে ভাগ করে দিন।', net: 'কারণ: PC-র ইন্টারনেট বা সার্ভারের সমস্যা।', login: 'কারণ: PC-তে Claude আবার লগইন করতে হবে।' };
+const WHY = { limit: 'কারণ: AI-এর লিমিট শেষ। কিছুক্ষণ পরে আবার চেষ্টা করুন।', turns: 'কারণ: কাজটা এক বারের জন্য বেশি বড়। ছোট করে ভাগ করে দিন।', net: 'কারণ: PC-র ইন্টারনেট বা সার্ভারের সমস্যা।', login: 'কারণ: PC-তে এই AI-তে আবার লগইন করতে হবে।' };
+// The time is digits only, as the PC wrote it in its own clock.
+function whyText(body) {
+  const why = WHY[body.match(/<!-- why:(\w+) -->/)?.[1]] || 'কারণ ধরা যায়নি।';
+  const reset = body.match(/<!-- reset:(\d{4}-\d\d-\d\d \d\d:\d\d) -->/)?.[1];
+  return reset ? `${why}\nলিমিট ফিরবে: ${reset}। তার আগে আবার চেষ্টা করলে হবে না।` : why;
+}
 const AGENT_MARK = /^<!-- (codex|agy)-chat-(part|done|failed|nocli|stopped):(\d+) -->/;
 const AGENT_FIXED = { failed: 'উত্তর দিতে পারিনি। আবার বলতে পারেন।', nocli: 'PC-তে এই AI পাওয়া যায়নি।', stopped: 'থামানো হয়েছে।' };
 // agent/agy-review.ps1 reads mentions the same way.
@@ -108,7 +114,7 @@ export function taskState(issue, comments, login) {
     if (agent) {
       const [, who, kind, id] = agent;
       if (kind !== 'part') handled[who].add(Number(id));
-      const text = AGENT_FIXED[kind] || clean(c.body);
+      const text = kind === 'failed' ? `${AGENT_FIXED.failed}\n${whyText(c.body)}` : AGENT_FIXED[kind] || clean(c.body);
       if (text) messages.push({ who, text, at: c.created_at, fixable: kind === 'part', note: !!AGENT_FIXED[kind] });
       continue;
     }
@@ -116,8 +122,7 @@ export function taskState(issue, comments, login) {
     if (!m) continue;
     const [, kind, id] = m;
     if (kind !== 'part') handled.claude.add(Number(id));
-    // A failure may carry its reason.
-    const text = kind === 'failed' ? [FIXED.failed, WHY[c.body.match(/<!-- why:(\w+) -->/)?.[1]]].filter(Boolean).join('\n') : FIXED[kind] || clean(c.body);
+    const text = kind === 'failed' ? `${FIXED.failed}\n${whyText(c.body)}` : FIXED[kind] || clean(c.body);
     if (text) messages.push({ who: 'claude', text, at: c.created_at, note: !!FIXED[kind] });
   }
   const waiting = Object.keys(latest).filter((who) => !handled[who].has(latest[who]));
