@@ -284,6 +284,18 @@ test('the bottom bar never gets wider than the screen', () => {
   assert.match(page, /\n\.bottom\{[^}]*grid-template-columns:minmax\(0,1fr\)/);
 });
 
+test('another kind of audit replaces the one before, and keeps what the owner typed', () => {
+  const page = readFileSync(new URL('../src/index.html', import.meta.url), 'utf8');
+  const [code] = page.match(/function withKind\([\s\S]*?\n\}/);
+  const withKind = new Function(`${code}; return withKind;`)();
+  const kinds = [{ text: 'full audit.' }, { text: 'database audit.' }];
+  assert.equal(withKind('', kinds, kinds[0]), 'full audit.');
+  assert.equal(withKind('look at login\nfull audit.', kinds, kinds[1]), 'look at login\ndatabase audit.');
+  assert.equal(withKind('look at login\nfull audit.', kinds, null), 'look at login');
+  // Every choice uses the app's own dropdown, not the one of the browser.
+  assert.doesNotMatch(page, /<select|el\('select'/);
+});
+
 // The room hands what `bar` gives to actionBar, which takes a list of buttons.
 test('the update chat gives its buttons as a list that stays on the screen', () => {
   const page = readFileSync(new URL('../src/index.html', import.meta.url), 'utf8');
