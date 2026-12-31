@@ -103,6 +103,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14.5px/1.55 inherit;font-fa
 svg.claude{color:var(--claude)}svg.codex{color:var(--codex)}svg.agy{color:var(--agy)}
 body.chat main{padding-bottom:200px}body.chat .wall{min-height:calc(100dvh - 260px)}
 .box .compose{align-items:center}.compose .mode{flex:0 1 auto;min-width:0;width:auto;height:44px;padding:0 12px;display:flex;gap:6px;align-items:center;font-size:13px;background:none;border-radius:99px}.compose .gap{flex:1}
+.audit{display:grid;gap:7px;margin-bottom:7px}.audit p{margin:0}.audit>*{min-width:0}body.chat:has(.audit:not([hidden])) main{padding-bottom:calc(var(--write,270px) + 90px)}.audit:not([hidden])~.box textarea{max-height:90px}
 .mode span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sheet{display:grid;gap:4px;margin:12px 0}.sheet>div{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;border-radius:14px;padding:4px 8px}
 .sheet>div.on{background:var(--soft)}
@@ -150,7 +151,7 @@ dialog>.pad::before{display:none}
 }
 /* With the keyboard open on a phone the messages need the room. */
 @media (max-height:480px){
-.bottom:has(textarea:focus) .bar{display:none}
+.bottom:has(textarea:focus) :is(.bar,.audit,.areas){display:none}
 }
 @media (max-width:340px){
 .quicks{grid-template-columns:1fr}
@@ -1085,6 +1086,17 @@ function modePicker(input, onMode) {
   return { button, set, value: () => ({ mode: pick.mode, who: pick.by[pick.mode] }) };
 }
 
+// The kinds of audit: the button, and what it writes in the box. It goes to an AI, so it stays in Bangla.
+const FULL_AUDIT = 'পুরো কোড অডিট করো।';
+const AUDITS = [
+  [t('পুরো কোড', 'Full code'), ''],
+  [t('ডাটাবেস', 'Database'), 'ডাটাবেস অডিট করো: টেবিল ও migration, RLS ও অনুমতি, index, ধীর query, আর ডেটা হারানো বা ভুল হওয়ার ঝুঁকি। আসল ডেটা মেলানো দরকার হলে শেষে জানাও।'],
+  [t('নিরাপত্তা', 'Security'), 'নিরাপত্তা অডিট করো: লগইন, কে কী দেখতে ও বদলাতে পারে, API, আর গোপন তথ্য ফাঁস হচ্ছে কি না।'],
+  [t('টাকা ও স্টক', 'Money and stock'), 'টাকা ও স্টকের হিসাব অডিট করো: মোট, ভ্যাট, ডিসকাউন্ট, রিটার্ন, বাকি আর স্টকের পরিমাণ।'],
+  [t('মোবাইল ও UI', 'Mobile and UI'), 'মোবাইল ও UI অডিট করো: ছোট স্ক্রিন, বোতাম, পপআপ, কেটে যাওয়া লেখা আর ব্যবহারের অসুবিধা।'],
+  [t('গতি ও ভুল', 'Speed and errors'), 'গতি ও স্থায়িত্ব অডিট করো: ধীর লোডিং, নেট না থাকলে কী হয়, বাড়তি কাজ আর ক্র্যাশের ঝুঁকি।'],
+];
+
 function composer(placeholder, submit, withImage, mentions) {
   const input = el('textarea', { rows: 1, maxLength: 4000, placeholder, ariaLabel: t('আপনার বার্তা', 'Your message') });
   const names = el('div', { className: 'acts', hidden: true });
@@ -1094,15 +1106,47 @@ function composer(placeholder, submit, withImage, mentions) {
   const grow = () => { input.style.height = 'auto'; input.style.height = `${input.scrollHeight}px`; keep(); };
   try { input.value = localStorage.getItem(draft) || ''; } catch {}
   if (input.value) requestAnimationFrame(grow);
-  // In audit mode the parts of this project are offered as buttons.
-  const areas = el('div', { className: 'acts', hidden: true });
+  // In audit mode the kinds of audit, what happens after it, and the parts of this project are offered as buttons.
+  const areas = el('div', { className: 'acts areas', hidden: true });
+  // A draft kept from before can be the full audit.
+  const audit = { full: input.value.includes(FULL_AUDIT), fix: false };
+  const withoutFull = () => input.value.replace(FULL_AUDIT, '').trim();
+  const kinds = el('div', { className: 'acts' }, ...AUDITS.map(([name, ask]) => btn(name, () => {
+    // Without its own text a button is the full audit, which goes through all the parts.
+    audit.full = !ask && !audit.full;
+    // Another kind takes the place of the text of the one before, but never of what the owner typed.
+    // The full audit always stands in the box, so deleting it there turns it off.
+    const typed = withoutFull();
+    const add = ask || (audit.full ? FULL_AUDIT : '');
+    input.value = AUDITS.some((a) => a[1] === typed) ? add : [typed, add].filter(Boolean).join('\n');
+    grow(); drawAudit();
+  })));
+  const after = el('div', { className: 'acts' });
+  const auditHint = el('p', { className: 'mute' });
+  const auditBox = el('div', { className: 'audit', hidden: true }, after, auditHint, kinds);
+  const drawAudit = () => {
+    kinds.firstChild.setAttribute('aria-pressed', String(audit.full));
+    after.replaceChildren(...[[false, t('শুধু রিপোর্ট', 'Report only')], [true, t('অডিট + নিজে ঠিক করো', 'Audit and fix')]].map(([fix, name]) =>
+      btn(name, () => { audit.fix = fix; drawAudit(); }, { ariaPressed: String(audit.fix === fix) })));
+    auditHint.textContent = [
+      audit.full && t('সব অংশ একটার পর একটা দেখবে, কয়েক ঘণ্টা লাগতে পারে।', 'Every part is checked one after another. This can take hours.'),
+      audit.fix && t('Claude সত্যি সমস্যাগুলো ঠিক করবে। Merge আপনি করবেন।', 'Claude fixes the real problems. You merge.'),
+      (audit.full || audit.fix) && t('PC চালু রাখুন।', 'Keep the PC on.'),
+    ].filter(Boolean).join(' ');
+    auditHint.hidden = !auditHint.textContent;
+  };
   const showAreas = async (mode) => {
-    areas.hidden = mode !== 'audit';
+    auditBox.hidden = areas.hidden = mode !== 'audit';
+    if (!auditBox.hidden) drawAudit();
     if (areas.hidden || areas.childElementCount) return;
     try {
       const got = await call('/api/areas');
       areas.replaceChildren(...got.areas.map((name) => btn(name, () => {
+        // One part is chosen now, so it is no longer the full audit.
+        audit.full = false;
+        input.value = withoutFull();
         input.value = `${input.value ? `${input.value}\n` : ''}"${name}" অংশটা অডিট করো।`;
+        drawAudit();
         grow();
         input.focus();
       })));
@@ -1123,7 +1167,10 @@ function composer(placeholder, submit, withImage, mentions) {
       input.focus(); grow(); suggest();
     })));
   };
-  input.oninput = () => { grow(); suggest(); };
+  input.oninput = () => {
+    if (audit.full && !input.value.includes(FULL_AUDIT)) { audit.full = false; drawAudit(); }
+    grow(); suggest();
+  };
   let image = null;
   const picked = el('div', { className: 'picked', hidden: true });
   const file = el('input', { type: 'file', accept: 'image/*', hidden: true });
@@ -1144,14 +1191,23 @@ function composer(placeholder, submit, withImage, mentions) {
     send.disabled = true;
     // The draft goes first: closing the app now still sends the message, and it must not come back.
     try { localStorage.removeItem(draft); } catch {}
-    try { await submit(text, image, picker?.value()); input.value = ''; input.style.height = 'auto'; keep(); names.hidden = true; drop(); } catch (e) { keep(); say(e.message, true); }
+    const pick = picker?.value();
+    if (pick?.mode === 'audit') Object.assign(pick, audit);
+    try { await submit(text, image, pick); input.value = ''; input.style.height = 'auto'; keep(); names.hidden = true; drop(); audit.full = audit.fix = false; drawAudit(); } catch (e) { keep(); say(e.message, true); }
     send.disabled = false;
   }, { className: 'primary', ariaLabel: t('পাঠান', 'Send') });
   const clip = withImage && btn(svg('image'), () => file.click(), { className: 'clip', ariaLabel: t('ছবি দিন', 'Add a picture') });
   const picker = mentions && modePicker(input, showAreas);
   if (!picker) return el('div', {}, names, picked, el('div', { className: 'compose' }, clip, input, file, send));
-  const node = el('div', {}, areas, names, picked, el('div', { className: 'box' }, input,
+  const node = el('div', {}, auditBox, areas, names, picked, el('div', { className: 'box' }, input,
     el('div', { className: 'compose' }, clip, picker.button, el('span', { className: 'gap' }), file, send)));
+  // The audit buttons and a long text make this taller, so the chat keeps as much room free under its last message.
+  new ResizeObserver(() => {
+    if (!node.isConnected) return;
+    const stick = document.querySelector('.wall') && atBottom();
+    document.body.style.setProperty('--write', `${node.offsetHeight}px`);
+    if (stick) toBottom();
+  }).observe(node);
   node.pickMode = (key) => { picker.set(key); input.focus(); };
   return node;
 }
