@@ -1555,7 +1555,7 @@ function taskRoom(data, old) {
         const named = (m.text?.match(tag) || []).map((x) => x.slice(1).toLowerCase());
         return isAsk(m) && (named.length ? named.includes(last.who) : last.who === 'claude');
       });
-      if (d.open && !d.working && last?.note && /^(কাজটা শেষ|উত্তর দিতে) করতে পারিনি|^(কাজটা শেষ করতে|উত্তর দিতে) পারিনি/.test(last.text) && asked && !asked.img) {
+      if (d.open && !d.working && last?.note && /^(কাজটা শেষ করতে|উত্তর দিতে) পারিনি/.test(last.text) && asked && !asked.img) {
         list.unshift(btn(t('আবার চেষ্টা করো', 'Try again'), async (e) => {
           e.target.disabled = true;
           try { await call(`${path}/chat`, { text: `আবার চেষ্টা করো:\n${asked.text.replace(/^(আবার চেষ্টা করো:\n)+/, '').replace(tag, '')}`.slice(0, 4000), mode: asked.mode || 'code', who: [last.who] }); reload(); }
