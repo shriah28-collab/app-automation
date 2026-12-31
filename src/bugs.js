@@ -53,7 +53,12 @@ export async function readBugs(env) {
   // A merged fix is written down, so it stays fixed after its pull request leaves the last hundred.
   let changed = false;
   for (const s of Object.values(state)) if (!s.done && fixed.has(s.task)) s.done = changed = true;
-  if (changed) await env.NEWS.put(key(env), JSON.stringify(state));
+  // Read again, so a button pressed meanwhile is not written over.
+  if (changed) {
+    const now = await readState(env);
+    for (const [id, s] of Object.entries(now)) if (fixed.has(s.task)) s.done = true;
+    await env.NEWS.put(key(env), JSON.stringify(now));
+  }
   return findings(all, owner(env))
     // The same finding reported again is listed once, as the newest.
     .filter((b) => !seen.has(b.id) && seen.add(b.id))
