@@ -25,6 +25,24 @@ test('the Mode button picks the AI and the work, and a typed name comes first', 
   assert.ok(!state.messages[0].text.includes('studio-mode'));
 });
 
+test('trying a page out goes to Claude, who only reads, and the others get no such mode', () => {
+  const body = compose('open the page', 'test', ['codex', 'agy']);
+  assert.deepEqual(targets(body), ['claude']);
+  assert.equal(modeOf(body), 'test');
+  const script = readFileSync(new URL('../agent/agy-review.ps1', import.meta.url), 'utf8');
+  assert.match(script, /--tools \$tools @allow --permission-mode /);
+  const code = ['Get-Targets', 'Test-Marker', 'Get-Pending'].map((name) => script.match(new RegExp(`function ${name}\\([\\s\\S]*?\\n\\}`))[0]).join('\n');
+  const data = Buffer.from(JSON.stringify([body, compose('@codex @claude look', 'test')].map((b) => ({ body: b })))).toString('base64');
+  const run = `${code}
+$claudeDone = @('done'); $chatDone = @('done')
+$tasks = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${data}')) | ConvertFrom-Json
+$got = foreach ($task in $tasks) { foreach ($w in @(Get-Pending $task @())) { "$($w.who):$($w.mode):$($w.writes)" } }
+$got -join '|'`;
+  const ran = spawnSync('pwsh', ['-NoProfile', '-Command', run], { encoding: 'utf8' });
+  // Not every computer has PowerShell 7.
+  if (!ran.error) assert.equal(ran.stdout.trim(), 'claude:test:False|claude:test:False|codex::False', ran.stderr);
+});
+
 test('what the PC writes after a failed test shows in Bangla', () => {
   const at = '2026-01-01T00:00:00Z';
   const comments = [

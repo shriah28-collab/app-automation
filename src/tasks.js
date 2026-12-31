@@ -38,8 +38,8 @@ export const ownsBranch = (issue, ref) => taskOfBranch(ref) === issue.number || 
 
 // agent/agy-review.ps1 reads the same mark. Claude writing code is the default and needs none,
 // while Codex or Agy without the mark only answer.
-const MODES = ['code', 'plan', 'mockup', 'audit'];
-export const modeOf = (body = '') => body.match(/<!-- studio-mode:(code|plan|mockup|audit) -->/)?.[1];
+const MODES = ['code', 'plan', 'mockup', 'audit', 'test'];
+export const modeOf = (body = '') => body.match(/<!-- studio-mode:(code|plan|mockup|audit|test) -->/)?.[1];
 
 // The Mode button picks the kind of work and who does it: one AI for code, any of them for the rest.
 // A name typed in the message comes first.
@@ -48,6 +48,8 @@ export function compose(text, mode, who, image, audit) {
   const typed = [...text.matchAll(MENTION)].length > 0;
   let names = ['claude', 'codex', 'agy'].filter((n) => [who].flat().includes(n));
   if (mode === 'code') names = names.slice(0, 1);
+  // Only Claude has a browser on the PC.
+  if (mode === 'test') names = ['claude'];
   const to = !typed && names.some((n) => n !== 'claude') ? names.map((n) => `@${n} `).join('') : '';
   const plain = mode === 'code' && (typed || !to);
   const mark = MODES.includes(mode) && !plain ? `\n<!-- studio-mode:${mode} -->` : '';

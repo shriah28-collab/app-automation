@@ -17,6 +17,7 @@ test('the steps of Claude are put into words, the newest marked as going on', ()
   const [code] = page.match(/function stepText\([\s\S]*?\n\}/);
   const stepText = new Function('t', `${code}; return stepText;`)((bn, en) => en);
   assert.equal(stepText('Read a.js\nGrep\nEdit b.js'), '✓ Reading a.js\n✓ Searching the code\n▶ Editing b.js…');
+  assert.equal(stepText('Browser navigate\nBrowser snapshot'), '✓ Opening the page\n▶ Looking at the page…');
   assert.equal(stepText(), '');
 });
 
