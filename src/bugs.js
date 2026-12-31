@@ -6,6 +6,8 @@ import { createTask, taskOfBranch } from './tasks.js';
 const PART = /^<!-- (task-part|(codex|agy)-chat-part:\d+|(codex|agy)-audit-part) -->/;
 const LEVEL = /^[ \t>#*\d.)-]*(HIGH|MEDIUM|LOW)\b[\s:*.\]–—-]*/;
 const key = (env) => `bugs:${env.TARGET_REPO}`;
+// A short name for the words of a finding (FNV-1a).
+const name = (text) => [...text].reduce((h, c) => Math.imul(h ^ c.codePointAt(0), 16777619) >>> 0, 2166136261).toString(36);
 const readState = async (env) => (await env.NEWS?.get(key(env), 'json')) || {};
 
 // One answer can name several bugs, each on a line that starts with its level.
@@ -21,7 +23,10 @@ export function findings(comments, login) {
       else if (list.length) list.at(-1).text += `\n${line}`;
     }
     const who = mark[2] || mark[3] || 'claude';
-    list.forEach((b, i) => found.push({ id: `${c.id}:${i}`, who, level: b.level, text: b.text.trim().slice(0, 2000), at: c.created_at }));
+    for (const b of list) {
+      const text = b.text.trim().slice(0, 2000);
+      found.push({ id: name(`${b.level} ${text}`), who, level: b.level, text, at: c.created_at });
+    }
   }
   return found.filter((b) => b.text);
 }
@@ -45,12 +50,16 @@ export async function readBugs(env) {
   ]);
   const fixed = new Set(pulls.filter((p) => p.merged_at).map((p) => taskOfBranch(p.head.ref)));
   const seen = new Set();
+  // A merged fix is written down, so it stays fixed after its pull request leaves the last hundred.
+  let changed = false;
+  for (const s of Object.values(state)) if (!s.done && fixed.has(s.task)) s.done = changed = true;
+  if (changed) await env.NEWS.put(key(env), JSON.stringify(state));
   return findings(all, owner(env))
     // The same finding reported again is listed once, as the newest.
-    .filter((b) => !seen.has(b.text) && seen.add(b.text))
+    .filter((b) => !seen.has(b.id) && seen.add(b.id))
     .map((b) => {
       const s = state[b.id];
-      return { ...b, task: s?.task, status: s?.done || (s?.task && fixed.has(s.task)) ? 'done' : s?.task ? 'fixing' : 'open' };
+      return { ...b, task: s?.task, status: s?.done ? 'done' : s?.task ? 'fixing' : 'open' };
     });
 }
 

@@ -1,5 +1,5 @@
 import { readUpdates } from './updates.js';
-import { taskOfBranch } from './tasks.js';
+import { fixesAudit, taskOfBranch } from './tasks.js';
 import { gh, ghJson, ghAll, reviewPr, isOwn, searchOwn } from './github.js';
 
 // The switch is an issue only the owner can have created: open means on.
@@ -27,7 +27,12 @@ export function holdReason(files, total = files.length) {
   return '';
 }
 
-export const prHold = async (env, pr) => holdReason(await ghAll(env, `/pulls/${pr.number}/files`), pr.changed_files);
+export async function prHold(env, pr) {
+  const reason = holdReason(await ghAll(env, `/pulls/${pr.number}/files`), pr.changed_files);
+  if (reason) return reason;
+  const task = taskOfBranch(pr.head.ref);
+  return task && (await fixesAudit(env, task)) ? 'অডিটের পর AI নিজে ঠিক করেছে, আপনি দেখে Merge করবেন' : '';
+}
 
 const owner = (env) => env.TARGET_REPO.split('/')[0];
 

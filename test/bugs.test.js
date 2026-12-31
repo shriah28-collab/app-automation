@@ -12,7 +12,8 @@ test('each graded line of an AI answer is one bug, and only the owner account co
     c(3, '<!-- task-part -->\nHIGH: x', 'stranger'),
     c(4, '<!-- studio-msg -->\nHIGH: typed by the owner'),
   ], 'me');
-  assert.deepEqual(got.map((b) => [b.id, b.who, b.level]), [['1:0', 'claude', 'HIGH'], ['1:1', 'claude', 'MEDIUM'], ['2:0', 'codex', 'LOW']]);
+  assert.deepEqual(got.map((b) => [b.who, b.level]), [['claude', 'HIGH'], ['claude', 'MEDIUM'], ['codex', 'LOW']]);
+  assert.equal(findings([c(9, '<!-- task-part -->\nLOW: c.ts:1')], 'me')[0].id, got[2].id);
   assert.match(got[0].text, /উদাহরণ/);
 });
 

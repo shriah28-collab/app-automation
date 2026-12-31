@@ -32,25 +32,58 @@ export const modeOf = (body = '') => body.match(/<!-- studio-mode:(code|plan|moc
 
 // The Mode button picks the kind of work and who does it: one AI for code, any of them for the rest.
 // A name typed in the message comes first.
-export function compose(text, mode, who, image) {
+// audit: { fix, parts } makes an audit go on by itself on the PC, part by part and into the fixing.
+export function compose(text, mode, who, image, audit) {
   const typed = [...text.matchAll(MENTION)].length > 0;
   let names = ['claude', 'codex', 'agy'].filter((n) => [who].flat().includes(n));
   if (mode === 'code') names = names.slice(0, 1);
   const to = !typed && names.some((n) => n !== 'claude') ? names.map((n) => `@${n} `).join('') : '';
   const plain = mode === 'code' && (typed || !to);
   const mark = MODES.includes(mode) && !plain ? `\n<!-- studio-mode:${mode} -->` : '';
-  return quiet(to + text) + mark + imageMark(image);
+  return quiet(to + text) + mark + (mode === 'audit' ? auditMarks(audit) : '') + imageMark(image);
 }
 
-// The PC writes these two itself when the tests of a change fail.
-const AUTOFIX = 'টেস্ট ফেল করেছে, তাই Claude-কে নিজে থেকে ঠিক করতে বলা হলো।';
-const AUTOSTOP = 'দুবার চেষ্টার পরও টেস্ট ফেল করছে। আপনি দেখুন, দরকার হলে আবার লিখুন।';
+// agent/agy-review.ps1 (Get-AuditNext) reads these marks. A part name must not end the mark or name an AI.
+const LOOP = '<!-- studio-loop -->';
+const PART = /<!-- studio-part:(.+?) -->/g;
+const auditMarks = ({ fix, parts = [] } = {}) =>
+  [...(fix ? [LOOP] : []), ...parts.map((p) => `<!-- studio-part:${p.replace(/-->|[@\r\n]/g, ' ').trim()} -->`)].map((m) => `\n${m}`).join('');
+
+// What the PC writes itself, in the owner's language. Null for a message he typed.
+function autoText(body) {
+  if (/<!-- studio-autofix:\w+:review -->/.test(body)) return 'রিভিউ ফেল করেছে, তাই Claude-কে নিজে থেকে যাচাই করে ঠিক করতে বলা হলো।';
+  if (body.includes('<!-- studio-autofix:')) return 'টেস্ট ফেল করেছে, তাই Claude-কে নিজে থেকে ঠিক করতে বলা হলো।';
+  if (body.includes('<!-- studio-auditfix -->')) return 'অডিটে গুরুতর বা মাঝারি সমস্যা পাওয়া গেছে, তাই Claude-কে যাচাই করে সত্যিগুলো ঠিক করতে বলা হলো।';
+  const step = body.match(/<!-- studio-step:(\d+)\/(\d+) -->/);
+  return step ? `অডিটের ${step[1]}/${step[2]} নম্বর অংশ: ${[...body.matchAll(PART)][0]?.[1] || ''}` : null;
+}
+
+// A typed message, with a line that tells how its audit goes on.
+function askText(body) {
+  const auto = autoText(body);
+  if (auto !== null) return auto;
+  const parts = [...body.matchAll(PART)].map((m) => m[1]);
+  return [clean(body), parts.length && `(${parts.length}টা অংশ একটার পর একটা। প্রথমে: ${parts[0]})`, body.includes(LOOP) && '(অডিটের পর Claude নিজে ঠিক করবে)'].filter(Boolean).join('\n');
+}
+
+// Why the PC stopped by itself, or how an audit ended. Null for anything else.
+function endText(body) {
+  if (body.includes('<!-- studio-autofix-stop:same -->')) return 'রিভিউ ফেল, কিন্তু Claude কোড বদলায়নি, তাই নিজে থেকে আর চেষ্টা করছি না। উপরে Claude-এর উত্তর দেখে সিদ্ধান্ত নিন।';
+  if (body.includes('<!-- studio-autofix-stop -->')) return 'তিনবার চেষ্টার পরও পাস করেনি, তাই থামলাম। আপনি দেখুন, দরকার হলে আবার লিখুন।';
+  const end = body.match(/<!-- studio-audit-end:(done|failed):(\d+):(\d+):(\d+) -->/);
+  if (!end) return null;
+  const [, how, high, medium, low] = end;
+  const found = `সব AI মিলিয়ে পাওয়া গেছে: গুরুতর ${high}, মাঝারি ${medium}, ছোট ${low}।`;
+  return how === 'done'
+    ? `অডিট শেষ। ${found}\nকোড বদলে থাকলে এখন রিভিউ ও টেস্ট চলবে। সব পাস করলে Merge আপনি করবেন।`
+    : `অডিট মাঝপথে থেমেছে, কারণ একটা ধাপ শেষ করা যায়নি (AI-এর লিমিট শেষ হতে পারে)। ${found}\nবাকি অংশের জন্য আবার অডিট দিন।`;
+}
 
 // A request is the issue itself (id 0) or a typed message. It is open until every AI it names answers that id.
 export function taskState(issue, comments, login) {
   // GitHub gives null for an empty issue.
   const body = issue.body || '';
-  const messages = [{ who: 'me', text: clean(body), at: issue.created_at, img: imageOf(body), mode: modeOf(body) }];
+  const messages = [{ who: 'me', text: askText(body), at: issue.created_at, img: imageOf(body), mode: modeOf(body) }];
   const latest = {};
   const handled = { claude: new Set(), codex: new Set(), agy: new Set() };
   for (const who of targets(body)) latest[who] = 0;
@@ -58,12 +91,12 @@ export function taskState(issue, comments, login) {
     if (c.user.login !== login) continue;
     if (c.body.startsWith('<!-- studio-msg -->')) {
       for (const who of targets(c.body)) latest[who] = c.id;
-      const text = c.body.includes('<!-- studio-autofix:') ? AUTOFIX : clean(c.body);
-      messages.push({ who: 'me', text, at: c.created_at, img: imageOf(c.body), mode: modeOf(c.body) });
+      messages.push({ who: 'me', text: askText(c.body), at: c.created_at, img: imageOf(c.body), mode: modeOf(c.body) });
       continue;
     }
-    if (c.body.includes('<!-- studio-autofix-stop -->')) {
-      messages.push({ who: 'claude', text: AUTOSTOP, at: c.created_at });
+    const end = endText(c.body);
+    if (end) {
+      messages.push({ who: 'claude', text: end, at: c.created_at });
       continue;
     }
     const agent = c.body.match(AGENT_MARK);
@@ -90,9 +123,15 @@ export function taskState(issue, comments, login) {
 export const needsData = (messages) =>
   messages.slice(messages.findLastIndex((m) => m.who === 'me') + 1).some((m) => m.text.includes('[[NEED-DATA]]'));
 
-export async function createTask(env, text, image, mode, who) {
+// A chat with an audit that fixes by itself. Its code is written while the owner sleeps, so only he merges it.
+export async function fixesAudit(env, number) {
+  const [issue, comments] = await Promise.all([ghJson(env, `/issues/${number}`), ghAll(env, `/issues/${number}/comments`)]);
+  return [issue, ...comments].some((c) => c.user.login === owner(env) && (c.body || '').includes(LOOP));
+}
+
+export async function createTask(env, text, image, mode, who, audit) {
   const title = `[task] ${quiet(text.split('\n')[0].slice(0, 80))}`;
-  const issue = await ghJson(env, '/issues', { method: 'POST', body: JSON.stringify({ title, body: compose(text, mode, who, image) }) });
+  const issue = await ghJson(env, '/issues', { method: 'POST', body: JSON.stringify({ title, body: compose(text, mode, who, image, audit) }) });
   return { number: issue.number };
 }
 
@@ -130,7 +169,7 @@ export async function stopTask(env, number, issue, who) {
   return true;
 }
 
-export const sendTask = (env, number, text, image, mode, who) => sendChat(env, number, compose(text, mode, who, image));
+export const sendTask = (env, number, text, image, mode, who, audit) => sendChat(env, number, compose(text, mode, who, image, audit));
 
 export const closeIssue = (env, number) =>
   ghJson(env, `/issues/${number}`, { method: 'PATCH', body: JSON.stringify({ state: 'closed' }) });
