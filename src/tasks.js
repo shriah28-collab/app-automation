@@ -25,6 +25,11 @@ export const quiet = (text) => text.replace(/(?<![A-Za-z0-9_.])@(?=(codex|agy|cl
 export const isTask = (i) => i.title.startsWith('[task] ');
 export const taskOfBranch = (ref = '') => Number(ref.match(/^claude\/task-(\d+)$/)?.[1]) || 0;
 
+// A chat can be made for the pull request of a Claude app session. It then works on that branch while the request is open.
+// agent/agy-review.ps1 (Get-ChatBranch) reads the same mark.
+export const linkedBranch = (issue) => issue.body?.match(/<!-- studio-branch:([\w./-]+) -->/)?.[1] || '';
+export const ownsBranch = (issue, ref) => taskOfBranch(ref) === issue.number || (!!ref && linkedBranch(issue) === ref);
+
 // agent/agy-review.ps1 reads the same mark. Claude writing code is the default and needs none,
 // while Codex or Agy without the mark only answer.
 const MODES = ['code', 'plan', 'mockup', 'audit'];
@@ -135,13 +140,44 @@ export async function createTask(env, text, image, mode, who, audit) {
   return { number: issue.number };
 }
 
+const FIX = 'রিভিউ ফেল করেছে। রিভিউয়ের মন্তব্যগুলো আগে যাচাই করো, তারপর সত্যি সমস্যাগুলো ঠিক করো। Merge কোরো না।';
+
+// A failed pull request goes to the Claude on the PC, in a chat of its own, so the owner sees the work.
+// One hand-over per commit; a second tap only opens that chat.
+export async function fixOnPc(env, pr) {
+  const login = owner(env);
+  const comments = await ghAll(env, `/issues/${pr.number}/comments`);
+  const done = comments.find((c) => c.user.login === login && c.body.startsWith(`<!-- studio-fix-pc:${pr.head.sha} `));
+  if (done) return Number(done.body.match(/task:(\d+)/)[1]);
+  const branch = pr.head.ref;
+  if (pr.base.ref !== pr.base.repo.default_branch || branch === pr.base.ref || !/^[\w./-]+$/.test(branch)) throw new Error('এই ব্রাঞ্চে এখান থেকে কাজ করা যাবে না');
+  const open = (await ownerIssues(env)).find((i) => isTask(i) && i.state === 'open' && ownsBranch(i, branch));
+  let number = open?.number;
+  if (number) {
+    const { waiting } = taskState(open, await ghAll(env, `/issues/${number}/comments`), login);
+    if (!waiting.includes('claude')) await sendTask(env, number, FIX, null, 'code', 'claude');
+  } else {
+    const body = `${FIX}\n<!-- studio-branch:${branch} -->`;
+    const title = `[task] ${quiet(`PR #${pr.number} ঠিক করা: ${pr.title}`.slice(0, 80))}`;
+    number = (await ghJson(env, '/issues', { method: 'POST', body: JSON.stringify({ title, body }) })).number;
+  }
+  const note = `<!-- studio-fix-pc:${pr.head.sha} task:${number} -->\nPC-র Claude-কে দেওয়া হয়েছে: চ্যাট #${number}। অন্য Claude চ্যাট এই কাজে হাত দেবে না।`;
+  await ghJson(env, `/issues/${pr.number}/comments`, { method: 'POST', body: JSON.stringify({ body: note }) });
+  return number;
+}
+
 export async function findTask(env, number) {
   const issue = await ghJson(env, `/issues/${number}`);
   return !issue.pull_request && issue.user.login === owner(env) && isTask(issue) ? issue : null;
 }
 
 // Newest first. A chat that goes on after a merge gets another pull request.
-const taskPulls = (env, number) => ghJson(env, `/pulls?state=all&head=${owner(env)}:claude/task-${number}&per_page=30`);
+async function taskPulls(env, number) {
+  const issue = await ghJson(env, `/issues/${number}`);
+  const branches = [linkedBranch(issue), `claude/task-${number}`].filter(Boolean);
+  const lists = await Promise.all(branches.map((b) => ghJson(env, `/pulls?state=all&head=${owner(env)}:${b}&per_page=30`)));
+  return lists.flat().sort((a, b) => b.number - a.number);
+}
 
 export async function taskPr(env, number) {
   const list = await taskPulls(env, number);
@@ -203,7 +239,7 @@ export async function listChats(env) {
   const rows = open.map((i, at) => ({
     type: 'task', id: i.number, title: i.title.slice(7), at: i.updated_at,
     chat: chats[at] || null,
-    pr: prs.find((p) => taskOfBranch(p.ref) === i.number) || null,
+    pr: prs.find((p) => ownsBranch(i, p.ref)) || null,
   }));
   const used = new Set(rows.map((r) => r.pr?.number));
   for (const p of prs.filter((x) => !used.has(x.number))) rows.push({ type: 'pr', id: p.number, title: p.title, at: p.at, pr: p });

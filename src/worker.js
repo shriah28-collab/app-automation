@@ -1,10 +1,10 @@
 import page from './index.html';
-import { gh, ghJson, ghAll, reviewPr, canMerge, callClaude, changedFiles, isOwn, pickRepo, listRepos } from './github.js';
+import { gh, ghJson, ghAll, reviewPr, canMerge, changedFiles, isOwn, pickRepo, listRepos } from './github.js';
 import { login, loggedIn, logoutAll, takeTry, clearTries } from './auth.js';
 import { AREAS, listAudits, readAudit, createAudit, createFullAudit, running, cancelAudits, readAreas, saveAreas } from './audit.js';
 import { autoMerge, autoFor, autoOn, setAuto, projectOn, setProject, mergeRule, setMergeRule, prHold, markMerged, mergedBy, mergedIn } from './auto.js';
 import { readChat, sendChat } from './chat.js';
-import { createTask, findTask, readTask, sendTask, closeIssue, stopTask, listChats, taskPr, taskState } from './tasks.js';
+import { createTask, fixOnPc, findTask, readTask, sendTask, closeIssue, stopTask, listChats, taskPr, taskState } from './tasks.js';
 import { preview, revert, mockupPage } from './release.js';
 import { readUpdates, sendUpdate } from './updates.js';
 import { readBugs, changeBug } from './bugs.js';
@@ -365,7 +365,7 @@ async function api(env, request, url) {
   if (sha !== pr.head.sha) return json({ error: 'কোড বদলেছে, আবার দেখে নিন' }, 409);
   if (action === '/fix') {
     if ((await reviewPr(env, pr)).verdict !== 'fail') return json({ error: 'এই PR ফেল করেনি' }, 409);
-    return (await callClaude(env, number, sha)) ? json({ ok: true }) : json({ error: 'এই কোডের জন্য আগেই ডাকা হয়েছে' }, 409);
+    return json({ task: await fixOnPc(env, pr) });
   }
   const checked = await reviewPr(env, pr);
   if (checked.mockupOnly) return json({ error: 'মকআপ Merge হয় না' }, 409);
