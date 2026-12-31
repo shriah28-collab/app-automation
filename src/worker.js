@@ -2,7 +2,7 @@ import page from './index.html';
 import { gh, ghJson, ghAll, reviewPr, canMerge, changedFiles, isOwn, pickRepo, listRepos } from './github.js';
 import { login, loggedIn, logoutAll, takeTry, clearTries } from './auth.js';
 import { AREAS, listAudits, readAudit, createAudit, createFullAudit, running, cancelAudits, readAreas, saveAreas } from './audit.js';
-import { autoMerge, autoFor, autoOn, setAuto, projectOn, setProject, sensitiveOn, setSensitive, mergeRule, setMergeRule, prHold, markMerged, mergedBy, mergedIn } from './auto.js';
+import { autoMerge, autoFor, autoOn, setAuto, projectOn, setProject, sensitiveMode, setSensitive, mergeRule, setMergeRule, prHold, markMerged, mergedBy, mergedIn } from './auto.js';
 import { readChat, sendChat } from './chat.js';
 import { createTask, fixOnPc, findTask, readTask, sendTask, closeIssue, stopTask, listChats, taskPr, taskState } from './tasks.js';
 import { preview, revert, mockupPage } from './release.js';
@@ -300,13 +300,13 @@ async function api(env, request, url) {
 
   if (url.pathname === '/api/auto') {
     if (!post) {
-      const [on, project, data, sensitive] = await Promise.all([autoOn(main), projectOn(env), autoDataOn(env), sensitiveOn(env)]);
+      const [on, project, data, sensitive] = await Promise.all([autoOn(main), projectOn(env), autoDataOn(env), sensitiveMode(env)]);
       return json({ on, project, data, sensitive });
     }
     const { on, project, data, sensitive } = await request.json().catch(() => ({}));
     if (typeof data === 'boolean') {
       if (!(await setAutoData(env, data))) return json({ error: 'সেভ করা গেল না' }, 400);
-    } else if (typeof sensitive === 'boolean') {
+    } else if (sensitive !== undefined) {
       if (!(await setSensitive(env, sensitive))) return json({ error: 'সেভ করা গেল না' }, 400);
     } else if (typeof project === 'boolean') await setProject(env, project);
     else await setAuto(main, on === true);

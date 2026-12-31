@@ -82,6 +82,17 @@ test('merges only when switched on, passing and not held', async () => {
     // So does a file without a patch, also one with a sensitive name.
     assert.equal(await run({ sensitive: 'on', patch: null, name: 'public/payload.wasm' }), 0);
     assert.equal(await run({ sensitive: 'on', patch: null, name: 'supabase/migrations/1.sql' }), 0);
+    // With "rule" they follow the rule of the project like any other change, but a found problem and unreadable files still stop.
+    const free = { ...money, sensitive: 'rule' };
+    // Codex passed long ago here, so the missing Agy review is skipped.
+    assert.equal(await run({ ...free, agy: '' }), 1);
+    assert.equal(await run({ ...free, codex: 'failed' }), 0);
+    assert.equal(await run({ ...free, rule: 'one', codex: 'failed' }), 1);
+    assert.equal(await run({ ...free, rule: 'code', codex: 'running', agy: '' }), 1);
+    assert.equal(await run({ ...free, rule: 'one', agy: 'FAIL' }), 0);
+    assert.equal(await run({ ...free, rule: 'code', tests: 'failure' }), 0);
+    assert.equal(await run({ ...free, rule: 'code', name: 'public/mockups/a.html' }), 0);
+    assert.equal(await run({ ...free, rule: 'code', patch: null, name: 'public/payload.wasm' }), 0);
     on = true;
     assert.equal(await autoOn(env), true);
   } finally {

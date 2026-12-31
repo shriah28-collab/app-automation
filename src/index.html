@@ -1436,7 +1436,7 @@ async function changes(p) {
 function holdText(p) {
   if (!p.auto) return '';
   if (p.hold) return `${t('অটো মার্জ হবে না, আপনার Merge লাগবে।', 'It will not merge by itself; you have to merge it.')} ${p.hold}`;
-  if (p.both && !(p.codex.status === 'pass' && p.agy.status === 'pass')) return `${t('অটো মার্জের জন্য Codex ও Agy দুজনেরই পাস লাগবে।', 'Auto merge needs a pass from both Codex and Agy.')} ${p.both}`;
+  if (p.both && !(p.codex.status === 'pass' && p.agy.status === 'pass')) return `${t('অটো মার্জের জন্য Codex ও Agy দুজনেরই পাস লাগবে (Settings-এর "সংবেদনশীল বদল" থেকে বদলানো যায়)।', 'Auto merge needs a pass from both Codex and Agy (change it in Settings, "Sensitive changes").')} ${p.both}`;
   return '';
 }
 
@@ -1839,28 +1839,42 @@ function toggle(title, hint, read, write) {
 
 async function setAutoMerge(on) {
   const yes = on
-    ? await ask(t('অটো মার্জ চালু করবেন?', 'Turn auto merge on?'), t('প্রতি প্রজেক্টের "Merge কখন করা যাবে" নিয়ম পূরণ হলে সব রিপোর PR নিজে থেকে লাইভে যাবে, এখনকার খোলা PR-ও। টাকা, ডেটাবেস ও পারমিশনের বদলে আপনার Merge লাগবে, যদি না প্রজেক্টে "সংবেদনশীল বদলও অটো মার্জ" চালু থাকে।', 'When the "When you can merge" rule of a project is met, its PRs go live by themselves, also those open now. Changes to money, database or permissions still need your merge, unless "Auto merge sensitive changes" is on in that project.'), t('চালু করো', 'Turn on'))
+    ? await ask(t('অটো মার্জ চালু করবেন?', 'Turn auto merge on?'), t('প্রতি প্রজেক্টের "কখন Merge হবে" নিয়ম পূরণ হলে সব রিপোর PR নিজে থেকে লাইভে যাবে, এখনকার খোলা PR-ও। টাকা, ডেটাবেস ও পারমিশনের বদল চলবে প্রজেক্টের "সংবেদনশীল বদল" বাছাই অনুযায়ী।', 'When the "When to merge" rule of a project is met, its PRs go live by themselves, also those open now. Changes to money, database or permissions follow the "Sensitive changes" choice of that project.'), t('চালু করো', 'Turn on'))
     : await ask(t('অটো মার্জ বন্ধ করবেন?', 'Turn auto merge off?'), '', t('বন্ধ করো', 'Turn off'));
   if (yes) await call('/api/auto', { on });
 }
 
-async function setSensitive(sensitive) {
-  if (sensitive && !await ask(t('সংবেদনশীল বদলও অটো মার্জ করবেন?', 'Auto merge sensitive changes too?'), t('টাকা, ডেটাবেস, পারমিশন, PC-র স্ক্রিপ্ট ও অডিটের বদলও আপনি দেখার আগেই লাইভে যাবে, এখনকার খোলা PR-ও। Codex, Agy ও টেস্ট, সবগুলোর পাস লাগবে।', 'Changes to money, database, permissions, the PC script and from audits go live before you see them, also those open now. Codex, Agy and the tests all have to pass.'), t('চালু করো', 'Turn on'), true)) return;
-  await call('/api/auto', { sensitive });
-}
-
-// What a merge in this project waits for, by the button or by itself. Until the saved rule has loaded nothing can be chosen.
+// What a merge in this project waits for, by the button or by itself.
 const MERGE_RULES = {
-  all: [t('সব রিভিউর পর', 'After every review'), t('Codex, Agy ও টেস্ট পাস করলে', 'When Codex, Agy and the tests pass')],
-  one: [t('১টা রিভিউর পর', 'After 1 review'), t('যেকোনো একটা AI ও টেস্ট পাস করলে', 'When any one AI and the tests pass')],
-  code: [t('কোড লেখার পর', 'After code'), t('রিভিউ লাগবে না, শুধু টেস্ট পাস করলে', 'No review, only the tests have to pass')],
+  all: [t('সব রিভিউর পর অটো মার্জ', 'Auto merge after every review'), t('Codex, Agy ও টেস্ট পাস করলে', 'When Codex, Agy and the tests pass')],
+  one: [t('১টা AI রিভিউর পর অটো মার্জ', 'Auto merge after one AI review'), t('যেকোনো একটা AI ও টেস্ট পাস করলে', 'When any one AI and the tests pass')],
+  code: [t('কোড পাস করলেই অটো মার্জ', 'Auto merge after code pass'), t('রিভিউ লাগবে না, শুধু টেস্ট পাস করলে', 'No review, only the tests have to pass')],
 };
-function rulePicker() {
+const rulePicker = () => picker(MERGE_RULES, async () => (await call('/api/merge-rule')).rule, (rule) => call('/api/merge-rule', { rule }),
+  t('নিচের অটো মার্জ সুইচ চালু থাকলে এই নিয়ম পূরণ হলেই লাইভে যাবে। বন্ধ থাকলে Merge বোতাম এই নিয়ম মানে। কোনো AI সমস্যা ধরলে অটো মার্জ থামে।', 'With the auto merge switches below on, a change goes live as soon as this is met. With them off, the Merge button follows it. Auto merge stops when any AI finds a problem.'));
+
+// What auto merge does with sensitive changes in this project.
+const SENSITIVE = {
+  rule: [t('উপরের নিয়মেই অটো মার্জ', 'Auto merge by the rule above'), t('সবচেয়ে কম অপেক্ষা: উপরে যা বেছেছেন, সেটা পূরণ হলেই', 'The least waiting: as soon as the choice above is met')],
+  on: [t('Codex ও Agy দুজনের পাসের পর অটো মার্জ', 'Auto merge after both Codex and Agy'), t('একজন উত্তর না দিলে আটকে থাকবে', 'Waits for as long as one of them does not answer')],
+  off: [t('আমি নিজে Merge করব', 'I merge them myself'), t('অটো মার্জ হবে না', 'No auto merge')],
+};
+const sensitivePicker = () => picker(SENSITIVE, async () => (await call('/api/auto')).sensitive, async (sensitive) => {
+  const risk = t('টাকা, ডেটাবেস, পারমিশন, PC-র স্ক্রিপ্ট ও অডিটের বদলও আপনি দেখার আগেই লাইভে যাবে, এখনকার খোলা PR-ও।', 'Changes to money, database, permissions, the PC script and from audits go live before you see them, also those open now.');
+  const needs = sensitive === 'rule'
+    ? t('উপরের নিয়মই যথেষ্ট। সেখানে "কোড পাস করলেই" বাছা থাকলে কোনো রিভিউ ছাড়াই যাবে।', 'The rule above is enough. With "after code pass" chosen there, they go live without any review.')
+    : t('Codex, Agy ও টেস্ট, সবগুলোর পাস লাগবে।', 'Codex, Agy and the tests all have to pass.');
+  if (sensitive !== 'off' && !await ask(t('সংবেদনশীল বদলও অটো মার্জ করবেন?', 'Auto merge sensitive changes too?'), `${risk} ${needs}`, t('চালু করো', 'Turn on'), true)) return false;
+  await call('/api/auto', { sensitive });
+}, t('টাকা, ডেটাবেস, পারমিশন, PC-র স্ক্রিপ্ট ও অডিটের বদল। মকআপ, আর যে ফাইলের বদল GitHub দেখাতে পারে না (ছবি, খুব বড় ফাইল), সব সময় আপনার অপেক্ষা করে।', 'Changes to money, database, permissions, the PC script and from audits. Mockups, and files GitHub shows no diff for (pictures, very large files), always wait for you.'));
+
+// One choice out of a few. Until the saved one has loaded nothing can be chosen. write gives false when the owner said no.
+function picker(options, read, write, about) {
   const info = el('p', { className: 'mute' }, LOADING);
-  const all = Object.entries(MERGE_RULES).map(([key, [name, hint]]) => {
+  const all = Object.entries(options).map(([key, [name, hint]]) => {
     const b = btn(name, async () => {
       all.forEach((x) => { x.disabled = true; });
-      try { await call('/api/merge-rule', { rule: key }); mark(key); say(t('সেভ হয়েছে', 'Saved')); } catch (e) { say(e.message, true); }
+      try { if (await write(key) !== false) { mark(key); say(t('সেভ হয়েছে', 'Saved')); } } catch (e) { say(e.message, true); }
       all.forEach((x) => { x.disabled = false; });
     }, { className: 'card', disabled: true });
     b.append(el('div', { className: 'mute' }, hint));
@@ -1868,10 +1882,10 @@ function rulePicker() {
     return b;
   });
   const mark = (rule) => all.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.rule === rule)));
-  call('/api/merge-rule').then(({ rule }) => {
-    mark(rule);
+  read().then((saved) => {
+    mark(saved);
     all.forEach((b) => { b.disabled = false; });
-    info.textContent = t('Merge বোতাম ও অটো মার্জ দুটোই এটা মানে। তবে কোনো AI সমস্যা ধরলে অটো মার্জ থামে।', 'Both the Merge button and auto merge follow this. Auto merge stops when any AI finds a problem.');
+    info.textContent = about;
   }).catch((e) => { info.textContent = e.message; });
   return el('div', { className: 'rules' }, ...all, info);
 }
@@ -1964,11 +1978,11 @@ async function logoutEverywhere() {
 
 function settings() {
   show(el('div', { className: 'pad' },
-    section(`${t('Merge কখন করা যাবে', 'When you can merge')}: ${repoName() || $('heading').dataset.project || t('মূল প্রজেক্ট', 'Main project')}`, rulePicker()),
+    section(`${t('কখন Merge হবে', 'When to merge')}: ${repoName() || $('heading').dataset.project || t('মূল প্রজেক্ট', 'Main project')}`, rulePicker()),
+    section(t('সংবেদনশীল বদল', 'Sensitive changes'), sensitivePicker()),
     section(t('অটোমেশন', 'Automation'),
       toggle(t('অটো মার্জ', 'Auto merge'), t('উপরের নিয়ম পূরণ হলে নিজে থেকে লাইভে যাবে। এটা মূল সুইচ, সব প্রজেক্টের জন্য।', 'Goes live by itself when the rule above is met. This is the main switch for every project.'), async () => (await call('/api/auto')).on, setAutoMerge),
       toggle(t('এই প্রজেক্টে অটো মার্জ', 'Auto merge in this project'), `${repoName() || $('heading').dataset.project || t('মূল প্রজেক্ট', 'Main project')}: ${t('মূল সুইচ চালু থাকলেই এটা কাজ করে।', 'works only while the main switch is on.')}`, async () => (await call('/api/auto')).project, (on) => call('/api/auto', { project: on })),
-      toggle(t('সংবেদনশীল বদলও অটো মার্জ', 'Auto merge sensitive changes'), t('এই প্রজেক্টে টাকা, ডেটাবেস, পারমিশন ও অডিটের বদলও নিজে থেকে লাইভে যাবে। Codex ও Agy দুজনেরই পাস লাগবে।', 'In this project changes to money, database, permissions and from audits go live by themselves too. Both Codex and Agy have to pass.'), async () => (await call('/api/auto')).sensitive, setSensitive),
       toggle(t('অটো ডেটা অনুমতি', 'Auto database permission'), t('এই প্রজেক্টে AI ডেটা লাগবে বললে তখনই নিজে থেকে অনুমতি যাবে। শুধু পড়তে পারে, বদলাতে পারে না।', 'When an AI in this project says it needs data, permission is given by itself. It can only read.'), async () => (await call('/api/auto')).data, setAutoData)),
     section(t('নোটিফিকেশন', 'Notifications'),
       toggle(t('নোটিফিকেশন', 'Notifications'), t('কাজের খবর এই ফোন বা ব্রাউজারে আসবে।', 'News about your work comes to this phone or browser.'), async () => !!(await subscription()), setNotifications),

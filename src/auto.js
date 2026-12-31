@@ -6,7 +6,7 @@ import { gh, ghJson, ghAll, reviewPr, canMerge, isOwn, searchOwn } from './githu
 const TITLE = '[setting] auto-merge';
 
 // Money, database and permission changes, and the PC script, which runs on the owner's PC by itself.
-// He merges them himself unless he switched "sensitive too" on. These lean towards holding back.
+// He merges them himself unless he chose otherwise for the project (sensitiveMode). These lean towards holding back.
 const PATHS =
   /\.sql$|^(supabase|drizzle|scripts|android|agent|\.github)\/|(^|\/)(package(-lock)?\.json|bun\.lockb?|AGENTS\.md|\.env[^/]*|[^/]*config[^/]*|[^/]*\.(server|functions)\.[jt]sx?)$|auth(?!or(?!i))|permission|role|vault|zatca|invoice|payment|ledger|balance|salary|wallet|price|cost|profit|account|cash|expense|purchase|sale|stock|backup|restore|(?<!s)wipe|delete|integrations\//i;
 const LINES =
@@ -53,7 +53,9 @@ export async function prHold(env, pr) {
   const never = ownerOnly(files, pr.changed_files);
   if (never) return { hold: never, both: '' };
   const reason = holdReason(files, pr.changed_files) || await auditReason(env, pr);
-  return reason && await sensitiveOn(env) ? { hold: '', both: reason } : { hold: reason, both: '' };
+  const mode = reason ? await sensitiveMode(env) : 'off';
+  if (mode === 'rule') return { hold: '', both: '' };
+  return mode === 'on' ? { hold: '', both: reason } : { hold: reason, both: '' };
 }
 
 // Whether auto merge may take a change now. It follows the owner's rule for the project, but stops when any AI found a problem.
@@ -91,12 +93,17 @@ export async function autoFor(main, env) {
 
 export const setAuto = (env, on) => setSwitch(env, TITLE, on, 'App Automation: while this issue is open, auto merge is on.');
 
-// Per project, off by default: sensitive changes may go live by themselves too, after both reviews.
+// Sensitive changes, per project. off (the default): the owner merges them. on: by themselves after a pass from both AIs.
+// rule: by themselves as soon as the merge rule of the project is met, like any other change.
+const SENSITIVE = ['off', 'on', 'rule'];
 const sensitiveKey = (env) => `auto-sensitive:${env.TARGET_REPO}`;
-export const sensitiveOn = async (env) => (await env.NEWS?.get(sensitiveKey(env)).catch(() => null)) === 'on';
-export async function setSensitive(env, on) {
-  if (!env.NEWS) return false;
-  await env.NEWS.put(sensitiveKey(env), on ? 'on' : 'off');
+export async function sensitiveMode(env) {
+  const mode = await env.NEWS?.get(sensitiveKey(env)).catch(() => null);
+  return SENSITIVE.includes(mode) ? mode : 'off';
+}
+export async function setSensitive(env, mode) {
+  if (!env.NEWS || !SENSITIVE.includes(mode)) return false;
+  await env.NEWS.put(sensitiveKey(env), mode);
   return true;
 }
 
