@@ -714,8 +714,10 @@ function Start-Agent($who, $dir, $ask, $images, $text, $write) {
 # A tool use of Codex or Agy as "Tool name", like Get-Step does for Claude. '' for anything not shown.
 function Get-AgentStep($who, $e) {
     if ($who -eq 'codex') {
-        if ($e.type -ne 'item.started') { return '' }
         $item = $e.item
+        # A changed file is only told when the change is done, everything else when it starts.
+        $when = if ($item.type -eq 'file_change') { 'item.completed' } else { 'item.started' }
+        if ($e.type -ne $when) { return '' }
         if ($item.type -eq 'web_search') { return 'WebSearch' }
         if ($item.type -eq 'file_change') { $tool = 'Edit'; $file = "$(@($item.changes)[0].path)" }
         elseif ($item.type -eq 'command_execution') {

@@ -27,8 +27,9 @@ test('the PC puts the tool use of Codex and Agy into the same short steps', asyn
   const run = `${code}
 $c = '{"type":"item.started","item":{"type":"command_execution","command":"powershell.exe -Command Get-Content src/a.js"}}' | ConvertFrom-Json
 $a = '{"event":"step_update","step_update":{"state":"ACTIVE","step_type":"tool","tool_name":"read_file","tool_info":{"parameters":{"Path":"C:\\\\x\\\\b.txt"}}}}' | ConvertFrom-Json
-(Get-AgentStep 'codex' $c) + '|' + (Get-AgentStep 'agy' $a)`;
+$f = '{"type":"item.completed","item":{"type":"file_change","changes":[{"path":"src/c.js"}]}}' | ConvertFrom-Json
+(Get-AgentStep 'codex' $c) + '|' + (Get-AgentStep 'codex' $f) + '|' + (Get-AgentStep 'agy' $a)`;
   const ran = spawnSync('pwsh', ['-NoProfile', '-Command', run], { encoding: 'utf8' });
   // Not every computer has PowerShell 7.
-  if (!ran.error) assert.equal(ran.stdout.trim(), 'Run a.js|Read b.txt', ran.stderr);
+  if (!ran.error) assert.equal(ran.stdout.trim(), 'Run a.js|Edit c.js|Read b.txt', ran.stderr);
 });
