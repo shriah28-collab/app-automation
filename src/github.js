@@ -115,8 +115,10 @@ export function clean(text = '') {
 
 // What a pull request changes, small enough for a phone.
 export async function changedFiles(env, number) {
-  const files = await ghAll(env, `/pulls/${number}/files`);
+  const [files, pr] = await Promise.all([ghAll(env, `/pulls/${number}/files`), ghJson(env, `/pulls/${number}`)]);
   return {
+    // The PC writes the plain summary of a change into the pull request.
+    summary: /^Made by \w+ from App Automation/.test(pr.body || '') ? '' : clean(pr.body || ''),
     count: files.length,
     add: files.reduce((n, f) => n + f.additions, 0),
     del: files.reduce((n, f) => n + f.deletions, 0),
