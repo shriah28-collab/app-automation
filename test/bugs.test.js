@@ -26,6 +26,12 @@ test('a message keeps every picture and a failure tells its reason', () => {
   assert.equal(state.messages[1].note, true);
 });
 
+test('a failed Codex or Agy answer tells why and when the limit comes back', () => {
+  const state = taskState({ body: '@agy দেখো', created_at: '2026-01-01T00:00:00Z' },
+    [{ id: 1, body: '<!-- agy-chat-failed:0 -->\n<!-- why:limit -->\n<!-- reset:2026-01-02 13:45 -->', user: { login: 'me' }, created_at: '2026-01-01T00:01:00Z' }], 'me');
+  assert.match(state.messages[1].text, /^উত্তর দিতে পারিনি।[\s\S]*লিমিট শেষ[\s\S]*2026-01-02 13:45/);
+});
+
 test('the night audit waits for its hour and runs once a day', async () => {
   const kv = new Map([['nightly', JSON.stringify({ 'me/app': { next: 0, day: '' } })]]);
   const env = { TARGET_REPO: 'me/app', NEWS: { get: async (k) => (kv.has(k) ? JSON.parse(kv.get(k)) : null), put: async (k, v) => kv.set(k, v) } };
