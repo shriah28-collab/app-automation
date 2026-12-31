@@ -210,6 +210,19 @@ function Get-TestFailure($sha) {
     return $text
 }
 
+# The branch a chat works on. A chat made for a failed pull request of a Claude app session names that
+# branch (src/tasks.js writes the mark). It counts only while the owner's own request from it is open.
+function Get-ChatBranch($n, $body) {
+    if ("$body" -match '<!-- studio-branch:([\w./-]+) -->') {
+        $linked = $Matches[1]
+        $mine = gh api "repos/$Repo/pulls?state=open&head=$(($Repo -split '/')[0]):$linked" --jq ".[] | select(.user.login == \`"$me\`" and .head.ref != .base.ref) | .number"
+        # No answer is not "no pull request": the work waits for the next round instead of using another branch.
+        if ($LASTEXITCODE -ne 0) { return $null }
+        if ($mine) { return $linked }
+    }
+    return "claude/task-$n"
+}
+
 # $who writes (or, for Claude in plan and audit mode, only reads) and the result becomes a pull request.
 # What the owner reads before Merge. Only the diff is given, so nothing private from the chat gets in.
 function Write-Summary($pr) {
@@ -231,7 +244,8 @@ function Invoke-Task($n, $title, $body, $request, $said, $history, $who, $mode) 
     $name = @{ claude = 'Claude'; codex = 'Codex'; agy = 'Agy' }[$who]
     $mark = if ($who -eq 'claude') { 'task' } else { "$who-chat" }
     $readOnly = $mode -in 'plan', 'audit'
-    $branch = "claude/task-$n"
+    $branch = Get-ChatBranch $n $body
+    if (-not $branch) { return $false }
     $owner = ($Repo -split '/')[0]
     $dir = Join-Path $env:TEMP "task-$n-$(Get-Date -Format yyyyMMddHHmmss)"
     gh repo clone $Repo $dir -- --quiet
@@ -525,7 +539,8 @@ function Invoke-Mention($who, $n, $task, $request, $message, $history) {
     if ($null -eq $rules) { return $false }
     Push-Location $dir
     try {
-        $branch = "claude/task-$n"
+        $branch = Get-ChatBranch $n $task.body
+        if (-not $branch) { return $false }
         $changes = 'This chat has not changed any code yet.'
         $pr = gh api "repos/$Repo/pulls?state=all&head=$(($Repo -split '/')[0]):$branch" --jq '.[0].number // empty'
         # After a merge or a cancel the old branch is stale, so the newest code is read instead.
@@ -1163,13 +1178,23 @@ function Get-ReviewResult($number, $sha) {
 
 # When the tests or the reviews of a chat's pull request fail, Claude is asked in that chat to fix it, at most
 # three times after the owner's last message. Then the chat says so and waits for him.
+# The chat a failed pull request of a Claude app session was handed to (src/tasks.js leaves the note on it), or 0.
+function Get-HandedChat($pr) {
+    $own = Get-OwnComments $pr
+    $chat = 0
+    foreach ($body in $own) {
+        if ("$body" -match '^<!-- studio-fix-pc:\w+ task:(\d+) -->') { $chat = [int]$Matches[1] }
+    }
+    return $chat
+}
+
 function Find-Fixes {
     if (-not $claude) { return }
     $prs = gh api "repos/$Repo/pulls?state=open&per_page=50" | Out-String | ConvertFrom-Json
     foreach ($pr in $prs) {
         if ($pr.user.login -ne $me -or $pr.head.repo.full_name -ne $Repo -or $pr.draft -or [datetime]$pr.created_at -lt $Since) { continue }
-        if ($pr.head.ref -notmatch '^claude/task-(\d+)$') { continue }
-        $n = [int]$Matches[1]
+        if ($pr.head.ref -match '^claude/task-(\d+)$') { $n = [int]$Matches[1] } else { $n = Get-HandedChat $pr.number }
+        if (-not $n) { continue }
         $sha = $pr.head.sha
         if ($fixSeen["$Repo#$sha"] -or @($running.Keys | Where-Object { $_.StartsWith("$Repo|$n|") }).Count) { continue }
         $got = gh api "repos/$Repo/actions/runs?head_sha=$sha&per_page=100"

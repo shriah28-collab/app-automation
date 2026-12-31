@@ -1,6 +1,6 @@
 import { ghAll, searchOwn } from './github.js';
 import { owner, ownerIssues } from './settings.js';
-import { isTask, targets, taskOfBranch } from './tasks.js';
+import { isTask, targets, ownsBranch } from './tasks.js';
 
 // Finds a task by its name in every project. An empty repo means the main one.
 export async function searchTasks(env, text) {
@@ -33,7 +33,7 @@ export function history(issues, pulls, login) {
   const used = new Set();
   const rows = issues.filter(isTask).map((i) => {
     // The newest pull request of the chat tells where its work stands.
-    const prs = own.filter((p) => taskOfBranch(p.head.ref) === i.number).sort((a, b) => b.number - a.number);
+    const prs = own.filter((p) => ownsBranch(i, p.head.ref)).sort((a, b) => b.number - a.number);
     prs.forEach((p) => used.add(p.number));
     return {
       type: 'task', id: i.number, title: i.title.slice(7), at: i.updated_at,

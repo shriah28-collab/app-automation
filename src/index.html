@@ -1441,8 +1441,12 @@ function actions(p, inChat) {
   const open = p.state === 'open';
   const list = [];
   if (open && p.verdict === 'fail' && !p.draft && !inChat) {
-    list.push(btn(t('Claude-কে ডাকো', 'Call Claude'), act([t(`#${p.number} ঠিক করতে ডাকবেন?`, `Call Claude to fix #${p.number}?`), t('যে চ্যাট এই PR দেখছে শুধু সেটাই সাড়া দেবে।', 'Only the chat that watches this PR will respond.'), t('ডাকো', 'Call')],
-      `/api/prs/${p.number}/fix`, { sha: p.sha }, t('Claude-কে ডাকা হয়েছে', 'Claude was called')), { className: 'primary' }));
+    list.push(btn(t('Claude-কে ডাকো', 'Call Claude'), async (e) => {
+      if (!await ask(t(`#${p.number} ঠিক করতে ডাকবেন?`, `Call Claude to fix #${p.number}?`), t('PC-র Claude চ্যাট খুলে কাজ করবে, ধাপগুলো সেখানে দেখা যাবে।', 'The Claude on the PC works on it in a chat, where you see its steps.'), t('ডাকো', 'Call'))) return;
+      e.target.disabled = true;
+      try { openChat('task', (await call(`/api/prs/${p.number}/fix`, { sha: p.sha })).task); }
+      catch (err) { say(err.message, true); e.target.disabled = false; }
+    }, { className: 'primary' }));
   }
   list.push(btn(t('কী বদলেছে', 'View changes'), () => changes(p), { icon: 'code' }));
   if (open && !p.mockupOnly) {
