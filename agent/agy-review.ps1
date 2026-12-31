@@ -1003,8 +1003,10 @@ function Invoke-Reviews {
         $done = @($own | Where-Object { $_ -cmatch '^<!-- agy-review:[0-9a-f]+ -->' -and $_ -cmatch 'VERDICT: (PASS|FAIL)\s*$' })
         if ($done.Count -and $full.Length -gt $SmallDiff) {
             $last = [regex]::Match($done[-1], 'agy-review:([0-9a-f]+)').Groups[1].Value
+            # After a force push an earlier fix can be gone, and only the whole diff would show that.
+            $how = gh api "repos/$Repo/compare/$last...$sha" --jq .status
             $newer = (gh api "repos/$Repo/compare/$last...$sha" -H 'Accept: application/vnd.github.v3.diff') -join "`n"
-            if ($LASTEXITCODE -eq 0 -and $newer -and $newer.Length -lt $full.Length) {
+            if ($how -eq 'ahead' -and $LASTEXITCODE -eq 0 -and $newer -and $newer.Length -lt $full.Length) {
                 $since = $newer
                 [IO.File]::WriteAllText($earlier, $done[-1], $utf8)
             }
