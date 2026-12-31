@@ -206,6 +206,28 @@ function Get-TestFailure($sha) {
     return $text
 }
 
+# Git leaves no marks in a file that one side deleted, or that it cannot merge line by line. Such a file gets a mark as
+# its first line, so that it is never pushed without a decision. Returns these files.
+function Add-ClashMarks($dir, $clash) {
+    foreach ($file in $clash) {
+        $full = Join-Path $dir $file
+        if (-not (Test-Path -LiteralPath $full -PathType Leaf) -or (Select-String -LiteralPath $full -Pattern '^(<<<<<<<|>>>>>>>) ' -Quiet)) { continue }
+        [IO.File]::WriteAllBytes($full, [byte[]]($utf8.GetBytes("<<<<<<< deleted on one side, or not mergeable line by line`n") + [IO.File]::ReadAllBytes($full)))
+        $file
+    }
+}
+
+# Whether every conflict is solved. The AI tools cannot delete a file, so one they left empty is deleted here.
+function Complete-Clash($dir, $clash, $lone) {
+    foreach ($file in $clash) {
+        $full = Join-Path $dir $file
+        if (-not (Test-Path -LiteralPath $full -PathType Leaf)) { continue }
+        if ($lone -contains $file -and -not "$(Get-Content -LiteralPath $full -Raw)".Trim()) { git --literal-pathspecs rm --quiet --force -- $file | Out-Null; continue }
+        if (Select-String -LiteralPath $full -Pattern '^(<<<<<<<|>>>>>>>) ' -Quiet) { return $false }
+    }
+    return $true
+}
+
 # $who writes (or, for Claude in plan and audit mode, only reads) and the result becomes a pull request.
 # What the owner reads before Merge. Only the diff is given, so nothing private from the chat gets in.
 function Write-Summary($pr) {
@@ -242,6 +264,8 @@ function Invoke-Task($n, $title, $body, $request, $said, $history, $who, $mode) 
         # A chat goes on after its work is merged, so an old branch first takes the newest code.
         $cancelled = ''
         $clash = @()
+        $lone = @()
+        $blocked = @()
         if ($exists) {
             $last = @(gh api "repos/$Repo/pulls?state=all&head=$($owner):$branch" --jq '.[0] | select(.closed_at != null and .merged_at == null) | .number, .head.sha')
             if ($LASTEXITCODE -ne 0) { return $false }
@@ -259,13 +283,16 @@ function Invoke-Task($n, $title, $body, $request, $said, $history, $who, $mode) 
                 if ($LASTEXITCODE -ne 0) {
                     $clash = @(git -c core.quotepath=off diff --name-only --diff-filter=U)
                     # Only a run that writes code can solve a conflict, and never one in the files it may not change.
-                    if ($readOnly -or $mode -eq 'mockup' -or -not $clash.Count -or @($clash | Where-Object { $_ -match '^\.(github|claude)/' }).Count) {
+                    $blocked = @($clash | Where-Object { $_ -match '^\.(github|claude)/' })
+                    if ($readOnly -or $mode -eq 'mockup' -or -not $clash.Count -or $blocked.Count) {
                         $clash = @()
                         git merge --abort
                     } else {
                         # The merge is written down with its conflict marks, only here. It is not pushed while a mark is left.
+                        # It carries the name of the AI that solves it, because Invoke-Reviews picks another one as the reviewer.
+                        $lone = @(Add-ClashMarks $dir $clash)
                         git add -A
-                        git -c core.hooksPath=NUL -c user.name=Claude -c user.email=noreply@anthropic.com commit --quiet --no-verify -m "Take in the newest code of $base"
+                        git -c core.hooksPath=NUL -c user.name=$name -c user.email=noreply@anthropic.com commit --quiet --no-verify -m "Take in the newest code of $base"
                         if ($LASTEXITCODE -ne 0) { return $false }
                     }
                 }
@@ -280,7 +307,9 @@ function Invoke-Task($n, $title, $body, $request, $said, $history, $who, $mode) 
         if ($mode) { $note = $modeNotes[$mode] }
         # The owner may ask several AIs for a mockup, so each keeps its own file.
         if ($mode -eq 'mockup') { $note = "$note A new file name ends with -$who.html. Leave another AI's mockup as it is unless the owner asks you to change it." }
-        if ($clash.Count) { $note = "$note`nMERGE CONFLICT: the newest live code and the code of this chat changed the same places. These files hold conflict marks (<<<<<<<, =======, >>>>>>>): $($clash -join ', '). Solve every one of them first: keep what both sides were meant to do and leave no mark behind. A file without marks was deleted on one side; decide whether it is still needed. Then do what the owner asks." }
+        if ($clash.Count) { $note = "$note`nMERGE CONFLICT: the newest live code and the code of this chat changed the same places. These files hold conflict marks (<<<<<<<, =======, >>>>>>>): $($clash -join ', '). Solve every one of them first: keep what both sides were meant to do and leave no mark behind. Then do what the owner asks." }
+        if ($lone.Count) { $note = "$note`nOf these files, one side deleted the file or it cannot be merged line by line: $($lone -join ', '). Each has one mark as its first line. Decide whether the file is still needed: to keep it remove only that line, to delete it leave the file completely empty." }
+        if ($blocked.Count -and -not $readOnly -and $mode -ne 'mockup') { $note = "$note`nMERGE CONFLICT YOU CANNOT SOLVE: the newest live code and the code of this chat both changed $($blocked -join ', '), which you may not edit. The newest live code is NOT in this folder and the pull request stays blocked. Say this clearly in your answer: the conflict is not solved, and the owner has to solve these files on GitHub or discard the code of this chat." }
         $notes = ''
         if ($pr -and -not $cancelled) {
             $notes = gh api "repos/$Repo/pulls/$pr/comments" --paginate --jq '.[] | select(.user.login == \"chatgpt-codex-connector[bot]\") | .path + \": \" + .body' | Out-String
@@ -347,9 +376,7 @@ $notes
                 }
             }
         }
-        foreach ($file in $clash) {
-            if ((Test-Path -LiteralPath $file) -and (Select-String -LiteralPath $file -Pattern '^(<<<<<<<|>>>>>>>) ' -Quiet)) { $script:why = 'conflict'; return $false }
-        }
+        if ($clash.Count -and -not (Complete-Clash $dir $clash $lone)) { $script:why = 'conflict'; return $false }
         git diff --cached --quiet
         $same = $LASTEXITCODE -eq 0
         # A solved conflict is pushed even when nothing more had to change.

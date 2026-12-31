@@ -1477,20 +1477,29 @@ async function changes(p) {
 }
 
 // The graded findings of an audit, and what Claude answered after each fixing. A message of the owner's own begins the audit.
-const GRADED = /^[^\p{L}\p{N}\n]*(?:\d+[^\p{L}\p{N}\s][^\p{L}\p{N}\n]*)?(HIGH|MEDIUM|LOW)\b[\s:*.\]–—-]*(.*)$/gmu;
+const GRADED = /^[^\p{L}\p{N}]*(?:\d+[^\p{L}\p{N}\s][^\p{L}\p{N}]*)?(HIGH|MEDIUM|LOW)\b[\s:*.\]–—-]*(.*)$/u;
 function auditFacts(messages) {
   const found = [];
   const fixes = [];
   let fixing = false;
   for (const m of messages.slice(messages.findLastIndex((x) => isAsk(x) && !x.auto) + 1)) {
-    if (m.pr || m.note || m.end) continue;
+    // m.pc: a line of the PC itself, like the number of the pull request.
+    if (m.pr || m.note || m.end || m.pc) continue;
     if (m.who === 'me') {
       fixing = m.mode !== 'audit';
       if (fixing) fixes.push('');
     } else if (fixing) fixes[fixes.length - 1] = m.text;
-    else for (const [, level, text] of m.text.matchAll(GRADED)) found.push({ level, text: text.trim(), who: m.who });
+    else {
+      // The lines under a level belong to that finding, as in the bug list (src/bugs.js).
+      let last;
+      for (const line of m.text.split('\n')) {
+        const hit = line.match(GRADED);
+        if (hit) found.push(last = { level: hit[1], text: hit[2], who: m.who });
+        else if (last) last.text += `\n${line}`;
+      }
+    }
   }
-  return { found, fixes: fixes.filter(Boolean) };
+  return { found: found.map((f) => ({ ...f, text: f.text.trim() })), fixes: fixes.filter(Boolean) };
 }
 // The whole night on one page: what was found, what was fixed, and what is left for the owner.
 function auditReport(d) {
@@ -1513,7 +1522,8 @@ function auditReport(d) {
 function auditRow(d) {
   const a = d.audit;
   if (!d.open || !a || a.end) return [];
-  const last = d.messages.at(-1);
+  // The reviews of the pull request stand between the messages and say nothing about the audit.
+  const last = d.messages.findLast((m) => !m.pr);
   const rests = !d.working && last?.failed && ['limit', 'net'].includes(last.why);
   return [el('section', { className: 'card' },
     el('b', {}, t(`অডিট: ${num(a.step)}/${num(a.total)} নম্বর অংশ`, `Audit: part ${a.step} of ${a.total}`)),

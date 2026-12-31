@@ -200,6 +200,34 @@ test('a PC that is off is told once while work waits, and so is a broken merge',
   assert.match((await env.NEWS.get('news', 'json')).text, /Merge-এর পর/);
 });
 
+test('news stays within 50 requests with long chats, and a stop of the owner is no news', async (t) => {
+  let sent = 0;
+  let pushed = 0;
+  let last = '<!-- task-done:0 -->\nok';
+  const item = (number, title, more) => ({ number, title, state: 'open', comments: 250, body: 'x', created_at: at, user: { login: 'me' }, repository_url: 'https://api.github.com/repos/me/long', ...more });
+  let chats = [1, 2, 3, 4, 5, 6].map((n) => item(n, '[task] x'));
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    sent++;
+    const { pathname, searchParams, hostname } = new URL(url);
+    if (hostname === 'fcm.googleapis.com') { pushed++; return new Response(null, { status: 201 }); }
+    const q = searchParams.get('q');
+    if (q) return Response.json({ items: q.includes('is:merged') ? [] : q.includes('is:pr') ? [21, 22, 23, 24, 25].map((n) => item(n, 'x')) : chats });
+    if (pathname.endsWith('/actions/runs')) return Response.json({ workflow_runs: [], total_count: 0 });
+    if (/\/pulls\/\d+$/.test(pathname)) return Response.json({ number: 21, title: 'x', state: 'open', user: { login: 'me' }, base: { ref: 'main' }, head: { sha: 'abc', ref: 'x', repo: { full_name: 'me/long' } } });
+    // Every list has three pages.
+    const page = Number(searchParams.get('page'));
+    return Response.json(Array.from({ length: page < 3 ? 100 : 50 }, (_, i) => ({ id: page * 100 + i, body: page === 3 && i === 49 ? last : 'x', filename: 'a.js', user: { login: 'me' }, created_at: at })));
+  });
+  const subs = JSON.stringify(Array.from({ length: 10 }, (_, i) => `https://fcm.googleapis.com/${i}`));
+  const fresh = () => ({ TARGET_REPO: 'me/long', NEWS: kv({ subs, seen: '[]' }) });
+  assert.ok(await checkNews(fresh()) > 0);
+  assert.equal(pushed, 10);
+  assert.ok(sent <= 50, `${sent} requests`);
+  chats = chats.slice(0, 1);
+  last = '<!-- task-stopped:0 -->';
+  assert.equal(await checkNews(fresh()), 0);
+});
+
 test('searching every project cannot change the search itself', async (t) => {
   let asked;
   t.mock.method(globalThis, 'fetch', async (url) => {

@@ -124,7 +124,8 @@ export function taskState(issue, comments, login) {
     if (end) {
       const how = c.body.match(/<!-- studio-audit-end:(done|failed):/)?.[1];
       if (how && audit) audit = { ...audit, end: how };
-      messages.push({ who: 'claude', text: end, at: c.created_at, end: how });
+      // pc: the PC wrote this, so it is no answer of the AI.
+      messages.push({ who: 'claude', text: end, at: c.created_at, end: how, pc: true });
       continue;
     }
     // Stop ends the audit too, unless it was over already.
@@ -134,7 +135,7 @@ export function taskState(issue, comments, login) {
       const [, who, kind, id] = agent;
       if (kind !== 'part') handled[who].add(Number(id));
       const { text, why } = kind === 'failed' ? failure(AGENT_FIXED.failed, c.body) : { text: AGENT_FIXED[kind] || clean(c.body) };
-      if (text) messages.push({ who, text, at: c.created_at, fixable: kind === 'part', note: !!AGENT_FIXED[kind], failed: kind === 'failed', why });
+      if (text) messages.push({ who, text, at: c.created_at, fixable: kind === 'part', note: !!AGENT_FIXED[kind], failed: kind === 'failed', stopped: kind === 'stopped', pc: kind !== 'part', why });
       continue;
     }
     const m = c.body.match(MARK);
@@ -143,7 +144,7 @@ export function taskState(issue, comments, login) {
     if (kind !== 'part') handled.claude.add(Number(id));
     // A failure may carry its reason.
     const { text, why } = kind === 'failed' ? failure(FIXED.failed, c.body) : { text: FIXED[kind] || clean(c.body) };
-    if (text) messages.push({ who: 'claude', text, at: c.created_at, note: !!FIXED[kind], failed: kind === 'failed', why });
+    if (text) messages.push({ who: 'claude', text, at: c.created_at, note: !!FIXED[kind], failed: kind === 'failed', stopped: kind === 'stopped', pc: kind !== 'part', why });
   }
   const waiting = Object.keys(latest).filter((who) => !handled[who].has(latest[who]));
   return { messages, waiting, working: waiting.length > 0, latest, audit };

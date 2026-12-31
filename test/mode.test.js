@@ -94,6 +94,57 @@ test('the audit report tells findings from what Claude fixed', () => {
   assert.deepEqual(got.found.map((f) => [f.level, f.who]), [['HIGH', 'codex'], ['LOW', 'codex'], ['MEDIUM', 'agy']]);
   assert.equal(got.found[0].text, 'a.js:1 broken');
   assert.deepEqual(got.fixes, ['HIGH: fixed']);
+
+  // The lines under a level belong to it, and what the PC writes itself does not hide the answer of Claude.
+  const at = '2026-01-01T00:00:00Z';
+  const c = (id, body) => ({ id, body, user: { login: 'me' }, created_at: at });
+  const { messages } = taskState({ body: compose('all', 'audit', ['codex'], null, { fix: true }), created_at: at }, [
+    c(1, '<!-- codex-chat-part:0 -->\nHIGH:\na.js:1\nbroken'),
+    c(2, '<!-- codex-chat-done:0 -->'),
+    c(3, '<!-- studio-msg -->\n<!-- studio-auditfix -->\nfix'),
+    c(4, '<!-- task-part -->\nit was real'),
+    c(5, '<!-- task-done:3 -->\nPR #9'),
+    c(6, '<!-- task-part -->\n<!-- studio-autofix-stop -->\nStill failing.'),
+  ], 'me');
+  assert.deepEqual(facts(messages), { found: [{ level: 'HIGH', text: 'a.js:1\nbroken', who: 'codex' }], fixes: ['it was real'] });
+});
+
+test('a review of the pull request does not hide that an audit waits for a limit', () => {
+  const page = readFileSync(new URL('../src/index.html', import.meta.url), 'utf8');
+  const [code] = page.match(/function auditRow\([\s\S]*?\n\}/);
+  const row = new Function(`const t = (bn, en) => en, num = String, el = (tag, props, ...kids) => kids.flat().filter(Boolean).join(' '); ${code}; return auditRow;`)();
+  const d = { open: true, working: false, audit: { step: 1, total: 2, end: '' }, messages: [{ who: 'codex', failed: true, why: 'limit' }, { who: 'agy', pr: true }] };
+  assert.match(row(d)[0], /every hour/);
+});
+
+test('a file that one side deleted is not pushed without a decision', () => {
+  const script = readFileSync(new URL('../agent/agy-review.ps1', import.meta.url), 'utf8');
+  const code = ['Add-ClashMarks', 'Complete-Clash'].map((name) => script.match(new RegExp(`function ${name}\\([\\s\\S]*?\\n\\}`))[0]).join('\n');
+  const run = `$utf8 = New-Object System.Text.UTF8Encoding($false)
+${code}
+function git { $script:removed = $args[-1] }
+$dir = Join-Path ([IO.Path]::GetTempPath()) "clash-test-$PID"
+New-Item -ItemType Directory -Force $dir | Out-Null
+try {
+  $a = Join-Path $dir 'a.txt'; $b = Join-Path $dir 'b.txt'
+  [IO.File]::WriteAllText($a, "<<<<<<< HEAD\`nx\`n>>>>>>> main\`n")
+  [IO.File]::WriteAllText($b, "keep me\`n")
+  $clash = 'a.txt', 'b.txt', 'gone.txt'
+  $lone = @(Add-ClashMarks $dir $clash)
+  $got = @($lone -join ',')
+  [IO.File]::WriteAllText($a, "x\`n")
+  $got += Complete-Clash $dir $clash $lone
+  [IO.File]::WriteAllText($b, "keep me\`n")
+  $got += Complete-Clash $dir $clash $lone
+  $got += "removed:$script:removed"
+  [IO.File]::WriteAllText($b, '')
+  $got += Complete-Clash $dir $clash $lone
+  $got += "removed:$script:removed"
+  $got -join '|'
+} finally { Remove-Item -LiteralPath $dir -Recurse -Force }`;
+  const ran = spawnSync('pwsh', ['-NoProfile', '-Command', run], { encoding: 'utf8' });
+  // Not every computer has PowerShell 7.
+  if (!ran.error) assert.equal(ran.stdout.trim(), 'b.txt|False|True|removed:|True|removed:b.txt', ran.stderr);
 });
 
 test('code from an audit that fixes by itself waits for the owner', async (t) => {

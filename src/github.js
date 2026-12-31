@@ -21,7 +21,16 @@ export async function gh(env, path, init = {}) {
   return new Response(body, { status });
 }
 
+// env.calls ({ n, max }) is a budget for one run: past it nothing is sent any more. Without it nothing is counted.
+export const spent = (env) => !!env.calls && env.calls.n >= env.calls.max;
+function spend(env) {
+  if (!env.calls) return;
+  if (spent(env)) throw new Error('No requests left for this run');
+  env.calls.n++;
+}
+
 async function send(env, path, init) {
+  spend(env);
   const url = `https://api.github.com/repos/${env.TARGET_REPO}${path}`;
   const read = !init.method || init.method === 'GET';
   const saved = read && cache.get(url);
@@ -75,6 +84,7 @@ export async function searchOwn(env, query) {
   // Open items are all needed; for history the newest page is enough.
   const pages = query.includes('is:open') ? 5 : 1;
   for (let page = 1; page <= pages; page++) {
+    spend(env);
     const res = await fetch(`https://api.github.com/search/issues?q=${q}&sort=updated&per_page=100&page=${page}`, {
       headers: { authorization: `Bearer ${env.GITHUB_TOKEN}`, accept: 'application/vnd.github+json', 'user-agent': 'app-automation' },
     });
